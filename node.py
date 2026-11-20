@@ -980,6 +980,22 @@ class H3FreqDecompTemporalGuidance:
         prev_hf = [None]
         
         def fdtg_post_cfg_function(args):
+            # Inside the sampler H3's AV latent arrives packed as [B, 1, N]
+            # (video then audio, flattened). Unpack it, filter only the video
+            # part, and pack it back. Without this the node never ran on H3.
+            from .guidance_utils import split, join
+            packed = args["denoised"]
+            shapes = getattr(args.get("model", None), "latent_shapes", None)
+            parts = split(packed, shapes)
+            if len(parts) > 1 or parts[0] is not packed:
+                args = dict(args)
+                args["denoised"] = parts[0]
+                parts = list(parts)
+                parts[0] = _fdtg_video(args)
+                return join(parts, packed, shapes)
+            return _fdtg_video(args)
+        
+        def _fdtg_video(args):
             denoised = args["denoised"]
             sigma = args["sigma"]
             
