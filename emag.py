@@ -7,6 +7,62 @@ from .h3 import (
     select_layers_adaptive, is_h3_model
 )
 
+
+# ═══════════════════════════════════════════════════════════════════════════
+# Optional corrections (all off by default so existing workflows render the same)
+# ═══════════════════════════════════════════════════════════════════════════
+#
+#   paper_formula  Eq. 15 as written in the paper and the official release:
+#                  pert + w_e * (cond - pert). The legacy form,
+#                  cond + w_e * (cond - pert), equals the paper form at w_e + 1.
+#   fix_schedule   Honour start_percent / end_percent using the sampler's own
+#                  sigma schedule (transformer_options["sample_sigmas"]). The
+#                  legacy path looked for model_options["sigmas"], which ComfyUI
+#                  never sets, so EMAG ran on every step.
+#   clean_uncond   Take the unconditional prediction from a clean (un-hooked)
+#                  pass, give each branch its own EMA, and skip the uncond pass
+#                  entirely when cfg == 1.
+
+def emag_combine(standard, perturbed, scale, paper_formula):
+    """EMAG Eq. 15. Legacy: standard + w(standard - perturbed). Paper: perturbed + w(standard - perturbed)."""
+    if paper_formula:
+        return perturbed + scale * (standard - perturbed)
+    return standard + scale * (standard - perturbed)
+
+
+def emag_remaining_fraction(timestep, model_options):
+    """
+    Fraction of the schedule still to run at this sigma (1.0 = first step,
+    approaching 0.0 = last step), from the sampler's sigma schedule.
+    Works for multi-NFE samplers: an intermediate sigma counts as the step
+    whose interval contains it. Returns None if no schedule is available.
+    """
+    sigmas = (model_options or {}).get("transformer_options", {}).get("sample_sigmas", None)
+    if sigmas is None:
+        return None
+    sig = sigmas.detach().float().flatten().cpu()
+    total = sig.numel() - 1
+    if total <= 0:
+        return None
+    s = float(timestep.detach().float().flatten()[0].cpu()) if isinstance(timestep, torch.Tensor) else float(timestep)
+    step = 0
+    for k in range(total):
+        if float(sig[k]) >= s - 1e-5:
+            step = k
+        else:
+            break
+    return 1.0 - step / total
+
+
+def emag_window_active(timestep, model_options, start_percent, end_percent):
+    """True while end_percent < remaining fraction <= start_percent (1.0 = beginning, 0.2 = skip the last 20% of steps)."""
+    r = emag_remaining_fraction(timestep, model_options)
+    if r is None:
+        return True
+    lo, hi = min(start_percent, end_percent), max(start_percent, end_percent)
+    return (r <= hi + 1e-6) and (lo <= 0.0 or r > lo + 1e-6)
+
+
 class EMAGGuiderImpl(comfy.samplers.CFGGuider):
     """
     Implementation of EMAG guidance logic - inherits from CFGGuider
@@ -24,7 +80,8 @@ class EMAGGuiderImpl(comfy.samplers.CFGGuider):
     _EMA_FIRST_TIMESTEP_KEY = '_emag_first_timestep'
     
     def __init__(self, model_patcher, cfg, emag_scale, ema_decay, 
-                 start_percent, end_percent, adaptive_layers, perturb_img_to_text):
+                 start_percent, end_percent, adaptive_layers, perturb_img_to_text,
+                 paper_formula=False, fix_schedule=False, clean_uncond=False):
         # Call parent init to set up model_patcher and other required attributes
         super().__init__(model_patcher)
         
@@ -35,6 +92,12 @@ class EMAGGuiderImpl(comfy.samplers.CFGGuider):
         self.end_percent = end_percent
         self.adaptive_layers = adaptive_layers
         self.perturb_img_to_text = perturb_img_to_text
+        
+        # Optional corrections (off = legacy behaviour)
+        self.paper_formula = paper_formula
+        self.fix_schedule = fix_schedule
+        self.clean_uncond = clean_uncond
+        self._ema_branch = None  # set during clean_uncond passes so each branch keeps its own EMA
         
         # Hook handles for cleanup (these are transient per-call)
         self._hook_handles = []
@@ -118,7 +181,10 @@ class EMAGGuiderImpl(comfy.samplers.CFGGuider):
             self.total_steps = len(model_options['sigmas']) - 1
         
         # Check if EMAG should be applied at this step
-        apply_emag = self._should_apply_emag(current_step)
+        if self.fix_schedule:
+            apply_emag = emag_window_active(timestep, model_options, self.start_percent, self.end_percent)
+        else:
+            apply_emag = self._should_apply_emag(current_step)
         
         print(f"[EMAG] step={current_step}, timestep={timestep.item():.4f}, apply={apply_emag}, ema_keys={len(ema_attention)}")
         
@@ -131,6 +197,12 @@ class EMAGGuiderImpl(comfy.samplers.CFGGuider):
         # Get conditioning
         negative_cond = self.conds.get("negative", None)
         positive_cond = self.conds.get("positive", None)
+        
+        if self.clean_uncond:
+            noise_pred = self._predict_clean(x, timestep, model_options, ema_attention,
+                                             negative_cond, positive_cond)
+            self._set_persistent_step(current_step + 1)
+            return noise_pred
         
         # Register EMA hooks before forward pass
         self._register_emag_hooks(ema_attention)
@@ -169,7 +241,7 @@ class EMAGGuiderImpl(comfy.samplers.CFGGuider):
         
         # Eq. 15: First step of EMAG guidance
         # ε̃(x_t, c)' = ε'_θ(x_t, c) + w_e · (ε_θ(x_t, c) - ε'_θ(x_t, c))
-        emag_guidance = cond_pred_standard + self.emag_scale * (cond_pred_standard - cond_pred_perturbed)
+        emag_guidance = emag_combine(cond_pred_standard, cond_pred_perturbed, self.emag_scale, self.paper_formula)
         
         # Eq. 16: Standard CFG with EMAG-enhanced conditioning
         # ε̃(x_t, c) = ε_θ(x_t, ∅) + w · (ε̃(x_t, c)' - ε_θ(x_t, ∅))
@@ -178,6 +250,33 @@ class EMAGGuiderImpl(comfy.samplers.CFGGuider):
         # Advance persistent step counter
         self._set_persistent_step(current_step + 1)
         return noise_pred
+    
+    def _predict_clean(self, x, timestep, model_options, ema_attention, negative_cond, positive_cond):
+        """
+        clean_uncond path: only the conditional pass is perturbed, the uncond
+        comes from the clean pass, and at cfg == 1 the uncond is skipped.
+        Model calls per step: 3 with CFG, 2 at cfg == 1.
+        """
+        self._register_emag_hooks(ema_attention)
+        self._ema_branch = "cond"
+        try:
+            cond_pred_perturbed = comfy.samplers.calc_cond_batch(
+                self.inner_model, [positive_cond], x, timestep, model_options)[0]
+        finally:
+            self._ema_branch = None
+            self._remove_emag_hooks()
+        
+        cfg_is_one = abs(float(self.cfg) - 1.0) < 1e-6
+        if cfg_is_one:
+            cond_pred_standard = comfy.samplers.calc_cond_batch(
+                self.inner_model, [positive_cond], x, timestep, model_options)[0]
+            return emag_combine(cond_pred_standard, cond_pred_perturbed, self.emag_scale, self.paper_formula)
+        
+        out = comfy.samplers.calc_cond_batch(
+            self.inner_model, [negative_cond, positive_cond], x, timestep, model_options)
+        uncond_pred, cond_pred_standard = out[0], out[1]
+        emag_guidance = emag_combine(cond_pred_standard, cond_pred_perturbed, self.emag_scale, self.paper_formula)
+        return uncond_pred + self.cfg * (emag_guidance - uncond_pred)
     
     def _should_apply_emag(self, current_step):
         """
@@ -302,6 +401,7 @@ class EMAGGuiderImpl(comfy.samplers.CFGGuider):
             ema_attention: The persistent EMA state dictionary (stored on model_patcher)
         """
         decay = self.ema_decay
+        guider = self
         
         def hook(module, input, output):
             # Extract attention output (can be tuple or tensor)
@@ -314,6 +414,8 @@ class EMAGGuiderImpl(comfy.samplers.CFGGuider):
             
             # Create unique key for this layer/type
             key = f"layer_{layer_idx}_{attn_type}"
+            if guider._ema_branch is not None:
+                key = f"{key}_{guider._ema_branch}"
             
             if key in ema_attention:
                 ema_attn = ema_attention[key]

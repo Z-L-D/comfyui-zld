@@ -88,6 +88,20 @@ class EMAGGuider:
                     "label_off": "EMAG-I (Img Only)",
                     "tooltip": "EMAG perturbs both Image->Image and Image->Text. EMAG-I only perturbs Image->Image"
                 }),
+                "paper_formula": ("BOOLEAN", {
+                    "default": False,
+                    "label_on": "Paper Eq. 15",
+                    "label_off": "Legacy",
+                    "tooltip": "Use Eq. 15 as in the paper and official code: pert + w_e*(cond - pert). Legacy is one unit stronger (legacy 1.75 = paper 2.75). Paper default w_e is 1.5."
+                }),
+                "fix_schedule": ("BOOLEAN", {
+                    "default": False,
+                    "tooltip": "Honour start_percent/end_percent using the sampler's sigma schedule. Legacy ignores them and runs EMAG on every step."
+                }),
+                "clean_uncond": ("BOOLEAN", {
+                    "default": False,
+                    "tooltip": "Take the uncond from a clean pass (paper Eq. 16), keep a separate EMA per branch, and skip the uncond pass when cfg = 1 (2 model calls per step)."
+                }),
             }
         }
     
@@ -97,7 +111,8 @@ class EMAGGuider:
     DESCRIPTION = "EMAG: Exponential Moving Average Guidance - perturbs attention with EMA to create hard negatives for improved image quality and prompt adherence"
     
     def get_guider(self, model, positive, negative, cfg, emag_scale, ema_decay, 
-                   start_percent, end_percent, adaptive_layers=True, perturb_img_to_text=True):
+                   start_percent, end_percent, adaptive_layers=True, perturb_img_to_text=True,
+                   paper_formula=False, fix_schedule=False, clean_uncond=False):
         """Create and return the EMAG guider instance"""
         guider = EMAGGuiderImpl(
             model_patcher=model,
@@ -107,7 +122,10 @@ class EMAGGuider:
             start_percent=start_percent,
             end_percent=end_percent,
             adaptive_layers=adaptive_layers,
-            perturb_img_to_text=perturb_img_to_text
+            perturb_img_to_text=perturb_img_to_text,
+            paper_formula=paper_formula,
+            fix_schedule=fix_schedule,
+            clean_uncond=clean_uncond,
         )
         guider.set_conds(positive, negative)
         guider.set_cfg(cfg)
@@ -234,6 +252,20 @@ class EMASyncGuider:
                     "default": None,
                     "tooltip": "Optional separate video conditioning for SyncCFG mode"
                 }),
+                "paper_formula": ("BOOLEAN", {
+                    "default": False,
+                    "label_on": "Paper Eq. 15",
+                    "label_off": "Legacy",
+                    "tooltip": "Use Eq. 15 as in the paper and official code: pert + w_e*(cond - pert). Legacy is one unit stronger (legacy 1.75 = paper 2.75). Paper default w_e is 1.5."
+                }),
+                "fix_schedule": ("BOOLEAN", {
+                    "default": False,
+                    "tooltip": "Honour start_percent/end_percent using the sampler's sigma schedule. Legacy ignores them and runs EMAG on every step."
+                }),
+                "clean_uncond": ("BOOLEAN", {
+                    "default": False,
+                    "tooltip": "Take the uncond from a clean pass (paper Eq. 16), keep a separate EMA per branch, and skip the uncond pass when cfg = 1 (2 model calls per step)."
+                }),
             }
         }
     
@@ -246,7 +278,8 @@ class EMASyncGuider:
                    sync_scale, video_scale, audio_scale,
                    start_percent, end_percent, adaptive_layers=True, 
                    perturb_img_to_text=True, separate_audio_video_cond=False,
-                   audio_positive=None, video_positive=None):
+                   audio_positive=None, video_positive=None,
+                   paper_formula=False, fix_schedule=False, clean_uncond=False):
         """Create and return the EMAG+SyncCFG hybrid guider instance"""
         
         # Validate conditioning inputs for SyncCFG modes
@@ -268,7 +301,10 @@ class EMASyncGuider:
             end_percent=end_percent,
             adaptive_layers=adaptive_layers,
             perturb_img_to_text=perturb_img_to_text,
-            separate_audio_video_cond=separate_audio_video_cond
+            separate_audio_video_cond=separate_audio_video_cond,
+            paper_formula=paper_formula,
+            fix_schedule=fix_schedule,
+            clean_uncond=clean_uncond,
         )
         
         # Set conditionings

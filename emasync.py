@@ -6,6 +6,7 @@ from .h3 import (
     get_transformer_blocks, find_attention_modules,
     select_layers_adaptive
 )
+from .emag import emag_combine, emag_window_active
 
 class EMASyncGuiderImpl(comfy.samplers.CFGGuider):
     """
@@ -36,7 +37,8 @@ class EMASyncGuiderImpl(comfy.samplers.CFGGuider):
     def __init__(self, model_patcher, mode, cfg, emag_scale, ema_decay,
                  sync_scale, video_scale, audio_scale,
                  start_percent, end_percent, adaptive_layers, perturb_img_to_text,
-                 separate_audio_video_cond):
+                 separate_audio_video_cond,
+                 paper_formula=False, fix_schedule=False, clean_uncond=False):
         super().__init__(model_patcher)
         
         # Mode configuration
@@ -57,6 +59,12 @@ class EMASyncGuiderImpl(comfy.samplers.CFGGuider):
         # Scheduling
         self.start_percent = start_percent
         self.end_percent = end_percent
+        
+        # Optional corrections (off = legacy behaviour; see emag.py)
+        self.paper_formula = paper_formula
+        self.fix_schedule = fix_schedule
+        self.clean_uncond = clean_uncond
+        self._ema_branch = None
         
         # State
         self._hook_handles = []
@@ -119,7 +127,10 @@ class EMASyncGuiderImpl(comfy.samplers.CFGGuider):
         if self.total_steps is None and 'sigmas' in model_options:
             self.total_steps = len(model_options['sigmas']) - 1
         
-        apply_guidance = self._should_apply(current_step)
+        if self.fix_schedule:
+            apply_guidance = emag_window_active(timestep, model_options, self.start_percent, self.end_percent)
+        else:
+            apply_guidance = self._should_apply(current_step)
         
         print(f"[EMASync] Mode={self.mode}, Step={current_step}, Apply={apply_guidance}")
         
@@ -144,6 +155,16 @@ class EMASyncGuiderImpl(comfy.samplers.CFGGuider):
         """Original EMAG implementation"""
         negative_cond = self.conds.get("negative", None)
         positive_cond = self.conds.get("positive", None)
+        
+        if self.clean_uncond:
+            cond_pert = self._perturbed_pass(x, timestep, model_options, ema_attention, [("cond", positive_cond)])["cond"]
+            if abs(float(self.cfg) - 1.0) < 1e-6:
+                cond_std = comfy.samplers.calc_cond_batch(self.inner_model, [positive_cond], x, timestep, model_options)[0]
+                return emag_combine(cond_std, cond_pert, self.emag_scale, self.paper_formula)
+            out = comfy.samplers.calc_cond_batch(self.inner_model, [negative_cond, positive_cond], x, timestep, model_options)
+            uncond_pred, cond_std = out[0], out[1]
+            guided = emag_combine(cond_std, cond_pert, self.emag_scale, self.paper_formula)
+            return uncond_pred + self.cfg * (guided - uncond_pred)
         
         self._register_emag_hooks(ema_attention)
         
@@ -170,7 +191,7 @@ class EMASyncGuiderImpl(comfy.samplers.CFGGuider):
         cond_pred_standard = out_standard[0]
         
         # Eq. 15 & 16 from EMAG paper
-        emag_guidance = cond_pred_standard + self.emag_scale * (cond_pred_standard - cond_pred_perturbed)
+        emag_guidance = emag_combine(cond_pred_standard, cond_pred_perturbed, self.emag_scale, self.paper_formula)
         noise_pred = uncond_pred + self.cfg * (emag_guidance - uncond_pred)
         
         return noise_pred
@@ -290,6 +311,10 @@ class EMASyncGuiderImpl(comfy.samplers.CFGGuider):
             video_cond = joint_cond
             sync_cond = joint_cond
         
+        if self.clean_uncond:
+            return self._predict_hybrid_clean(x, timestep, model_options, ema_attention,
+                                              negative_cond, audio_cond, video_cond, sync_cond)
+        
         # Register EMA hooks for perturbation
         self._register_emag_hooks(ema_attention)
         
@@ -332,7 +357,7 @@ class EMASyncGuiderImpl(comfy.samplers.CFGGuider):
         # Apply EMAG to each prediction (Eq. 15 from EMAG paper)
         # ε̃' = ε' + w_e * (ε - ε')
         def apply_emag(standard, perturbed):
-            return standard + self.emag_scale * (standard - perturbed)
+            return emag_combine(standard, perturbed, self.emag_scale, self.paper_formula)
         
         uncond_emag = apply_emag(uncond_standard, uncond_perturbed)
         audio_emag = apply_emag(audio_standard, audio_perturbed)
@@ -362,6 +387,67 @@ class EMASyncGuiderImpl(comfy.samplers.CFGGuider):
             
             noise_pred += self.sync_scale * sync_guidance
         
+        return noise_pred
+    
+    def _perturbed_pass(self, x, timestep, model_options, ema_attention, branches):
+        """
+        Run the hooked (EMA-perturbed) model once per branch, each with its own
+        EMA state. Branches that share the same conditioning object are run once.
+        branches: list of (name, cond). Returns {name: prediction}.
+        """
+        results, seen = {}, {}
+        self._register_emag_hooks(ema_attention)
+        try:
+            for name, cond in branches:
+                if id(cond) in seen:
+                    results[name] = results[seen[id(cond)]]
+                    continue
+                self._ema_branch = name
+                results[name] = comfy.samplers.calc_cond_batch(
+                    self.inner_model, [cond], x, timestep, model_options)[0]
+                seen[id(cond)] = name
+        finally:
+            self._ema_branch = None
+            self._remove_emag_hooks()
+        return results
+    
+    def _predict_hybrid_clean(self, x, timestep, model_options, ema_attention,
+                              negative_cond, audio_cond, video_cond, sync_cond):
+        """
+        HYBRID with clean_uncond: the uncond is never perturbed, each guided
+        branch keeps its own EMA, and identical conditionings are evaluated once.
+        """
+        pert = self._perturbed_pass(x, timestep, model_options, ema_attention,
+                                    [("audio", audio_cond), ("video", video_cond), ("sync", sync_cond)])
+        
+        # Clean pass: dedupe identical conditionings
+        uniq, order = [], {}
+        for c in (negative_cond, audio_cond, video_cond, sync_cond):
+            if id(c) not in order:
+                order[id(c)] = len(uniq)
+                uniq.append(c)
+        out = comfy.samplers.calc_cond_batch(self.inner_model, uniq, x, timestep, model_options)
+        std = lambda c: out[order[id(c)]]
+        
+        uncond = std(negative_cond)
+        audio_emag = emag_combine(std(audio_cond), pert["audio"], self.emag_scale, self.paper_formula)
+        video_emag = emag_combine(std(video_cond), pert["video"], self.emag_scale, self.paper_formula)
+        sync_emag = emag_combine(std(sync_cond), pert["sync"], self.emag_scale, self.paper_formula)
+        
+        noise_pred = uncond.clone()
+        if self.video_scale > 0:
+            noise_pred += self.video_scale * (video_emag - uncond)
+        if self.audio_scale > 0:
+            noise_pred += self.audio_scale * (audio_emag - uncond)
+        if self.sync_scale > 0:
+            sync_guidance = sync_emag - uncond
+            if self.video_scale > 0 or self.audio_scale > 0:
+                combined_quality = (self.video_scale * (video_emag - uncond) +
+                                    self.audio_scale * (audio_emag - uncond))
+                combined_quality_norm = combined_quality.norm() + 1e-8
+                projection = (sync_guidance * combined_quality).sum() / (combined_quality_norm ** 2) * combined_quality
+                sync_guidance = sync_guidance - projection
+            noise_pred += self.sync_scale * sync_guidance
         return noise_pred
     
     def _should_apply(self, current_step):
@@ -440,6 +526,7 @@ class EMASyncGuiderImpl(comfy.samplers.CFGGuider):
     def _make_emag_hook(self, layer_idx, attn_type, ema_attention):
         """Create EMA perturbation hook"""
         decay = self.ema_decay
+        guider = self
         
         def hook(module, input, output):
             if isinstance(output, tuple):
@@ -450,6 +537,8 @@ class EMASyncGuiderImpl(comfy.samplers.CFGGuider):
                 rest = None
             
             key = f"layer_{layer_idx}_{attn_type}"
+            if guider._ema_branch is not None:
+                key = f"{key}_{guider._ema_branch}"
             
             if key in ema_attention:
                 ema_attn = ema_attention[key]
