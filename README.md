@@ -55,6 +55,73 @@ Drop-in replacement that resizes the input image to the target latent dimensions
 
 ---------------------
 
+## MiniMax H3 Support
+
+All architecture-aware nodes (EMAG, EMASync, SA-RF-Solver, RF-Solver) now detect and handle MiniMax H3's 50-block single-stream DiT. The following changes were made:
+
+**EMAG/EMASync on H3:**
+- Block detection finds H3's `model.diffusion_model.blocks` (50 blocks)
+- Adaptive layer selection targets blocks 20, 25, 30, 35 (40–70% depth) — the H3 equivalent of the paper's 12–15 range for 28-block models
+- Only hooks self-attention (H3 has no cross-attention; text conditioning enters via packed token sequence and AdaLN)
+- The `perturb_img_to_text` toggle is ignored on H3 (harmless — nothing to hook)
+
+**H3-Specific Nodes:**
+
+### H3 Dual-Clock SA-RF-Solver
+SA-RF-Solver with H3-tuned defaults. On ComfyUI ≥0.30.0, the dual-clock schedule is handled natively by `ModelSamplingAV`. On older builds, use this for correct audio denoising.
+
+### H3 Freq-Decomp Temporal Guidance
+Applies wavelet-based frequency decomposition to the video portion of H3's packed latent, leaving audio untouched. Lower default scale (1.3) than LTX-2 (1.5) because H3 is more sensitive to HF perturbation.
+
+### H3 Architecture Info
+Diagnostic node that reports whether a model is H3, block count, and which EMAG layers would be targeted. Wire it inline to verify hook placement.
+
+### H3 Split Detail Sampler (SAM3 Face)
+Shared-trajectory face detailer. The face is refined *inside* the generation instead of after it. Found under **ZLD/sampling/samplers**.
+
+```
+sigma_max ── stage 1: full frame ──► split_sigma
+                                       │ x0 prediction → H3 VAE decode → SAM3 track
+                                       │ smoothed fixed-size crop (frame aspect)
+                                       │ crop → upscale to canvas → encode → re-noise
+                                       ▼
+split_sigma ── stage 2: [full | face] lockstep ──► 0
+                 every sync_every steps: face x0 → full x0 inside mask (noise kept)
+                                       ▼
+                 decode both → SAM3 re-track → colour match → feathered composite
+```
+
+Needs a ComfyUI build with native H3 (`comfy_extras/nodes_minimax_h3.py`) and native SAM3 (`comfy_extras/nodes_sam3.py`). Its dependencies are imported only when the node runs, so the rest of the pack still loads on older builds.
+
+| Input | Connect |
+|---|---|
+| noise | RandomNoise |
+| guider | CFGGuider (or any ZLD guider) built from the H3 model + positive/negative |
+| sampler | KSamplerSelect (euler is the safest for chunked stage 2) |
+| sigmas | your full schedule (BasicScheduler etc., after ModelSamplingMiniMaxH3) |
+| latent_image | Empty MiniMax H3 AV Latent, or the latent from MiniMax H3 Image to Video |
+| vae | minimax_h3_video_vae |
+| sam3_model | SAM3 checkpoint loader → MODEL |
+| sam3_conditioning | CLIPTextEncode("face") with the SAM3 CLIP |
+| face_positive (opt) | a separate prompt / H3 Reference-to-Video cond for the face (likeness refs go here) |
+| face_mask (opt) | skip SAM3 at the split and use this mask |
+
+Outputs: `latent` (full branch, with audio — decode the audio from this), `face_latent`, `images` (stitched), `face_images` (the zoomed refined crop), `composite_mask`, `crop_info` (JSON boxes).
+
+Key settings:
+- **split_sigma 0.25**: lower = composition locked tighter, less face freedom; higher (0.35–0.45) = more facial detail and risk of drift. On short (distilled) schedules with no sigma between split_sigma and 0, the node splits at the last nonzero sigma, so stage 2 gets a single step. Use a longer schedule if you want the face branch to have more steps.
+- **crop_padding / min_crop_frac**: set the zoom. The log prints it; under ~1.4× the branch adds little.
+- **sync_every 4**: 0 runs the branches independently (cheapest). Lower values keep the neck/hair seam tighter at the cost of extra sampler restarts. Multistep samplers lose their history at each sync, so prefer euler / res-type single-step samplers here.
+- **share_audio**: keeps the face branch on the full branch's soundtrack so lip motion stays tied to it.
+- **retrack_final**: re-runs SAM3 on the finished frame for a tighter composite mask.
+
+Notes: H3's DiT raises on batch size > 1, so the two branches are interleaved runs rather than one batched call; cost is roughly stage 1 + 2 × stage 2. The face branch drops the main positive's keyframe guides (a full-frame first frame would fight the crop) but keeps references and text.
+
+### H3 Encode To Template (V2V Init)
+Corrected V2V init for H3, under **ZLD/latent**. Snaps the input video to H3's 17k+5 frame grid (1,4,4,4,4 frames per latent), resizes to the template latent's resolution, and returns a proper NestedTensor AV latent, optionally with real audio (via the H3 audio VAE) in the audio slot.
+
+---------------------
+
 ## LTX Cinema Workflows
 
 | Component | High | Medium | Low | Fast |

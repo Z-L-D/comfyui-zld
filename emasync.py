@@ -2,6 +2,11 @@ import torch
 import torch.nn.functional as F
 import comfy.samplers
 
+from .h3 import (
+    get_transformer_blocks, find_attention_modules,
+    select_layers_adaptive
+)
+
 class EMASyncGuiderImpl(comfy.samplers.CFGGuider):
     """
     Implementation of EMAG + SyncCFG hybrid guidance.
@@ -401,41 +406,27 @@ class EMASyncGuiderImpl(comfy.samplers.CFGGuider):
             traceback.print_exc()
     
     def _find_transformer_blocks(self, model):
-        """Find transformer blocks across different architectures"""
-        if hasattr(model, 'diffusion_model'):
-            dm = model.diffusion_model
-            for attr in ('transformer_blocks', 'joint_blocks', 'blocks'):
-                if hasattr(dm, attr):
-                    return getattr(dm, attr)
-        
-        for attr in ('transformer_blocks', 'joint_blocks', 'blocks'):
-            if hasattr(model, attr):
-                return getattr(model, attr)
-        
-        return None
+        """Find transformer blocks — supports H3, SD3/Flux, LTX2, UNet."""
+        blocks, arch = get_transformer_blocks(self.model_patcher)
+        self._arch = arch
+        return blocks
     
     def _hook_attention_modules(self, block, layer_idx, ema_attention):
-        """Hook attention modules for EMA perturbation"""
-        # Self-attention
-        for attr_name in ('attn1', 'attn', 'self_attn'):
-            if hasattr(block, attr_name):
-                module = getattr(block, attr_name)
-                handle = module.register_forward_hook(
-                    self._make_emag_hook(layer_idx, 'self', ema_attention)
-                )
-                self._hook_handles.append(handle)
-                break
+        """Hook attention modules — H3-aware (single self-attn, no cross-attn)."""
+        arch = getattr(self, '_arch', 'unknown')
+        modules = find_attention_modules(block, arch)
         
-        # Cross-attention if enabled
-        if self.perturb_img_to_text:
-            for attr_name in ('attn2', 'cross_attn'):
-                if hasattr(block, attr_name):
-                    module = getattr(block, attr_name)
-                    handle = module.register_forward_hook(
-                        self._make_emag_hook(layer_idx, 'cross', ema_attention)
-                    )
-                    self._hook_handles.append(handle)
-                    break
+        if modules['self'] is not None:
+            handle = modules['self'].register_forward_hook(
+                self._make_emag_hook(layer_idx, 'self', ema_attention)
+            )
+            self._hook_handles.append(handle)
+        
+        if self.perturb_img_to_text and modules['cross'] is not None:
+            handle = modules['cross'].register_forward_hook(
+                self._make_emag_hook(layer_idx, 'cross', ema_attention)
+            )
+            self._hook_handles.append(handle)
     
     def _remove_emag_hooks(self):
         """Remove all EMA hooks"""
@@ -483,12 +474,6 @@ class EMASyncGuiderImpl(comfy.samplers.CFGGuider):
         return hook
     
     def _select_layers_adaptive(self, blocks):
-        """Adaptive layer selection from EMAG paper"""
-        n_layers = len(blocks)
-        
-        if n_layers <= 12:
-            start = max(0, n_layers // 2 - 1)
-            end = min(n_layers, n_layers // 2 + 2)
-            return list(range(start, end))
-        else:
-            return list(range(12, min(n_layers, 16)))
+        """Adaptive layer selection — extended for H3's 50-block architecture."""
+        arch = getattr(self, '_arch', 'unknown')
+        return select_layers_adaptive(len(blocks), arch)
