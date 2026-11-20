@@ -6,10 +6,11 @@ Guiders, samplers and helpers for LTX-2 and MiniMax H3 video generation. Every n
 
 ## Contents
 
-- Guiders: [EMAG Guider](#emag-guider) · [EMAG + SyncCFG Hybrid Guider](#emag--synccfg-hybrid-guider) · [LTX-2 Scheduled Enhance-A-Video](#ltx-2-scheduled-enhance-a-video) · [Frequency-Decomposed Temporal Guidance](#frequency-decomposed-temporal-guidance)
+- Guiders: [EMAG Guider](#emag-guider) · [EMAG + SyncCFG Hybrid Guider](#emag--synccfg-hybrid-guider) · [TrajCFG Guider](#trajcfg-guider) · [MotionCFG Guider](#motioncfg-guider) · [LTX-2 Scheduled Enhance-A-Video](#ltx-2-scheduled-enhance-a-video) · [Frequency-Decomposed Temporal Guidance](#frequency-decomposed-temporal-guidance)
 - Samplers: [SA-RF-Solver Sampler](#sa-rf-solver-sampler) · [RF-Solver Sampler](#rf-solver-sampler)
 - LTX-2 utility: [LTXV Img2Vid Inplace (No Crop)](#ltxv-img2vid-inplace-no-crop)
-- MiniMax H3: [H3 Dual-Clock SA-RF-Solver](#h3-dual-clock-sa-rf-solver) · [H3 Freq-Decomp Temporal Guidance](#h3-freq-decomp-temporal-guidance) · [H3 Architecture Info](#h3-architecture-info) · [H3 Split Detail Sampler](#h3-split-detail-sampler-sam3-face) · [H3 Encode To Template](#h3-encode-to-template-v2v-init)
+- MiniMax H3: [H3 Dual-Clock SA-RF-Solver](#h3-dual-clock-sa-rf-solver) · [H3 Freq-Decomp Temporal Guidance](#h3-freq-decomp-temporal-guidance) · [H3 Scheduled Enhance-A-Video](#h3-scheduled-enhance-a-video) · [H3 Architecture Info](#h3-architecture-info) · [H3 Split Detail Sampler](#h3-split-detail-sampler-sam3-face) · [H3 Encode To Template](#h3-encode-to-template-v2v-init)
+- Diagnostics: [Trajectory Probe](#trajectory-probe)
 - [LTX Cinema workflows](#ltx-cinema-workflows) · [Papers referenced](#papers-referenced)
 
 ---------------------
@@ -35,8 +36,12 @@ Based on [EMAG](https://arxiv.org/abs/2512.17303) (Yadav et al.). The official c
 | paper_formula | on/off (off) | Eq. 15 as written in the paper: `pert + w_e·(cond − pert)`. | Off keeps the legacy form, which is one unit stronger. On matches the paper and official code, so lower-looking numbers give the same strength. To reproduce an old render with it on, add 1 to its old emag_scale. |
 | fix_schedule | on/off (off) | Makes start_percent and end_percent actually work, measured on the sampler's sigma schedule. | Off keeps the legacy behaviour, where EMAG runs on every step and the two percentages are ignored. On applies the window and runs the steps outside it as plain CFG. Multi-step samplers and split-sigma chains are handled. |
 | clean_uncond | on/off (off) | Takes the unconditional prediction from a clean pass, gives each branch its own EMA, and skips the uncond pass when cfg is 1. | Off keeps legacy behaviour: the uncond is also perturbed, and on H3 the cond and uncond share one EMA. On follows the paper's Eq. 16. It costs the same 3 model calls per step with CFG and 2 at cfg 1, instead of 3. |
+| guidance_mode | combined / segmented (SGG) (combined) | How CFG and EMAG are combined. | **combined** is the behaviour above: CFG and EMAG together on every EMAG step. **segmented (SGG)** follows Weak-to-Strong Segmented Guidance: plain CFG for the first `sgg_switch_percent` of the steps, then EMAG alone against the clean conditional prediction (`v(c) + (w_e − 1)·(v(c) − v_EMA(c))` with `paper_formula` on). CFG is good at pulling the sample onto the prompt at high noise, and the EMA "weak model" refines detail at low noise. It costs 2 model calls per step throughout, against 3 for combined. In segmented mode `start_percent`, `end_percent`, `fix_schedule` and `clean_uncond` are ignored. |
+| sgg_switch_percent | 0–1 (0.5) | Segmented mode only: the fraction of steps, from the start, that run as plain CFG before switching to EMAG. | Higher keeps CFG longer: stronger prompt adherence and composition, less EMAG detail. Lower hands over to EMAG sooner: more refined texture and aesthetics, weaker prompt pull. 1.0 is plain CFG, 0.0 is EMAG only. The paper used 0.43 on SD3.5, 0.57 on SD3 and 0.5 on Wan2.1. |
 
 Setting `paper_formula`, `fix_schedule` and `clean_uncond` all on, with `emag_scale` 1.5 and `ema_decay` 0.988, is the closest match to the official release that the hook-based approach allows.
+
+**Segmented mode details.** During the CFG segment the conditional pass still runs with the EMA hooks attached in observe-only mode. They update the moving average without changing the output, so the EMA is already warm when the EMAG segment starts. With `paper_formula` on, `emag_scale` is the paper's w for the weak-model term (SGG used 3.0 for its skip-layer weak model). With it off, the legacy scale is one unit stronger, as above. At `cfg` 1 the CFG segment is a single conditional pass. Based on [SGG](https://arxiv.org/abs/2603.20584) (Wang et al., 2026, [code](https://github.com/851695e35/SGG)), which used skip-layer guidance as the weak model. Using EMAG's EMA attention as the weak model is this pack's substitution.
 
 ---------------------
 
@@ -65,20 +70,110 @@ Based on [EMAG](https://arxiv.org/abs/2512.17303) and [Harmony](https://arxiv.or
 
 ---------------------
 
+## TrajCFG Guider
+
+`ZLD/sampling/guiders`. A drop-in replacement for CFGGuider that gives every latent site its own CFG scale. Each site is one channel vector of the latent: one position in one frame for video, one time step for audio. At each step it compares the guided velocity from the last two steps at every site. Where the direction kept turning, the sampler is still revising that region, so the site gets more guidance. Where the direction is steady, it gets less. No extra model calls: it reuses the cond and uncond predictions CFG already makes.
+
+Based on [TrajCFG](https://arxiv.org/abs/2610.14153) (Liu et al., Kling team, 2026). The official code is at [jyliu-98/TrajCFG](https://github.com/jyliu-98/TrajCFG). Following the official LTX-2.3 script, video and audio keep separate histories in AV latents (LTX-2, H3).
+
+<img src="docs/diagrams/trajcfg-guider.svg" alt="TrajCFG Guider wiring diagram" width="100%">
+
+| Parameter | Range (default) | What it controls | Raising / lowering |
+|---|---|---|---|
+| model, positive, negative | inputs | As for CFGGuider. | — |
+| cfg | 0–100 (5.0) | Base scale (s_base). Used on the first two steps, which seed the velocity history, and on any step before `start_step`. | As for ordinary CFG. Set it near the middle of `min_scale`–`max_scale` so the opening steps match what follows. |
+| min_scale | 0–100 (4.0) | Scale for sites whose velocity direction is steady (s_min). | Lower lets settled regions (often background) run with less guidance: more natural texture and less saturation there, but looser prompt following. Raising it toward `max_scale` makes the node behave more like plain CFG. |
+| max_scale | 0–100 (9.0) | Scale for sites whose direction is still turning (s_max). | Higher pushes harder where the sample is unsettled (usually moving subjects, hands, faces): better adherence and structure there, then burn-in and oversaturated patches. Lower is gentler. With `min_scale` = `max_scale` = `cfg` the node is exactly CFG. |
+| rho_lo | −1–0.999 (0.90) | Cosine similarity at which a site reaches `max_scale`. Between 1 and this value the scale rises linearly. | Higher (0.95) makes small direction changes reach full scale, so more of the frame gets strong guidance. Lower (0.8) reserves `max_scale` for sites that really swing. The paper used 0.90 on LTX-2.3 and Wan2.2-14B, and 0.95 on most other models. |
+| stride2_weight | 0–1 (0.2) | Weight of the longer-span feedback, which compares the velocity two steps back after normalising for the interval. | Higher smooths the scale map over time and reacts more slowly. 0 uses adjacent-step feedback only. The paper's 0.2 beat both extremes in its ablation. |
+| start_step | 2–1000 (2) | First step that uses the adaptive scales. | Raise it to keep more of the opening composition steps on plain `cfg`. |
+| log_every | 0–1000 (1) | Prints the mean, min and max scale per modality every N steps. | Logging only. 0 is quiet. |
+
+Settings from the paper (cfg / min / max / rho_lo): LTX-2.3 5.0 / 4.0 / 9.0 / 0.90 at 30 steps · Ovi 3.5 / 3.5 / 10.0 / 0.95 · Wan2.2-14B T2V 3.5 / 1.0 / 10.0 / 0.90 · Qwen-Image 5.0 / 4.0 / 9.0 / 0.95. The official LTX-2.3 script guides only the first stage and runs the upscaled second stage without guidance. History is recorded once per sampler step, so Heun-type and RF-Solver-2 samplers get the same feedback as Euler. Post-CFG model patches such as CFGZeroStar and PAG still run after the token-wise mix. Patches that replace the CFG formula itself (`sampler_cfg_function`, for example RescaleCFG) are bypassed, because the token-wise mix takes their place.
+
+---------------------
+
+## MotionCFG Guider
+
+`ZLD/sampling/guiders`. Makes motion bigger and more decisive. For the first part of the schedule it guides away from a copy of the positive prompt whose motion words ("jumps", "spins", "pours") have had noise added to their embeddings. That negative is identical to the prompt except that the action is blurred, so the push sharpens exactly the motion. The rest of the run is ordinary CFG. Same cost as CFG: 2 model calls per step.
+
+Based on [MotionCFG](https://arxiv.org/abs/2603.14073) (Kim, Um and Ye, NeurIPS 2026). The paper's code is not released yet. The noise is added to the final text embeddings the DiT attends to, which is the paper's choice. On LTX-2 that is after the embeddings connector, on H3 after the token refiner, and on Wan, SD3 and Flux the T5 states.
+
+<img src="docs/diagrams/motioncfg-guider.svg" alt="MotionCFG Guider wiring diagram" width="100%">
+
+**MotionCFG Text Encode** (`ZLD/conditioning`) replaces CLIPTextEncode for the positive prompt. It tokenises the prompt with the real tokenizer, finds the token rows of the motion words, and stores them on the conditioning. The `motion_tokens` output says which words and how many rows were found.
+
+| Parameter | Range (default) | What it controls | Raising / lowering, on / off |
+|---|---|---|---|
+| clip, text | inputs | Text encoder and the positive prompt, as for CLIPTextEncode. | — |
+| motion_words | text ("") | Comma-separated action words to sharpen. A stem also matches its forms: `jump` finds "jumps" and "jumping". | Name the actions you want to see more of. Words that are not actions (nouns, colours) also work, and the paper notes this can sharpen other attributes such as object count. |
+| auto_detect | on/off (on) | When `motion_words` is empty, picks words from a built-in list of common action verbs and from -ing words. | A rough stand-in for the paper's LLM step: it can miss unusual verbs and catch nouns ending in -ing. Off with no words gives plain CFG. |
+
+**MotionCFG Guider** parameters:
+
+| Parameter | Range (default) | What it controls | Raising / lowering, on / off |
+|---|---|---|---|
+| model, positive, negative | inputs | `positive` must come from MotionCFG Text Encode. `negative` is a normal negative prompt, used after the motion window. | Without motion rows the guider warns once and runs plain CFG. |
+| cfg | 0–100 (5.0) | Ordinary CFG scale for the steps after the motion window (w_std). | As for ordinary CFG. |
+| motion_scale | 0–30 (6.0) | Strength of the push away from the motion-noised prompt (w in Eq. 4, anchored on the positive). | Higher gives larger, faster and more committed motion. Too high gives jerky or exaggerated movement and can bend shapes. 0 turns the node into plain CFG. The paper used 6.0. |
+| motion_ratio | 0–1 (0.15) | Fraction of the steps, from the start, that use motion guidance (τ). | Motion layout is set in the earliest steps, which is why the window is short. Higher (0.3+) adds more energy but the paper saw artifacts when it ran too long. Lower is subtler. The paper used 0.1–0.2. |
+| noise_sigma | 0–5 (0.3) | Size of the noise added to the motion-word embeddings (σ_c). | Higher blurs the action more, so the negative is weaker and the push is stronger and coarser. Lower is a finer, gentler push. The paper used 0.1–0.5. |
+| noise_mode | relative / absolute (relative) | relative: `noise_sigma` times the RMS of the selected embeddings. absolute: `noise_sigma` as is. | Keep relative on LTX-2 (Gemma) and H3 (Qwen), whose embedding scales differ from T5. absolute matches the paper's units on T5 models (Wan, CogVideoX). |
+| token_rows | text ("") | Extra embedding row indices to perturb, for example `12, 13`. | For manual control when word matching misses something. |
+| seed_offset | 0+ (0) | Changes the perturbation noise without changing the sampler seed. | A different offset gives a slightly different motion take on the same seed. |
+
+The noise is drawn fresh each step from the sampler seed, so renders are reproducible. H3 runs at batch 1, so there the guider makes its two passes one after the other. On LTX-2 they are batched.
+
+---------------------
+
+## Trajectory Probe
+
+`ZLD/utils`. A diagnostic that records, at every step, where the sampler is still changing its mind. It wraps any guider, adds no model calls and does not change the render. It records three maps per step at latent resolution:
+
+- **x0_drift** is how far the predicted clean image moved since the previous step.
+- **velocity_angle** is how much the guided velocity turned since the previous step. It is the signal TrajCFG feeds back into its scale.
+- **cfg_gap** is how far the cond and uncond predictions are apart, which is how hard the prompt is still pulling. It is only recorded for guiders that run ComfyUI's post-CFG hooks: CFGGuider, TrajCFG and MotionCFG. EMAG and EMASync don't run them.
+
+The question it answers: do these maps line up with where artifacts appear in the decoded video? If they do, they are a free error signal that future guiders can use to decide where to spend guidance, noise and steps.
+
+<img src="docs/diagrams/trajectory-probe.svg" alt="Trajectory Probe wiring diagram" width="100%">
+
+**Trajectory Probe** takes a GUIDER and returns the wrapped GUIDER plus a `probe` handle. Feed the wrapped guider to the sampler. **Trajectory Probe View** turns the recordings into images. It waits for `samples`, so it runs after sampling.
+
+| Parameter | Range (default) | What it controls | Raising / lowering, on / off |
+|---|---|---|---|
+| probe, samples | inputs | The probe handle and the sampler output. `samples` is only used so that the view runs after the sampler. | — |
+| images | optional input | Decoded frames. With them the heatmap is drawn over the video. Each pixel frame takes the map of the latent frame it falls in, spread evenly over the clip, so the first frame is exact and the rest are matched to about one latent frame. | Without them the output is the bare heatmap at latent resolution, enlarged by `upscale`. |
+| metric | x0_drift / velocity_angle / cfg_gap (x0_drift) | Which map to show. | — |
+| aggregate | mean_normalized / mean / max / single_step (mean_normalized) | How steps are combined. mean_normalized divides each step's map by its own mean before averaging, so late steps count as much as early ones. | mean and max are raw, so the large early revisions dominate. Use single_step to see one step. |
+| step | 0–1000 (5) | Which step to show with `single_step`. | — |
+| skip_first | 0–1000 (1) | Recorded steps left out of the aggregate. | The first steps revise the whole frame and swamp the map. Raise it to look only at the refinement phase. |
+| clip_percentile | 0.5–1 (0.99) | The value that maps to full colour. | Lower saturates more of the frame and shows broad structure. Higher keeps only the hottest spots bright. |
+| overlay_alpha | 0–1 (0.55) | Heatmap opacity over the frames. | — |
+| upscale | 1–32 (8) | Nearest-neighbour enlargement when no images are given. | — |
+
+The `report` output (also printed to the console) lists, per step and per stream (video, audio), the mean and 95th-percentile drift and the mean turning angle. It also gives the spatial correlation between each pair of signals, averaged over steps. A high correlation between x0_drift and velocity_angle means they carry the same information. A low correlation between either of them and cfg_gap means the prompt is pulling in different places from where the sampler is unsettled.
+
+---------------------
+
 ## LTX-2 Scheduled Enhance-A-Video
 
-`ZLD/sampling/guiders`. A per-step schedule for Enhance-A-Video's temperature τ, based on Kijai's node. A high τ early on strengthens cross-frame attention for coherent motion. Tapering it later lets fine detail come back.
+`ZLD/sampling/guiders`. Enhance-A-Video with a per-step enhance weight τ, for LTX-2 and LTX-2 AV. A high τ early on strengthens cross-frame attention for steadier motion and identity. Tapering it later lets fine detail come back.
 
 <img src="docs/diagrams/ltx2-scheduled-eav.svg" alt="LTX-2 Scheduled Enhance-A-Video wiring diagram" width="100%">
 
 | Parameter | Range (default) | What it controls | Raising / lowering, on / off |
 |---|---|---|---|
-| schedule | comma list (`3.0, 2.5, 2.0, 1.5, 1.0, 0.8, 0.6, 0.5`) | τ for each step, first to last. | Higher early values give steadier motion and identity across frames, with less flicker. Values above about 1 late in the run smear fine texture. 1.0 means no change for that step. Below 1 softens attention, so frames are more independent and detail is crisper. |
-| expected_steps | 1–1000 (8) | How many values `schedule` must contain. It must match your scheduler's step count. | A mismatch stops the run with an error, on purpose. |
-| temporal_only | on/off (on) | On scales attention by the Enhance-A-Video cross-frame factor. Off multiplies every attention score by τ directly. | Off is much stronger and cruder: τ above 1 sharpens all attention (contrast, posterised detail), and below 1 blurs it. |
-| print_schedule | on/off (on) | Prints τ and the enhancement factor to the console. | Logging only. |
+| schedule | comma list (`3.0, 2.5, 2.0, 1.5, 1.0, 0.8, 0.6, 0.5`) | τ for each sampling step, first to last. If the sampler runs a different number of steps, the list is stretched over the real steps. | Higher values raise the cross-frame boost: steadier motion and less flicker, but too much late in the run smears fine texture and can look over-sharpened. 0 (or any value small enough that the factor clamps at 1) turns that step off. |
+| expected_steps | 1–1000 (8) | How many values `schedule` must contain. | A mismatch stops the run with an error, as a typo guard. It no longer has to equal the scheduler's step count. |
+| temporal_only | on/off (on) | On: the Enhance-A-Video cross-frame factor described below. Off: an experimental temperature mode that multiplies the video self-attention logits by τ. | Keep it on. In temperature mode τ above 1 sharpens all video attention and below 1 blurs it, and the default schedule (3.0 at the start) is far too strong. Use values between about 0.8 and 1.2 there. |
+| print_schedule | on/off (on) | Prints τ for each step and the mean, min and max factor over the layers. | Logging only. |
 
-> **Check it is running.** The step counter advances once per attention call, not once per sampling step, so the schedule runs through faster than the step count. In current ComfyUI the LTX-2 attention path also doesn't call `attn1_patch` hooks. If you don't see `[LTX2Enhance] Step …` lines in the console during sampling, the node isn't affecting the render.
+**How it works.** Enhance-A-Video measures, at each spatial position, how much attention the video tokens pay to the *other* latent frames, and multiplies the video self-attention output by `max(1, mean cross-frame attention × (frames + τ))`. When the model already spreads attention evenly over the frames, the factor is roughly `1 + τ / frames`, so τ = 3 on a 16-frame latent gives about 1.19. When attention stays mostly inside each frame, the factor is clamped to 1 and nothing changes. The console log shows the factor that was actually applied at each step.
+
+Only the video self-attention (`attn1`) of each block is touched. Text cross-attention, audio attention, the audio-video cross-attention and any keyframe or guide tokens pass through unchanged. CFG's conditional and unconditional passes both get the same step's τ.
+
+> **Changed on 2026-11-20.** The earlier version of this node registered an `attn1_patch`, which current ComfyUI's LTX-2 attention never calls, so it had no effect on renders. It now hooks attention through `optimized_attention_override` and works out the step from the sigma, not from a call counter. Saved workflows load unchanged, but the node now actually changes the output. If an old workflow looks over-processed, lower the early schedule values.
 
 ---------------------
 
@@ -170,6 +265,21 @@ All architecture-aware nodes (EMAG, EMASync, SA-RF-Solver, RF-Solver) detect Min
 | hf_guidance_scale | 0–5 (1.3) | High-frequency boost at the start of the window. | As for FDTG. Go up in small steps on H3, because ringing appears sooner. |
 | temporal_consistency_strength | 0–1 (0.2) | Blend with the previous step's detail. | H3 is already temporally stable. Keep this low; higher values hold on to coarse early detail. |
 | start_sigma, end_sigma | 0–1 (0.9, 0.1) | Window over which the boost fades from full to none. | As for FDTG. |
+
+### H3 Scheduled Enhance-A-Video
+
+`ZLD/sampling/guiders`. The same scheduled Enhance-A-Video for MiniMax H3. H3 runs one joint attention over packed text, audio and video rows, so this node reads the model's packed layout and works on the target video rows only. It measures the cross-frame factor on those rows and scales only their attention output. Text, audio, reference-image and keyframe rows are not touched, and the token refiner is skipped.
+
+<img src="docs/diagrams/h3-scheduled-eav.svg" alt="H3 Scheduled Enhance-A-Video wiring diagram" width="100%">
+
+| Parameter | Range (default) | What it controls | Raising / lowering, on / off |
+|---|---|---|---|
+| schedule | comma list (`3.0, 2.5, 2.0, 1.5, 1.0, 0.8, 0.6, 0.5`) | τ for each sampling step, stretched over the real step count if it differs. | As for the LTX-2 node. H3 is already temporally steady, so start lower (for example `2.0, 1.5, 1.0, 0.5`) and raise it if you still see flicker. |
+| expected_steps | 1–1000 (8) | How many values `schedule` must contain. | A mismatch stops the run with an error. |
+| mode | enhance / temperature (enhance) | enhance: the Enhance-A-Video cross-frame factor. temperature: experimental, multiplies the video query logits by τ. | Keep enhance. In temperature mode use values between about 0.8 and 1.2. |
+| print_schedule | on/off (on) | Prints τ and the factor for each step. | Logging only. |
+
+It applies to all 50 blocks. Put it after `ModelSamplingMiniMaxH3`, and before the EMAG guiders if you use them. Any attention override already on the model, such as one from another node pack, is kept and called inside this one. While the node is active, H3's attention runs on ComfyUI's default attention function, because ComfyUI does not pass a per-model attention preference through to overrides.
 
 ### H3 Architecture Info
 
@@ -270,3 +380,6 @@ The second output, `source_frames`, is the original frame count, so you can trim
 | CFG-Zero* | Fan et al., 2025 | [2503.18886](https://arxiv.org/abs/2503.18886) |
 | FDG | 2025 | [2506.19713](https://arxiv.org/abs/2506.19713) |
 | LTX-Video 2 | Lightricks, 2026 | [2601.03233](https://arxiv.org/abs/2601.03233) |
+| TrajCFG | Liu et al., 2026 | [2610.14153](https://arxiv.org/abs/2610.14153) · [code](https://github.com/jyliu-98/TrajCFG) |
+| MotionCFG | Kim, Um, Ye, NeurIPS 2026 | [2603.14073](https://arxiv.org/abs/2603.14073) |
+| SGG (Segmented Guidance) | Wang et al., 2026 | [2603.20584](https://arxiv.org/abs/2603.20584) · [code](https://github.com/851695e35/SGG) |

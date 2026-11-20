@@ -81,7 +81,8 @@ class EMAGGuiderImpl(comfy.samplers.CFGGuider):
     
     def __init__(self, model_patcher, cfg, emag_scale, ema_decay, 
                  start_percent, end_percent, adaptive_layers, perturb_img_to_text,
-                 paper_formula=False, fix_schedule=False, clean_uncond=False):
+                 paper_formula=False, fix_schedule=False, clean_uncond=False,
+                 guidance_mode="combined", sgg_switch_percent=0.5):
         # Call parent init to set up model_patcher and other required attributes
         super().__init__(model_patcher)
         
@@ -98,6 +99,12 @@ class EMAGGuiderImpl(comfy.samplers.CFGGuider):
         self.fix_schedule = fix_schedule
         self.clean_uncond = clean_uncond
         self._ema_branch = None  # set during clean_uncond passes so each branch keeps its own EMA
+        self._ema_observe_only = False  # hooks update the EMA but leave the output untouched
+
+        # Segmented guidance (SGG, arXiv 2603.20584): CFG for the first
+        # sgg_switch_percent of the steps, EMAG alone for the rest.
+        self.segmented = str(guidance_mode).lower().startswith("segmented")
+        self.sgg_switch_percent = float(sgg_switch_percent)
         
         # Hook handles for cleanup (these are transient per-call)
         self._hook_handles = []
@@ -175,6 +182,11 @@ class EMAGGuiderImpl(comfy.samplers.CFGGuider):
         # Get persistent state
         ema_attention = self._get_persistent_ema()
         current_step = self._get_persistent_step()
+        
+        if self.segmented:
+            noise_pred = self._predict_segmented(x, timestep, model_options, ema_attention, current_step)
+            self._set_persistent_step(current_step + 1)
+            return noise_pred
         
         # Infer total steps if not set
         if self.total_steps is None and 'sigmas' in model_options:
@@ -277,6 +289,62 @@ class EMAGGuiderImpl(comfy.samplers.CFGGuider):
         uncond_pred, cond_pred_standard = out[0], out[1]
         emag_guidance = emag_combine(cond_pred_standard, cond_pred_perturbed, self.emag_scale, self.paper_formula)
         return uncond_pred + self.cfg * (emag_guidance - uncond_pred)
+    
+    def _sgg_in_cfg_segment(self, timestep, model_options):
+        """True while the step lies in the first sgg_switch_percent of the schedule (high noise)."""
+        r = emag_remaining_fraction(timestep, model_options)
+        if r is None:
+            # No schedule from the sampler: fall back to the sigma value of a flow model
+            s = float(timestep.detach().float().flatten()[0].cpu()) if isinstance(timestep, torch.Tensor) else float(timestep)
+            return s > 1.0 - self.sgg_switch_percent
+        done = 1.0 - r
+        return done < self.sgg_switch_percent - 1e-6
+    
+    def _predict_segmented(self, x, timestep, model_options, ema_attention, current_step):
+        """
+        SGG (Weak-to-Strong Segmented Guidance, Eq. 10-11):
+          high noise:  v = v(c) + (w_cfg - 1) (v(c) - v(neg))        condition-dependent (CFG)
+          low noise:   v = v(c) + (w_e - 1)   (v(c) - v_EMA(c))      condition-agnostic (EMAG)
+        Two model calls per step in both segments. During the CFG segment the
+        conditional pass runs with the EMA hooks in observe-only mode, so the
+        EMA is already warm when the EMAG segment starts.
+        """
+        negative_cond = self.conds.get("negative", None)
+        positive_cond = self.conds.get("positive", None)
+        in_cfg = self._sgg_in_cfg_segment(timestep, model_options)
+        
+        if in_cfg:
+            self._register_emag_hooks(ema_attention)
+            self._ema_branch = "cond"
+            self._ema_observe_only = True
+            try:
+                cond_pred = comfy.samplers.calc_cond_batch(
+                    self.inner_model, [positive_cond], x, timestep, model_options)[0]
+            finally:
+                self._ema_observe_only = False
+                self._ema_branch = None
+                self._remove_emag_hooks()
+            if abs(float(self.cfg) - 1.0) < 1e-6:
+                print(f"[EMAG/SGG] step={current_step}: CFG segment (cfg=1, cond only)")
+                return cond_pred
+            uncond_pred = comfy.samplers.calc_cond_batch(
+                self.inner_model, [negative_cond], x, timestep, model_options)[0]
+            print(f"[EMAG/SGG] step={current_step}: CFG segment, cfg={self.cfg}")
+            return uncond_pred + self.cfg * (cond_pred - uncond_pred)
+        
+        self._register_emag_hooks(ema_attention)
+        self._ema_branch = "cond"
+        try:
+            cond_pred_perturbed = comfy.samplers.calc_cond_batch(
+                self.inner_model, [positive_cond], x, timestep, model_options)[0]
+        finally:
+            self._ema_branch = None
+            self._remove_emag_hooks()
+        cond_pred = comfy.samplers.calc_cond_batch(
+            self.inner_model, [positive_cond], x, timestep, model_options)[0]
+        print(f"[EMAG/SGG] step={current_step}: EMAG segment, emag_scale={self.emag_scale} "
+              f"({'paper' if self.paper_formula else 'legacy'} formula)")
+        return emag_combine(cond_pred, cond_pred_perturbed, self.emag_scale, self.paper_formula)
     
     def _should_apply_emag(self, current_step):
         """
@@ -429,6 +497,8 @@ class EMAGGuiderImpl(comfy.samplers.CFGGuider):
                     # This is Eq. 12 where λ = decay
                     new_ema = (decay * ema_attn + (1.0 - decay) * attn_output.detach())
                     ema_attention[key] = new_ema
+                    if guider._ema_observe_only:
+                        return output
                     
                     # Return the OLD EMA as the perturbation
                     # This creates the "hard negative" by using temporally smoothed attention
