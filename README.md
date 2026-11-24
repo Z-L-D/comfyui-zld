@@ -1,8 +1,8 @@
 # ZLD NODES FOR COMFYUI
 
-Guiders, samplers and helpers for LTX-2 and MiniMax H3 video generation. Every node below comes with a wiring diagram and a parameter reference. Each reference says what the setting controls and what to expect when you raise it, lower it, or switch it on or off.
+Guiders, samplers and helpers for LTX-2 and MiniMax H3 video generation, plus a MOSS-Image + FLUX.2 Klein detailer for images. Every node below comes with a wiring diagram and a parameter reference. Each reference says what the setting controls and what to expect when you raise it, lower it, or switch it on or off.
 
-**Diagram key:** coloured wires follow ComfyUI's type colours (MODEL purple, CONDITIONING orange, LATENT pink, VAE red, IMAGE blue, MASK green, GUIDER teal, SAMPLER violet, SIGMAS slate, AUDIO cyan). The ZLD node is the one with the green header. Dashed boxes, dashed wires and grey italic sockets are optional. Values shown in the node are the defaults. The diagrams follow your GitHub light or dark theme.
+**Diagram key:** coloured wires follow ComfyUI's type colours (MODEL purple, CONDITIONING orange, LATENT pink, VAE red, IMAGE blue, MASK green, GUIDER teal, SAMPLER violet, SIGMAS slate, AUDIO cyan, ZLD_REFERENCE indigo). The ZLD node is the one with the green header. Dashed boxes, dashed wires and grey italic sockets are optional. Values shown in the node are the defaults. The diagrams follow your GitHub light or dark theme.
 
 ## Contents
 
@@ -10,6 +10,7 @@ Guiders, samplers and helpers for LTX-2 and MiniMax H3 video generation. Every n
 - Samplers: [SA-RF-Solver Sampler](#sa-rf-solver-sampler) · [RF-Solver Sampler](#rf-solver-sampler)
 - LTX-2 utility: [LTXV Img2Vid Inplace (No Crop)](#ltxv-img2vid-inplace-no-crop)
 - MiniMax H3: [H3 Dual-Clock SA-RF-Solver](#h3-dual-clock-sa-rf-solver) · [H3 Freq-Decomp Temporal Guidance](#h3-freq-decomp-temporal-guidance) · [H3 Scheduled Enhance-A-Video](#h3-scheduled-enhance-a-video) · [H3 Architecture Info](#h3-architecture-info) · [H3 Split Detail Sampler](#h3-split-detail-sampler-sam3-face) · [H3 Encode To Template](#h3-encode-to-template-v2v-init)
+- MOSS-Image + FLUX.2 Klein: [Reference Loader (SAM3)](#reference-loader-sam3) · [MOSS Split Detail Sampler](#moss-split-detail-sampler-moss--klein)
 - Diagnostics: [Trajectory Probe](#trajectory-probe)
 - [LTX Cinema workflows](#ltx-cinema-workflows) · [Papers referenced](#papers-referenced)
 
@@ -349,6 +350,85 @@ Outputs: `latent` (full branch, with audio; decode the soundtrack from this), `f
 | pad_mode | reflect / repeat (reflect) | How short clips are padded to the template's length. | `reflect` plays the clip backwards to fill, so motion continues smoothly. `repeat` freezes on the last frame, which gives a static tail. |
 
 The second output, `source_frames`, is the original frame count, so you can trim the decoded result back to the source length. The SplitSigmas step sets edit strength: a later split keeps more of the source, and an earlier one changes more.
+
+---------------------
+
+## MOSS-Image + FLUX.2 Klein
+
+MOSS-Image and FLUX.2 Klein share the FLUX.2 VAE and, in ComfyUI, the same latent format (`latent_formats.Flux2`: 128 channels at 1/16 scale). Both are rectified-flow models, so a latent at a given sigma means the same thing to both. These two nodes use that to let MOSS compose the image and hand the parts you supply references for to Klein, which is built for reference-guided editing. MOSS's own edit LoRA is not needed.
+
+### Reference Loader (SAM3)
+
+`ZLD/utils`. A Load Image node that attaches a fixed SAM3 concept to the image. The MOSS Split Detail Sampler reads the concept from the reference, so SAM3 needs no separate text prompt. Supply a face and it looks for `face`; supply a shirt and it looks for `shirt`. Each dropdown entry maps to one fixed SAM3 phrase, and `auto` lets SAM3 pick the phrase that fits the reference best.
+
+SAM3 finds a category, not an identity. It will find a face in the generated image, not your particular face. The likeness comes from Klein, which receives the reference image as a reference latent. SAM3 only decides where Klein works.
+
+<img src="docs/diagrams/reference-loader-sam3.svg" alt="Reference Loader (SAM3) wiring diagram" width="100%">
+
+| Parameter | Range (default) | What it controls | Raising / lowering, on / off |
+|---|---|---|---|
+| image | upload | The reference image. PNG transparency is used for the cut-out when SAM3 is not connected. | — |
+| concept | auto / face / head / hair / top / shirt / jacket / coat / dress / trousers / pants / skirt / shoes / hat / glasses / bag / full outfit / person / custom (face) | The SAM3 phrase used to find this item, both in the reference (for the cut-out) and in the generated image. | `auto` scores every phrase on the reference with SAM3 and keeps the best one, preferring the more specific phrase when two are close. It prints all the scores to the console. It needs `sam3_model` and `sam3_clip`. |
+| custom_concept | text (empty) | The phrase to use when `concept` is `custom`, such as `red scarf` or `leather boots`. | Short noun phrases work best with SAM3. |
+| cutout | on/off (on) | Cuts the item out of its background and crops tightly around it, so Klein's reference shows only the face or garment. | On matters most for garment photos with busy backgrounds or a model wearing them. Off passes the whole image, which lets Klein also copy background or pose cues. |
+| background | white / grey / black (white) | Fill behind the cut-out item. | Pick one that contrasts with the item's edges. |
+| sam3_model, sam3_clip | optional inputs | SAM3 model and text encoder. | Without them the cut-out falls back to the image's alpha channel, and `auto` is unavailable. |
+| image_override | optional input | Uses an image from another node instead of the uploaded file. | — |
+| threshold | 0.05–0.95 (0.4) | SAM3 detection threshold on the reference. | Lower if SAM3 misses the item in a stylised or tightly cropped reference. |
+
+Outputs: `reference` (a ZLD_REFERENCE bundle holding the prepared image, its mask and the concept), `image` (the prepared reference, worth previewing), `mask` and `concept` (the phrase that was used).
+
+### MOSS Split Detail Sampler (MOSS + Klein)
+
+`ZLD/sampling/samplers`. This replaces SamplerCustomAdvanced. MOSS samples alone down to `split_sigma`. SAM3 then finds each reference's concept in MOSS's predicted image, and from there MOSS and Klein run together. Klein works inside the mask with the references as reference latents, and MOSS keeps everything else.
+
+```
+sigma 1.0 ── stage 1: MOSS (e.g. 4 of 8 DMD steps) ──► split_sigma 0.83
+                                   │ x0 → VAE decode → SAM3 (each reference's concept)
+                                   ▼
+masked_joint: every step both models start from the same latent;
+              result = mask·Klein + (1 − mask)·MOSS        (= a per-step velocity blend)
+crop_zoom:    Klein refines a zoomed crop of the region; its x0 is pushed into MOSS's
+              frame every sync_every steps; colour-matched paste at the end
+```
+
+The two modes:
+
+- **masked_joint** (the default; best for clothing and anything large) runs both models on the full frame and blends their results in latent space with a feathered mask. With `sync_every` = 1 and Euler, that is exactly the velocity blend `m·v_klein + (1 − m)·v_moss`. There is no VAE round trip and no crop.
+- **crop_zoom** (best for small faces) crops the first reference's region from the split image, upscales it to the full canvas, re-noises it to the split sigma, and lets Klein denoise it. It works like the H3 Split Detail Sampler, and it adds detail when the face is small in the frame.
+
+Klein's 4-step schedule does everything below sigma 0.77 in one step, so running it on MOSS's remaining steps (0.75, 0.62, 0.42) uses noise levels its distillation never stops at. It usually still works, but if Klein's part looks soft or over-cooked, connect a Flux2Scheduler (4 steps) to `klein_sigmas`. Klein then runs its own schedule below the split, and the two results are blended once at the end.
+
+Both models are used on every stage-2 step. If they don't fit in VRAM together, ComfyUI swaps them at every sync. On 24 GB, use MOSS INT8 plus Klein 9B in fp8, or raise `sync_every` to swap less often. Batch size 1 only.
+
+<img src="docs/diagrams/moss-split-detail-sampler.svg" alt="MOSS Split Detail Sampler wiring diagram" width="100%">
+
+| Parameter | Range (default) | What it controls | Raising / lowering, on / off |
+|---|---|---|---|
+| noise, sampler, sigmas, latent_image | inputs | The usual SamplerCustomAdvanced inputs. `sigmas` is MOSS's full schedule (8-step DMD LoRA: simple, 8 steps). Use a single-step sampler such as euler, because stage 2 restarts the sampler at every sync. | — |
+| moss_guider | input | A guider with the MOSS model, for example CFGGuider at cfg 1 with the 8-step LoRA. | — |
+| klein_guider | input | A guider with the Klein model and Klein's own prompt. The references are added to its conditioning. | A short prompt such as "the same person as in the reference, natural light" often works better inside the mask than repeating the full scene prompt. |
+| vae | input | The FLUX.2 VAE, shared by both models. | — |
+| sam3_model, sam3_clip | inputs | SAM3 model and text encoder. The phrases come from the references. | — |
+| reference, reference_2, reference_3 | inputs (2 and 3 optional) | Outputs of Reference Loader (SAM3). Every reference goes to Klein, and every concept is added to the mask. | In crop_zoom, the crop follows the first reference only. |
+| mode | masked_joint / crop_zoom (masked_joint) | How Klein's part is run (see above). | Use crop_zoom for a face under about a third of the frame width. The console warns when the zoom is under 1.4×. |
+| split_sigma | 0–1 (0.83) | Where Klein joins. 0.83 is 4 of 8 steps on MOSS's simple / shift 5 schedule. 0.75 is 5 of 8. | Higher gives Klein more say over face shape and garment cut, but SAM3 detects on a rougher image. Lower keeps more of MOSS's version and detects more reliably, but Klein can only refine. |
+| klein_weight | 0–1 (1.0) | How much of Klein's result is used inside the mask. | Lower mixes MOSS back in for a softer transition and less of the reference. 0 is exactly a plain MOSS run. |
+| sync_every | 0–50 (1) | Stage-2 steps between blends. | 1 is a true joint step. Higher means fewer blends and fewer model swaps, but the two models drift apart between blends, which can show at the mask edge. 0 blends only at the end. |
+| mask_grow | 0–256 px (16) | Dilates the SAM3 mask. | Higher gives Klein a margin (collar, hairline, sleeves). Lower keeps it tight to the item. |
+| mask_feather | 0–256 px (24) | Blurs the mask edge. | Higher makes the hand-over invisible but blends Klein in gradually at the edge. Lower is crisper, with a risk of a visible line. |
+| redetect_sigma | 0–1 (0.6) | masked_joint: runs SAM3 once more when stage 2 reaches this sigma, on a cleaner image. | 0 turns it off and keeps the split-time mask. Raise it towards the split if garments change shape a lot during stage 2. |
+| sam3_threshold | 0.05–0.95 (0.4) | SAM3 detection threshold in the generated image. | Higher gives fewer false matches. Lower finds items in a rough early image. |
+| on_miss | moss_only / whole_frame (moss_only) | What happens when SAM3 finds nothing at the split. | `moss_only` finishes with MOSS alone. `whole_frame` lets Klein take the whole frame with the references. |
+| klein_sigmas | optional input | Klein's own schedule. Only the part below the split is used, and the models are blended once at the end. | See the note on schedules above. |
+| detail_mask | optional input | Uses your mask instead of SAM3. | — |
+| crop_padding | 1–4 (1.6) | crop_zoom: crop size relative to the region. | Higher includes more context for a smoother paste with less zoom. Lower zooms tighter. |
+| min_crop_frac | 0.05–1 (0.2) | crop_zoom: smallest crop as a fraction of the frame width, which caps the zoom. | Lower allows more zoom on small faces. |
+| color_match | 0–1 (0.5) | crop_zoom: matches the crop's colours to the full frame before pasting. | Higher removes tint steps at the seam. Lower keeps Klein's own colours. |
+| ref_megapixels | 0.1–4 (1.0) | Size the references are scaled to before they are encoded for Klein. | Higher keeps more detail from the reference, at more memory and time. |
+| add_references | on/off (on) | Adds the references to Klein's conditioning as reference latents. | Turn it off if you wired ReferenceLatent nodes into Klein's prompt yourself. |
+
+Outputs: `latent` (final), `klein_latent` (Klein's branch on its own), `image` (final), `klein_image` (Klein's branch decoded), `mask` (where Klein worked, already scaled by `klein_weight`), and `info` (JSON with detections, split sigma and crop).
 
 ---------------------
 

@@ -1468,6 +1468,182 @@ class TrajectoryProbeView:
 # :: ==========================================================================
 # :: ==========================================================================
 # ::
+# :: Reference Loader (SAM3)
+# :: 
+# :: ==========================================================================
+# :: ==========================================================================
+
+_REFERENCE_CONCEPTS = ["auto", "face", "head", "hair", "top / shirt", "jacket / coat", "dress",
+                       "trousers / pants", "skirt", "shoes", "hat", "glasses", "bag", "full outfit",
+                       "person", "custom"]
+
+
+class ReferenceLoaderSAM3:
+    """
+    Load a reference image (a face, a garment, ...) with a hard-coded SAM3 concept
+    attached. Downstream nodes (MOSS Split Detail Sampler) read the concept from the
+    reference, so they need no text prompt for SAM3. Optionally cuts the subject out
+    of its background so Klein's reference shows only the face or garment.
+    """
+
+    @classmethod
+    def INPUT_TYPES(s):
+        try:
+            import os
+            import folder_paths
+            input_dir = folder_paths.get_input_directory()
+            files = [f for f in os.listdir(input_dir) if os.path.isfile(os.path.join(input_dir, f))]
+            files = folder_paths.filter_files_content_types(files, ["image"])
+        except Exception:
+            files = []
+        return {
+            "required": {
+                "image": (sorted(files), {"image_upload": True}),
+                "concept": (_REFERENCE_CONCEPTS, {"default": "face",
+                    "tooltip": "What this reference is. Each entry is a fixed SAM3 phrase. auto asks SAM3 which phrase fits the reference best (needs sam3_model and sam3_clip)."}),
+                "custom_concept": ("STRING", {"default": "",
+                    "tooltip": "SAM3 phrase to use when concept is custom, e.g. 'red scarf'."}),
+                "cutout": ("BOOLEAN", {"default": True,
+                    "tooltip": "Cut the subject out of its background (SAM3, or the image's alpha) and crop tight, so Klein's reference shows only the face or garment."}),
+                "background": (["white", "grey", "black"], {"default": "white",
+                    "tooltip": "Fill behind the cut-out subject."}),
+            },
+            "optional": {
+                "sam3_model": ("MODEL", {"tooltip": "SAM3 model, needed for auto and for SAM3 cutout."}),
+                "sam3_clip": ("CLIP", {"tooltip": "SAM3 text encoder."}),
+                "image_override": ("IMAGE", {"tooltip": "Use this image instead of the uploaded file."}),
+                "threshold": ("FLOAT", {"default": 0.4, "min": 0.05, "max": 0.95, "step": 0.01,
+                    "tooltip": "SAM3 detection threshold on the reference."}),
+            },
+        }
+
+    RETURN_TYPES = ("ZLD_REFERENCE", "IMAGE", "MASK", "STRING")
+    RETURN_NAMES = ("reference", "image", "mask", "concept")
+    FUNCTION = "load"
+    CATEGORY = "ZLD/utils"
+
+    def load(self, image, concept, custom_concept, cutout, background, sam3_model=None, sam3_clip=None,
+             image_override=None, threshold=0.4):
+        from .moss_split_detail import build_reference
+        alpha = None
+        if image_override is not None:
+            img = image_override
+        else:
+            import nodes
+            img, inv_alpha = nodes.LoadImage().load_image(image)
+            if inv_alpha is not None and inv_alpha.shape[-2:] == img.shape[1:3]:
+                alpha = 1.0 - inv_alpha[0].float()
+        ref, prepared, mask, phrase = build_reference(img, alpha, concept, custom_concept, cutout, background,
+                                                      sam3_model, sam3_clip, threshold)
+        return (ref, prepared, mask, phrase)
+
+    @classmethod
+    def IS_CHANGED(s, image, **kwargs):
+        import hashlib
+        import folder_paths
+        try:
+            path = folder_paths.get_annotated_filepath(image)
+            m = hashlib.sha256()
+            with open(path, "rb") as f:
+                m.update(f.read())
+            return m.digest().hex()
+        except Exception:
+            return image
+
+    @classmethod
+    def VALIDATE_INPUTS(s, image):
+        import folder_paths
+        if not folder_paths.exists_annotated_filepath(image):
+            return "Invalid image file: {}".format(image)
+        return True
+
+
+
+# :: ==========================================================================
+# :: ==========================================================================
+# ::
+# :: MOSS Split Detail Sampler
+# :: 
+# :: ==========================================================================
+# :: ==========================================================================
+
+class MOSSSplitDetailSampler:
+    """
+    MOSS-Image for the first part of the schedule, then MOSS and FLUX.2 Klein
+    together. Both share the FLUX.2 latent space, so no decode is needed between
+    them. Klein works where SAM3 finds each reference's concept and gets the
+    references as reference latents; MOSS keeps the rest of the image.
+    """
+
+    @classmethod
+    def INPUT_TYPES(s):
+        return {
+            "required": {
+                "noise": ("NOISE",),
+                "moss_guider": ("GUIDER", {"tooltip": "Guider with the MOSS-Image model (e.g. CFGGuider at cfg 1 with the 8-step LoRA)."}),
+                "klein_guider": ("GUIDER", {"tooltip": "Guider with the FLUX.2 Klein model and its prompt. The references are added to its conditioning."}),
+                "sampler": ("SAMPLER",),
+                "sigmas": ("SIGMAS", {"tooltip": "MOSS's full schedule. Stage 2 uses the part below split_sigma."}),
+                "latent_image": ("LATENT",),
+                "vae": ("VAE", {"tooltip": "The FLUX.2 VAE (shared by MOSS and Klein)."}),
+                "sam3_model": ("MODEL",),
+                "sam3_clip": ("CLIP",),
+                "reference": ("ZLD_REFERENCE",),
+                "mode": (["masked_joint", "crop_zoom"], {"default": "masked_joint",
+                    "tooltip": "masked_joint: both models on the full frame, Klein inside the mask (best for clothing). crop_zoom: Klein refines a zoomed crop of the first reference's region (best for faces)."}),
+                "split_sigma": ("FLOAT", {"default": 0.83, "min": 0.0, "max": 1.0, "step": 0.01,
+                    "tooltip": "Hand-over point. 0.83 is 4 of 8 steps on MOSS's simple / shift 5 schedule."}),
+                "klein_weight": ("FLOAT", {"default": 1.0, "min": 0.0, "max": 1.0, "step": 0.05,
+                    "tooltip": "How much of Klein's result is used inside the mask."}),
+                "sync_every": ("INT", {"default": 1, "min": 0, "max": 50,
+                    "tooltip": "Blend the two models every N stage-2 steps. 1 = every step. 0 = only at the end."}),
+                "mask_grow": ("INT", {"default": 16, "min": 0, "max": 256, "tooltip": "Grow the SAM3 mask by this many pixels."}),
+                "mask_feather": ("INT", {"default": 24, "min": 0, "max": 256, "tooltip": "Feather width of the mask edge in pixels."}),
+                "redetect_sigma": ("FLOAT", {"default": 0.6, "min": 0.0, "max": 1.0, "step": 0.01,
+                    "tooltip": "masked_joint: run SAM3 once more when stage 2 reaches this sigma, on a cleaner image. 0 = off."}),
+                "sam3_threshold": ("FLOAT", {"default": 0.4, "min": 0.05, "max": 0.95, "step": 0.01}),
+                "on_miss": (["moss_only", "whole_frame"], {"default": "moss_only",
+                    "tooltip": "If SAM3 finds nothing: finish with MOSS alone, or let Klein take the whole frame."}),
+            },
+            "optional": {
+                "reference_2": ("ZLD_REFERENCE",),
+                "reference_3": ("ZLD_REFERENCE",),
+                "klein_sigmas": ("SIGMAS", {"tooltip": "Optional own schedule for Klein (e.g. Flux2Scheduler). The part below the split is used, and the models are then merged once at the end instead of in lockstep."}),
+                "detail_mask": ("MASK", {"tooltip": "Use this mask instead of SAM3."}),
+                "crop_padding": ("FLOAT", {"default": 1.6, "min": 1.0, "max": 4.0, "step": 0.05,
+                    "tooltip": "crop_zoom: crop size as a multiple of the region's size."}),
+                "min_crop_frac": ("FLOAT", {"default": 0.2, "min": 0.05, "max": 1.0, "step": 0.01,
+                    "tooltip": "crop_zoom: smallest crop as a fraction of the frame width (caps the zoom)."}),
+                "color_match": ("FLOAT", {"default": 0.5, "min": 0.0, "max": 1.0, "step": 0.05,
+                    "tooltip": "crop_zoom: match the crop's colours to the full frame before pasting."}),
+                "ref_megapixels": ("FLOAT", {"default": 1.0, "min": 0.1, "max": 4.0, "step": 0.05,
+                    "tooltip": "Size the references are scaled to before encoding for Klein."}),
+                "add_references": ("BOOLEAN", {"default": True,
+                    "tooltip": "Add the references to Klein's conditioning as reference latents. Turn off if you already wired ReferenceLatent nodes yourself."}),
+            },
+        }
+
+    RETURN_TYPES = ("LATENT", "LATENT", "IMAGE", "IMAGE", "MASK", "STRING")
+    RETURN_NAMES = ("latent", "klein_latent", "image", "klein_image", "mask", "info")
+    FUNCTION = "sample"
+    CATEGORY = "ZLD/sampling/samplers"
+
+    def sample(self, noise, moss_guider, klein_guider, sampler, sigmas, latent_image, vae, sam3_model, sam3_clip,
+               reference, mode, split_sigma, klein_weight, sync_every, mask_grow, mask_feather, redetect_sigma,
+               sam3_threshold, on_miss, reference_2=None, reference_3=None, klein_sigmas=None, detail_mask=None,
+               crop_padding=1.6, min_crop_frac=0.2, color_match=0.5, ref_megapixels=1.0, add_references=True):
+        from .moss_split_detail import moss_split_detail_sample
+        return moss_split_detail_sample(
+            noise, moss_guider, klein_guider, sampler, sigmas, latent_image, vae, sam3_model, sam3_clip,
+            [reference, reference_2, reference_3], mode, split_sigma, klein_weight, sync_every, mask_grow,
+            mask_feather, redetect_sigma, crop_padding, min_crop_frac, color_match, sam3_threshold, on_miss,
+            ref_megapixels, add_references, klein_sigmas=klein_sigmas, detail_mask=detail_mask)
+
+
+
+# :: ==========================================================================
+# :: ==========================================================================
+# ::
 # :: Node Registration
 # :: 
 # :: ==========================================================================
@@ -1497,6 +1673,9 @@ NODE_CLASS_MAPPINGS = {
     "H3SplitDetailSampler": H3SplitDetailSampler,
     "H3EncodeToTemplate": H3EncodeToTemplate,
     "H3ScheduledEnhanceVideo": H3ScheduledEnhanceVideo,
+    # MOSS-Image / FLUX.2 Klein
+    "ReferenceLoaderSAM3": ReferenceLoaderSAM3,
+    "MOSSSplitDetailSampler": MOSSSplitDetailSampler,
 }
 
 NODE_DISPLAY_NAME_MAPPINGS = {
@@ -1518,4 +1697,6 @@ NODE_DISPLAY_NAME_MAPPINGS = {
     "H3SplitDetailSampler": "H3 Split Detail Sampler (SAM3 Face)",
     "H3EncodeToTemplate": "H3 Encode To Template (V2V Init)",
     "H3ScheduledEnhanceVideo": "H3 Scheduled Enhance-A-Video",
+    "ReferenceLoaderSAM3": "Reference Loader (SAM3)",
+    "MOSSSplitDetailSampler": "MOSS Split Detail Sampler (MOSS + Klein)",
 }
