@@ -122,3 +122,22 @@ def site_cosine(a, b, floor=1e-8):
     num = (a * b).sum(-1)
     den = a.norm(dim=-1).clamp_min(floor) * b.norm(dim=-1).clamp_min(floor)
     return (num / den).clamp(-1.0, 1.0)
+
+
+def no_prefix_cache(model_options):
+    """
+    Copy of model_options with Qwen-Image 2.1's prefix K/V cache switched off.
+
+    Guiders that evaluate more than one distinct condition per step trip a
+    ComfyUI bug in PoseBranchCache.select (list.remove compares slot dicts
+    holding tensors, which raises once two slots exist). The cache only skips
+    the text-prefix rows, so turning it off costs speed, not quality. Other
+    models ignore the key.
+    """
+    mo = dict(model_options or {})
+    to = dict(mo.get("transformer_options", {}))
+    q = dict(to.get("qwen_image21_cache", {}))
+    q["device"] = "off"
+    to["qwen_image21_cache"] = q
+    mo["transformer_options"] = to
+    return mo

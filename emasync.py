@@ -38,8 +38,16 @@ class EMASyncGuiderImpl(comfy.samplers.CFGGuider):
                  sync_scale, video_scale, audio_scale,
                  start_percent, end_percent, adaptive_layers, perturb_img_to_text,
                  separate_audio_video_cond,
-                 paper_formula=False, fix_schedule=False, clean_uncond=False):
+                 paper_formula=False, fix_schedule=False, clean_uncond=False,
+                 jrr_g_a=2.0, jrr_g_b=2.0, jrr_g_i=3.0, jrr_steps_fraction=1.0, jrr_emag=False):
         super().__init__(model_patcher)
+
+        # Joint Residual Reweighting (arXiv 2606.25672), mode "JRR"
+        self.jrr_g_a = jrr_g_a
+        self.jrr_g_b = jrr_g_b
+        self.jrr_g_i = jrr_g_i
+        self.jrr_steps_fraction = jrr_steps_fraction
+        self.jrr_emag = jrr_emag
         
         # Mode configuration
         self.mode = mode
@@ -115,6 +123,10 @@ class EMASyncGuiderImpl(comfy.samplers.CFGGuider):
         """
         Main prediction method implementing EMAG + SyncCFG hybrid logic.
         """
+        if self.mode == "JRR":
+            from .guidance_utils import no_prefix_cache
+            return self._predict_jrr(x, timestep, no_prefix_cache(model_options))
+
         # Detect new generation
         is_new_gen = self._detect_new_generation(timestep)
         if is_new_gen:
@@ -151,6 +163,61 @@ class EMASyncGuiderImpl(comfy.samplers.CFGGuider):
         self._set_persistent_step(current_step + 1)
         return result
     
+    def _calc(self, conds, x, timestep, model_options):
+        """calc_cond_batch, one condition per call on H3 (batch-1 model)."""
+        from .h3 import is_h3_model
+        if is_h3_model(self.model_patcher):
+            return [comfy.samplers.calc_cond_batch(self.inner_model, [c], x, timestep, model_options)[0] for c in conds]
+        return comfy.samplers.calc_cond_batch(self.inner_model, conds, x, timestep, model_options)
+
+    def _predict_jrr(self, x, timestep, model_options):
+        """
+        Joint Residual Reweighting (arXiv 2606.25672, Eq. 1-11).
+
+        Four branches with two conditions A and B:
+          v_null = f(-, -)   v_a = f(A, -)   v_b = f(-, B)   v_full = f(A, B)
+          T = v_a - v_null,  S = v_b - v_null,  I = v_full - v_a - v_b + v_null
+          out = v_full + g_a*T + g_b*S + g_i*I
+        g_a = g_b = g_i = cfg - 1 is exactly ordinary CFG. Predictions are x0
+        estimates, which are affine in the velocity at fixed x and sigma, so the
+        combination is the same in either space.
+
+        A = audio_positive, B = video_positive, full = positive, null = negative.
+        Outside the first jrr_steps_fraction of the steps it falls back to plain
+        CFG (paper Table 4: guiding only the first 25% keeps most of the gain).
+        """
+        from .guidance_utils import step_fraction
+        frac = step_fraction(timestep, model_options)
+        neg = self.conds.get("negative", None)
+        pos = self.conds.get("positive", None)
+        a_cond = self.conds.get("audio_positive", None)
+        b_cond = self.conds.get("video_positive", None)
+        if a_cond is None or b_cond is None:
+            print("[EMASync/JRR] JRR needs audio_positive (condition A) and video_positive (condition B). Using plain CFG.")
+            return super().predict_noise(x, timestep, model_options)
+        if frac is not None and frac >= self.jrr_steps_fraction - 1e-6:
+            return super().predict_noise(x, timestep, model_options)
+
+        v_null, v_a, v_b, v_full = self._calc([neg, a_cond, b_cond, pos], x, timestep, model_options)
+        if self.jrr_emag:
+            # EMAG on the full branch: one extra perturbed pass, its own EMA
+            is_new_gen = self._detect_new_generation(timestep)
+            ema_attention = self._get_persistent_ema()
+            if is_new_gen:
+                ema_attention.clear()
+            pert = self._perturbed_pass(x, timestep, model_options, ema_attention, [("full", pos)])["full"]
+            v_full = emag_combine(v_full, pert, self.emag_scale, self.paper_formula)
+        t_eff = v_a - v_null
+        s_eff = v_b - v_null
+        i_res = v_full - v_a - v_b + v_null
+        out = v_full + self.jrr_g_a * t_eff + self.jrr_g_b * s_eff + self.jrr_g_i * i_res
+        try:
+            r_i = float(i_res.float().norm() / (v_full - v_null).float().norm().clamp_min(1e-8))
+            print(f"[EMASync/JRR] step_frac={frac if frac is not None else -1:.2f} r_I={r_i:.3f}")
+        except Exception:
+            pass
+        return out
+
     def _predict_emag_only(self, x, timestep, model_options, ema_attention):
         """Original EMAG implementation"""
         negative_cond = self.conds.get("negative", None)
@@ -159,9 +226,9 @@ class EMASyncGuiderImpl(comfy.samplers.CFGGuider):
         if self.clean_uncond:
             cond_pert = self._perturbed_pass(x, timestep, model_options, ema_attention, [("cond", positive_cond)])["cond"]
             if abs(float(self.cfg) - 1.0) < 1e-6:
-                cond_std = comfy.samplers.calc_cond_batch(self.inner_model, [positive_cond], x, timestep, model_options)[0]
+                cond_std = self._calc([positive_cond], x, timestep, model_options)[0]
                 return emag_combine(cond_std, cond_pert, self.emag_scale, self.paper_formula)
-            out = comfy.samplers.calc_cond_batch(self.inner_model, [negative_cond, positive_cond], x, timestep, model_options)
+            out = self._calc([negative_cond, positive_cond], x, timestep, model_options)
             uncond_pred, cond_std = out[0], out[1]
             guided = emag_combine(cond_std, cond_pert, self.emag_scale, self.paper_formula)
             return uncond_pred + self.cfg * (guided - uncond_pred)
@@ -169,9 +236,7 @@ class EMASyncGuiderImpl(comfy.samplers.CFGGuider):
         self._register_emag_hooks(ema_attention)
         
         try:
-            out_perturbed = comfy.samplers.calc_cond_batch(
-                self.inner_model, 
-                [negative_cond, positive_cond], 
+            out_perturbed = self._calc([negative_cond, positive_cond], 
                 x, 
                 timestep, 
                 model_options
@@ -181,9 +246,7 @@ class EMASyncGuiderImpl(comfy.samplers.CFGGuider):
         finally:
             self._remove_emag_hooks()
         
-        out_standard = comfy.samplers.calc_cond_batch(
-            self.inner_model,
-            [positive_cond],
+        out_standard = self._calc([positive_cond],
             x,
             timestep,
             model_options
@@ -210,8 +273,8 @@ class EMASyncGuiderImpl(comfy.samplers.CFGGuider):
         
         if self.separate_audio_video_cond and self.audio_positive is not None and self.video_positive is not None:
             # Separate conditionings provided
-            audio_cond = self.audio_positive
-            video_cond = self.video_positive
+            audio_cond = self.conds.get("audio_positive", self.audio_positive)
+            video_cond = self.conds.get("video_positive", self.video_positive)
             # For sync, we use the joint conditioning (positive) or compute a sync-specific one
             sync_cond = self.conds.get("positive", None)
         else:
@@ -222,9 +285,7 @@ class EMASyncGuiderImpl(comfy.samplers.CFGGuider):
             sync_cond = joint_cond
         
         # Get unconditional prediction
-        out_uncond = comfy.samplers.calc_cond_batch(
-            self.inner_model,
-            [negative_cond],
+        out_uncond = self._calc([negative_cond],
             x,
             timestep,
             model_options
@@ -233,9 +294,7 @@ class EMASyncGuiderImpl(comfy.samplers.CFGGuider):
         
         # Get conditional predictions
         # Audio path
-        out_audio = comfy.samplers.calc_cond_batch(
-            self.inner_model,
-            [audio_cond],
+        out_audio = self._calc([audio_cond],
             x,
             timestep,
             model_options
@@ -243,9 +302,7 @@ class EMASyncGuiderImpl(comfy.samplers.CFGGuider):
         audio_pred = out_audio[0]
         
         # Video path
-        out_video = comfy.samplers.calc_cond_batch(
-            self.inner_model,
-            [video_cond],
+        out_video = self._calc([video_cond],
             x,
             timestep,
             model_options
@@ -254,9 +311,7 @@ class EMASyncGuiderImpl(comfy.samplers.CFGGuider):
         
         # Sync path - for synchronization, we want the model to focus on alignment
         # This can be implemented as a special conditioning or as the joint prediction
-        out_sync = comfy.samplers.calc_cond_batch(
-            self.inner_model,
-            [sync_cond],
+        out_sync = self._calc([sync_cond],
             x,
             timestep,
             model_options
@@ -302,8 +357,8 @@ class EMASyncGuiderImpl(comfy.samplers.CFGGuider):
         negative_cond = self.conds.get("negative", None)
         
         if self.separate_audio_video_cond and self.audio_positive is not None and self.video_positive is not None:
-            audio_cond = self.audio_positive
-            video_cond = self.video_positive
+            audio_cond = self.conds.get("audio_positive", self.audio_positive)
+            video_cond = self.conds.get("video_positive", self.video_positive)
             sync_cond = self.conds.get("positive", None)
         else:
             joint_cond = self.conds.get("positive", None)
@@ -324,9 +379,7 @@ class EMASyncGuiderImpl(comfy.samplers.CFGGuider):
             
             # Batch all conditionings for efficiency
             all_conds = [negative_cond, audio_cond, video_cond, sync_cond]
-            out_perturbed = comfy.samplers.calc_cond_batch(
-                self.inner_model,
-                all_conds,
+            out_perturbed = self._calc(all_conds,
                 x,
                 timestep,
                 model_options
@@ -341,9 +394,7 @@ class EMASyncGuiderImpl(comfy.samplers.CFGGuider):
             self._remove_emag_hooks()
         
         # Get standard (non-perturbed) predictions
-        out_standard = comfy.samplers.calc_cond_batch(
-            self.inner_model,
-            all_conds,
+        out_standard = self._calc(all_conds,
             x,
             timestep,
             model_options
@@ -403,8 +454,7 @@ class EMASyncGuiderImpl(comfy.samplers.CFGGuider):
                     results[name] = results[seen[id(cond)]]
                     continue
                 self._ema_branch = name
-                results[name] = comfy.samplers.calc_cond_batch(
-                    self.inner_model, [cond], x, timestep, model_options)[0]
+                results[name] = self._calc([cond], x, timestep, model_options)[0]
                 seen[id(cond)] = name
         finally:
             self._ema_branch = None
@@ -426,7 +476,7 @@ class EMASyncGuiderImpl(comfy.samplers.CFGGuider):
             if id(c) not in order:
                 order[id(c)] = len(uniq)
                 uniq.append(c)
-        out = comfy.samplers.calc_cond_batch(self.inner_model, uniq, x, timestep, model_options)
+        out = self._calc(uniq, x, timestep, model_options)
         std = lambda c: out[order[id(c)]]
         
         uncond = std(negative_cond)

@@ -163,6 +163,12 @@ class EMAGGuiderImpl(comfy.samplers.CFGGuider):
         self.model_patcher._emag_last_timestep = timestep_val
         return False
         
+    def _calc(self, conds, x, timestep, model_options):
+        """calc_cond_batch, one condition per call on H3 (batch-1 model)."""
+        if len(conds) > 1 and is_h3_model(self.model_patcher):
+            return [comfy.samplers.calc_cond_batch(self.inner_model, [c], x, timestep, model_options)[0] for c in conds]
+        return comfy.samplers.calc_cond_batch(self.inner_model, conds, x, timestep, model_options)
+
     def predict_noise(self, x, timestep, model_options={}, seed=None):
         """
         Override predict_noise to implement EMAG guidance.
@@ -222,9 +228,7 @@ class EMAGGuiderImpl(comfy.samplers.CFGGuider):
         try:
             # Get predictions with EMA perturbation active (hooks registered)
             # This gives us ε'_θ(x_t, c) - the perturbed conditional prediction
-            out_perturbed = comfy.samplers.calc_cond_batch(
-                self.inner_model, 
-                [negative_cond, positive_cond], 
+            out_perturbed = self._calc([negative_cond, positive_cond], 
                 x, 
                 timestep, 
                 model_options
@@ -238,9 +242,7 @@ class EMAGGuiderImpl(comfy.samplers.CFGGuider):
         
         # Get standard conditional prediction without EMA
         # This gives us ε_θ(x_t, c) - the standard conditional prediction
-        out_standard = comfy.samplers.calc_cond_batch(
-            self.inner_model,
-            [positive_cond],  # Only need positive
+        out_standard = self._calc([positive_cond],  # Only need positive
             x,
             timestep,
             model_options
@@ -272,20 +274,17 @@ class EMAGGuiderImpl(comfy.samplers.CFGGuider):
         self._register_emag_hooks(ema_attention)
         self._ema_branch = "cond"
         try:
-            cond_pred_perturbed = comfy.samplers.calc_cond_batch(
-                self.inner_model, [positive_cond], x, timestep, model_options)[0]
+            cond_pred_perturbed = self._calc([positive_cond], x, timestep, model_options)[0]
         finally:
             self._ema_branch = None
             self._remove_emag_hooks()
         
         cfg_is_one = abs(float(self.cfg) - 1.0) < 1e-6
         if cfg_is_one:
-            cond_pred_standard = comfy.samplers.calc_cond_batch(
-                self.inner_model, [positive_cond], x, timestep, model_options)[0]
+            cond_pred_standard = self._calc([positive_cond], x, timestep, model_options)[0]
             return emag_combine(cond_pred_standard, cond_pred_perturbed, self.emag_scale, self.paper_formula)
         
-        out = comfy.samplers.calc_cond_batch(
-            self.inner_model, [negative_cond, positive_cond], x, timestep, model_options)
+        out = self._calc([negative_cond, positive_cond], x, timestep, model_options)
         uncond_pred, cond_pred_standard = out[0], out[1]
         emag_guidance = emag_combine(cond_pred_standard, cond_pred_perturbed, self.emag_scale, self.paper_formula)
         return uncond_pred + self.cfg * (emag_guidance - uncond_pred)
@@ -318,8 +317,7 @@ class EMAGGuiderImpl(comfy.samplers.CFGGuider):
             self._ema_branch = "cond"
             self._ema_observe_only = True
             try:
-                cond_pred = comfy.samplers.calc_cond_batch(
-                    self.inner_model, [positive_cond], x, timestep, model_options)[0]
+                cond_pred = self._calc([positive_cond], x, timestep, model_options)[0]
             finally:
                 self._ema_observe_only = False
                 self._ema_branch = None
@@ -327,21 +325,18 @@ class EMAGGuiderImpl(comfy.samplers.CFGGuider):
             if abs(float(self.cfg) - 1.0) < 1e-6:
                 print(f"[EMAG/SGG] step={current_step}: CFG segment (cfg=1, cond only)")
                 return cond_pred
-            uncond_pred = comfy.samplers.calc_cond_batch(
-                self.inner_model, [negative_cond], x, timestep, model_options)[0]
+            uncond_pred = self._calc([negative_cond], x, timestep, model_options)[0]
             print(f"[EMAG/SGG] step={current_step}: CFG segment, cfg={self.cfg}")
             return uncond_pred + self.cfg * (cond_pred - uncond_pred)
         
         self._register_emag_hooks(ema_attention)
         self._ema_branch = "cond"
         try:
-            cond_pred_perturbed = comfy.samplers.calc_cond_batch(
-                self.inner_model, [positive_cond], x, timestep, model_options)[0]
+            cond_pred_perturbed = self._calc([positive_cond], x, timestep, model_options)[0]
         finally:
             self._ema_branch = None
             self._remove_emag_hooks()
-        cond_pred = comfy.samplers.calc_cond_batch(
-            self.inner_model, [positive_cond], x, timestep, model_options)[0]
+        cond_pred = self._calc([positive_cond], x, timestep, model_options)[0]
         print(f"[EMAG/SGG] step={current_step}: EMAG segment, emag_scale={self.emag_scale} "
               f"({'paper' if self.paper_formula else 'legacy'} formula)")
         return emag_combine(cond_pred, cond_pred_perturbed, self.emag_scale, self.paper_formula)

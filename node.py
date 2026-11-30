@@ -175,9 +175,9 @@ class EMASyncGuider:
                 "model": ("MODEL",),
                 "positive": ("CONDITIONING",),
                 "negative": ("CONDITIONING",),
-                "mode": (["EMAG_ONLY", "SYNCCFG_ONLY", "HYBRID"], {
+                "mode": (["EMAG_ONLY", "SYNCCFG_ONLY", "HYBRID", "JRR"], {
                     "default": "HYBRID",
-                    "tooltip": "Guidance mode: EMAG_ONLY (original), SYNCCFG_ONLY (alignment-focused), HYBRID (both)"
+                    "tooltip": "Guidance mode: EMAG_ONLY (original), SYNCCFG_ONLY (alignment-focused), HYBRID (both), JRR (Joint Residual Reweighting, arXiv 2606.25672: needs audio_positive = condition A and video_positive = condition B; 4 model calls per guided step)"
                 }),
                 "cfg": ("FLOAT", {
                     "default": 7.0, 
@@ -277,6 +277,16 @@ class EMASyncGuider:
                     "default": False,
                     "tooltip": "Take the uncond from a clean pass (paper Eq. 16), keep a separate EMA per branch, and skip the uncond pass when cfg = 1 (2 model calls per step)."
                 }),
+                "jrr_g_a": ("FLOAT", {"default": 2.0, "min": -5.0, "max": 20.0, "step": 0.05,
+                    "tooltip": "JRR mode: weight of condition A's main effect (A = audio_positive, e.g. a sound-only or lyrics-only prompt). Ordinary CFG is g = cfg - 1 for all three weights."}),
+                "jrr_g_b": ("FLOAT", {"default": 2.0, "min": -5.0, "max": 20.0, "step": 0.05,
+                    "tooltip": "JRR mode: weight of condition B's main effect (B = video_positive, e.g. a visual-only or style-only prompt)."}),
+                "jrr_g_i": ("FLOAT", {"default": 3.0, "min": -5.0, "max": 20.0, "step": 0.05,
+                    "tooltip": "JRR mode: weight of the joint residual, what the model does only when A and B are both present. Raising it strengthens their agreement (sync); paper F5-TTS setting 4.5 with g_a 2, g_b 3."}),
+                "jrr_steps_fraction": ("FLOAT", {"default": 1.0, "min": 0.0, "max": 1.0, "step": 0.01,
+                    "tooltip": "JRR mode: use the 4-branch guidance on this first fraction of the steps, plain CFG after. Paper: 0.25 keeps nearly all the gain at a fifth of the extra cost."}),
+                "jrr_emag": ("BOOLEAN", {"default": False,
+                    "tooltip": "JRR mode: also apply EMAG to the full branch (one extra perturbed model call per guided step)."}),
             }
         }
     
@@ -290,7 +300,8 @@ class EMASyncGuider:
                    start_percent, end_percent, adaptive_layers=True, 
                    perturb_img_to_text=True, separate_audio_video_cond=False,
                    audio_positive=None, video_positive=None,
-                   paper_formula=False, fix_schedule=False, clean_uncond=False):
+                   paper_formula=False, fix_schedule=False, clean_uncond=False,
+                   jrr_g_a=2.0, jrr_g_b=2.0, jrr_g_i=3.0, jrr_steps_fraction=1.0, jrr_emag=False):
         """Create and return the EMAG+SyncCFG hybrid guider instance"""
         
         # Validate conditioning inputs for SyncCFG modes
@@ -316,7 +327,11 @@ class EMASyncGuider:
             paper_formula=paper_formula,
             fix_schedule=fix_schedule,
             clean_uncond=clean_uncond,
+            jrr_g_a=jrr_g_a, jrr_g_b=jrr_g_b, jrr_g_i=jrr_g_i,
+            jrr_steps_fraction=jrr_steps_fraction, jrr_emag=jrr_emag,
         )
+        if mode == "JRR" and audio_positive is not None and video_positive is not None:
+            separate_audio_video_cond = True
         
         # Set conditionings
         guider.set_conds(positive, negative)
@@ -325,6 +340,9 @@ class EMASyncGuider:
         if separate_audio_video_cond and audio_positive is not None and video_positive is not None:
             guider.audio_positive = audio_positive
             guider.video_positive = video_positive
+            # register them as guider conds so ComfyUI converts/processes them
+            # (calc_cond_batch needs processed conds with model_conds)
+            guider.inner_set_conds({"audio_positive": audio_positive, "video_positive": video_positive})
         
         guider.set_cfg(cfg)
         return (guider,)
@@ -1641,6 +1659,676 @@ class MOSSSplitDetailSampler:
 
 
 
+
+
+# :: ==========================================================================
+# :: ==========================================================================
+# ::
+# :: Temperature Sampler (TSR + VCTS)
+# ::
+# :: ==========================================================================
+# :: ==========================================================================
+
+def _pct(default, tip):
+    return ("FLOAT", {"default": default, "min": 0.0, "max": 1.0, "step": 0.01, "tooltip": tip})
+
+
+class TemperatureSampler:
+    @classmethod
+    def INPUT_TYPES(cls):
+        return {"required": {
+            "sampler": ("SAMPLER", {"tooltip": "Any sampler (KSamplerSelect, SA-RF-Solver, ...). It is wrapped, not replaced."}),
+            "mode": (["TSR", "VCTS", "TSR + VCTS"], {"default": "TSR",
+                "tooltip": "TSR rescales the noise prediction by a sigma-dependent factor (arXiv 2510.01184). VCTS samples the early steps at a lower temperature by moving the model's input point (arXiv 2607.10853). Both cost no extra model calls."}),
+            "tsr_k": ("FLOAT", {"default": 0.93, "min": 0.5, "max": 1.5, "step": 0.005,
+                "tooltip": "TSR temperature k. Below 1 lowers the temperature: crisper, cleaner detail, less noise texture. Above 1 adds variety and grain. 1.0 = off. Paper: 0.93 for SD3 / FLUX."}),
+            "tsr_sigma_p": ("FLOAT", {"default": 3.0, "min": 0.05, "max": 20.0, "step": 0.05,
+                "tooltip": "TSR sigma (s in the paper): how far into the low-noise end the rescale reaches. Higher keeps the effect alive into the late detail steps; lower confines it to the early, high-noise steps."}),
+            "vcts_gamma": ("FLOAT", {"default": 0.78, "min": 0.3, "max": 1.5, "step": 0.01,
+                "tooltip": "VCTS temperature gamma. Below 1 makes early structure more decisive (fewer muddled or duplicated layouts); too low flattens variety. 1.0 = off. Paper: 0.78 SD3.5, 0.94 SDXL."}),
+            "vcts_until": _pct(0.33, "VCTS is applied on this first fraction of the steps (paper: the early third)."),
+            "start_percent": _pct(0.0, "TSR starts at this fraction of the steps."),
+            "end_percent": _pct(1.0, "TSR stops after this fraction of the steps."),
+        }}
+
+    RETURN_TYPES = ("SAMPLER",)
+    FUNCTION = "get"
+    CATEGORY = "ZLD/sampling/samplers"
+    DESCRIPTION = "Temporal Score Rescaling + variance-corrective temperature sampling as a wrapper around any sampler (no extra model calls)."
+
+    def get(self, sampler, mode, tsr_k, tsr_sigma_p, vcts_gamma, vcts_until, start_percent, end_percent):
+        from .sampler_wrappers import TemperatureSampler as Impl
+        return (Impl(sampler, mode, tsr_k, tsr_sigma_p, vcts_gamma, vcts_until, start_percent, end_percent),)
+
+
+# :: ==========================================================================
+# :: ==========================================================================
+# ::
+# :: DiFA Sampler
+# ::
+# :: ==========================================================================
+# :: ==========================================================================
+
+class DiFASampler:
+    @classmethod
+    def INPUT_TYPES(cls):
+        return {"required": {
+            "sampler": ("SAMPLER",),
+            "omega": ("FLOAT", {"default": 0.7, "min": 0.0, "max": 3.0, "step": 0.05,
+                "tooltip": "Strength of the refinement (paper 0.7). Higher sharpens and adds detail the history agrees is missing; too high gives crunchy, over-defined texture. 0 = off."}),
+            "history": ("INT", {"default": 3, "min": 1, "max": 8,
+                "tooltip": "How many earlier x0 predictions form the consensus (paper K = 3). More is smoother and steadier, fewer reacts faster."}),
+            "tau": ("FLOAT", {"default": 4.0, "min": 0.0, "max": 20.0, "step": 0.1,
+                "tooltip": "How strongly the consensus favours history entries that agree with the current prediction (softmax temperature on their similarity)."}),
+            "mu": ("FLOAT", {"default": 0.3, "min": 0.0, "max": 2.0, "step": 0.05,
+                "tooltip": "Penalty on history entries from far-away noise levels (per unit of log-SNR). Higher trusts only the most recent steps."}),
+            "snr_lo": ("FLOAT", {"default": -2.5, "min": -20.0, "max": 10.0, "step": 0.1,
+                "tooltip": "Off below this log-SNR, i.e. on the noisiest steps where x0 is mostly guesswork. log-SNR = 2 log((1-sigma)/sigma); -2.5 is about sigma 0.78."}),
+            "start_percent": _pct(0.0, "First fraction of the steps where DiFA may run."),
+            "end_percent": _pct(1.0, "Last fraction of the steps where DiFA may run."),
+        }}
+
+    RETURN_TYPES = ("SAMPLER",)
+    FUNCTION = "get"
+    CATEGORY = "ZLD/sampling/samplers"
+    DESCRIPTION = "DiFA: refines each x0 prediction with the part that the recent predictions agree on but the current one is missing (training-free, no extra model calls)."
+
+    def get(self, sampler, omega, history, tau, mu, snr_lo, start_percent, end_percent):
+        from .sampler_wrappers import DiFASampler as Impl
+        return (Impl(sampler, omega, history, tau, mu, snr_lo, start_percent, end_percent),)
+
+
+# :: ==========================================================================
+# :: ==========================================================================
+# ::
+# :: Noise Shaping Sampler (Seed Shaping + NLG)
+# ::
+# :: ==========================================================================
+# :: ==========================================================================
+
+class NoiseShapingSampler:
+    @classmethod
+    def INPUT_TYPES(cls):
+        return {"required": {
+            "sampler": ("SAMPLER",),
+            "mode": (["seed shaping", "NLG", "seed shaping + NLG"], {"default": "seed shaping",
+                "tooltip": "seed shaping: one probe, then the starting noise is rotated toward the prompt (arXiv 2511.07756, 2 model calls). NLG: iteratively pull the noise toward where the conditional and unconditional predictions agree (arXiv 2509.13936, 2 calls per iteration)."}),
+            "sigma_probe": ("FLOAT", {"default": 0.9, "min": 0.3, "max": 1.0, "step": 0.01,
+                "tooltip": "Noise level the model is probed at (paper: t = 900/1000). Higher reads the prompt's coarse layout, lower its detail."}),
+            "shaping_delta": ("FLOAT", {"default": 6.0, "min": 0.0, "max": 40.0, "step": 0.5,
+                "tooltip": "Seed-shaping step size, in units of a 16k-dim latent (scaled to yours). Higher commits harder to the prompt's layout (better adherence, less variety); too high shows the prompt direction as a pattern."}),
+            "nlg_iterations": ("INT", {"default": 10, "min": 1, "max": 100,
+                "tooltip": "NLG iterations. Paper: 20 at cfg 1, 2 at cfg 7.5, 10 for FLUX. More moves the noise further toward prompt-consistent layouts."}),
+            "nlg_tau": ("FLOAT", {"default": 0.5, "min": 0.0, "max": 5.0, "step": 0.05,
+                "tooltip": "NLG per-iteration step clip (paper 0.5, in units of a 16k-dim latent)."}),
+            "nlg_jitter": ("FLOAT", {"default": 0.001, "min": 0.0, "max": 0.1, "step": 0.0005,
+                "tooltip": "Small fresh noise added each NLG iteration (paper 0.001) to keep the noise Gaussian-looking."}),
+        }}
+
+    RETURN_TYPES = ("SAMPLER",)
+    FUNCTION = "get"
+    CATEGORY = "ZLD/sampling/samplers"
+    DESCRIPTION = "Refines the starting noise with the guider's positive/negative prompts before sampling (prompt-residual seed shaping and Noise-Level Guidance)."
+
+    def get(self, sampler, mode, sigma_probe, shaping_delta, nlg_iterations, nlg_tau, nlg_jitter):
+        from .sampler_wrappers import NoiseShapingSampler as Impl
+        return (Impl(sampler, mode, sigma_probe, shaping_delta, nlg_iterations, nlg_tau, nlg_jitter),)
+
+
+# :: ==========================================================================
+# :: ==========================================================================
+# ::
+# :: Seed Pruning Sampler (PSP / TTSnap)
+# ::
+# :: ==========================================================================
+# :: ==========================================================================
+
+class SeedPruningSampler:
+    @classmethod
+    def INPUT_TYPES(cls):
+        from .seed_search import SCHEDULES, SCORERS
+        return {"required": {
+            "sampler": ("SAMPLER",),
+            "candidates": ("INT", {"default": 8, "min": 1, "max": 64,
+                "tooltip": "Seeds tried at the start (PSP: 2N). Candidate 0 is the workflow's own noise; the others are seed + offset."}),
+            "schedule": (SCHEDULES, {"default": SCHEDULES[0],
+                "tooltip": "PSP: prune at 25% and 50% of the steps. TTSnap / DOG-Trim: prune every 20%."}),
+            "keep_ratio": ("FLOAT", {"default": 0.5, "min": 0.1, "max": 0.9, "step": 0.05,
+                "tooltip": "Fraction of candidates kept at each prune point."}),
+            "scorer": (SCORERS, {"default": SCORERS[0],
+                "tooltip": "How candidates are ranked from their x0 prediction. latent detail: no decode, fastest. decoded detail: VAE decode + image sharpness. clip vision reference: decode + CLIP-vision similarity to reference_image."}),
+        }, "optional": {
+            "vae": ("VAE",),
+            "clip_vision": ("CLIP_VISION",),
+            "reference_image": ("IMAGE",),
+        }}
+
+    RETURN_TYPES = ("SAMPLER",)
+    FUNCTION = "get"
+    CATEGORY = "ZLD/sampling/samplers"
+    DESCRIPTION = "Test-time seed search with early pruning (Progressive Seed Pruning / TTSnap). Cost is about candidates x the first segment, shrinking at each prune."
+
+    def get(self, sampler, candidates, schedule, keep_ratio, scorer, vae=None, clip_vision=None, reference_image=None):
+        from .seed_search import SeedPruningSampler as Impl, Scorer
+        return (Impl(sampler, candidates, schedule, keep_ratio, Scorer(scorer, None, vae, clip_vision, reference_image)),)
+
+
+# :: ==========================================================================
+# :: ==========================================================================
+# ::
+# :: RA-CFGCache Guider
+# ::
+# :: ==========================================================================
+# :: ==========================================================================
+
+class RACFGCacheGuider:
+    @classmethod
+    def INPUT_TYPES(cls):
+        return {"required": {
+            "model": ("MODEL",), "positive": ("CONDITIONING",), "negative": ("CONDITIONING",),
+            "cfg": ("FLOAT", {"default": 4.0, "min": 0.0, "max": 100.0, "step": 0.1, "round": 0.01}),
+            "threshold": ("FLOAT", {"default": 0.3, "min": 0.0, "max": 5.0, "step": 0.01,
+                "tooltip": "Accumulated estimated error of the guided output before both branches are recomputed (paper: FLUX 0.18 / 0.3, Wan 0.4 / 0.6). Higher = faster, more drift. 0 = never reuse."}),
+            "warmup_steps": ("INT", {"default": 2, "min": 0, "max": 50, "tooltip": "Model calls that always run in full at the start (layout is decided there)."}),
+            "final_full_steps": ("INT", {"default": 1, "min": 0, "max": 50, "tooltip": "Steps at the end that always run in full."}),
+            "max_skips": ("INT", {"default": 4, "min": 1, "max": 50, "tooltip": "Never reuse the cache more than this many calls in a row."}),
+        }}
+
+    RETURN_TYPES = ("GUIDER",)
+    FUNCTION = "get_guider"
+    CATEGORY = "ZLD/sampling/guiders"
+    DESCRIPTION = "CFG that reuses both branches across steps when the estimated error of the guided output (with cond/uncond error correlation) stays small."
+
+    def get_guider(self, model, positive, negative, cfg, threshold, warmup_steps, final_full_steps, max_skips):
+        from .cfg_cache import RACFGCacheGuider as Impl
+        g = Impl(model, threshold, warmup_steps, final_full_steps, max_skips)
+        g.set_conds(positive, negative)
+        g.set_cfg(cfg)
+        return (g,)
+
+
+# :: ==========================================================================
+# :: ==========================================================================
+# ::
+# :: Delta Sampling Guider
+# ::
+# :: ==========================================================================
+# :: ==========================================================================
+
+class DeltaSamplingGuider:
+    @classmethod
+    def INPUT_TYPES(cls):
+        return {"required": {
+            "model": ("MODEL", {"tooltip": "Target model T: the new base you want to sample with."}),
+            "positive": ("CONDITIONING",), "negative": ("CONDITIONING",),
+            "cfg": ("FLOAT", {"default": 4.0, "min": 0.0, "max": 100.0, "step": 0.1, "round": 0.01}),
+            "model_adapted": ("MODEL", {"tooltip": "Old base + the adapter (LoRA / finetune) whose effect you want to carry over."}),
+            "model_base": ("MODEL", {"tooltip": "The old base without the adapter. Must share the latent space with the target."}),
+            "lambda_max": ("FLOAT", {"default": 1.0, "min": -3.0, "max": 3.0, "step": 0.05,
+                "tooltip": "Delta strength at the first step (paper: 1.0-1.5 best, above 1.6 distorts)."}),
+            "lambda_min": ("FLOAT", {"default": 0.5, "min": -3.0, "max": 3.0, "step": 0.05,
+                "tooltip": "Delta strength at the last step (schedules decay from max to min)."}),
+            "schedule": (["cosine", "linear", "constant"], {"default": "cosine", "tooltip": "Paper: cosine decay was the most stable."}),
+            "delta_cfg": ("BOOLEAN", {"default": False,
+                "tooltip": "Off: delta between the two conditional predictions (2 extra calls per step). On: between their CFG-guided predictions (4 extra calls) - stronger, follows each model's own cfg."}),
+            "start_percent": _pct(0.0, "First fraction of the steps that get the delta."),
+            "end_percent": _pct(1.0, "Last fraction of the steps that get the delta."),
+        }, "optional": {
+            "positive_adapted": ("CONDITIONING", {"tooltip": "Prompt c' for the adapted model (e.g. with its trigger word). Default: positive."}),
+            "negative_adapted": ("CONDITIONING", {"tooltip": "Negative for the adapted/base models in delta_cfg mode. Default: negative."}),
+        }}
+
+    RETURN_TYPES = ("GUIDER",)
+    FUNCTION = "get_guider"
+    CATEGORY = "ZLD/sampling/guiders"
+    DESCRIPTION = "Delta Sampling: target prediction + lambda x (adapted - base) predictions, carrying a LoRA/finetune trained on an old base over to a new model without retraining."
+
+    def get_guider(self, model, positive, negative, cfg, model_adapted, model_base, lambda_max, lambda_min, schedule,
+                   delta_cfg, start_percent, end_percent, positive_adapted=None, negative_adapted=None):
+        from .multi_model import DeltaSamplingGuider as Impl
+        g = Impl(model, lambda_max, lambda_min, schedule, delta_cfg, start_percent, end_percent)
+        g.set_conds(positive, negative)
+        g.set_cfg(cfg)
+        g.add_extra("adapted", model_adapted, positive_adapted, negative_adapted, cfg)
+        g.add_extra("base", model_base, None, negative_adapted, cfg)
+        return (g,)
+
+
+# :: ==========================================================================
+# :: ==========================================================================
+# ::
+# :: TRACK Calibrate / Router Guiders
+# ::
+# :: ==========================================================================
+# :: ==========================================================================
+
+def _two_model_inputs(extra=None):
+    req = {
+        "model_large": ("MODEL",), "model_small": ("MODEL", {"tooltip": "Smaller / distilled model sharing the large model's latent space."}),
+        "positive": ("CONDITIONING",), "negative": ("CONDITIONING",),
+        "cfg": ("FLOAT", {"default": 4.0, "min": 0.0, "max": 100.0, "step": 0.1, "round": 0.01}),
+        "cfg_small": ("FLOAT", {"default": -1.0, "min": -1.0, "max": 100.0, "step": 0.1, "round": 0.01,
+            "tooltip": "CFG for the small model. -1 = same as cfg. Distilled models usually want 1.0."}),
+    }
+    req.update(extra or {})
+    return {"required": req, "optional": {
+        "positive_small": ("CONDITIONING", {"tooltip": "Prompt for the small model if it uses a different text encoder. Default: positive."}),
+        "negative_small": ("CONDITIONING", {"tooltip": "Default: negative."}),
+    }}
+
+
+def _add_small(g, model_small, cfg, cfg_small, positive_small, negative_small):
+    g.add_extra("small", model_small, positive_small, negative_small, cfg if cfg_small < 0 else cfg_small)
+
+
+class TRACKCalibrateGuider:
+    @classmethod
+    def INPUT_TYPES(cls):
+        return _two_model_inputs({
+            "profile_name": ("STRING", {"default": "default", "tooltip": "Saved to output/zld_track/<name>.json. Run several prompts into the same name to average them."}),
+            "reset_profile": ("BOOLEAN", {"default": False, "tooltip": "Start the profile over instead of averaging into it."}),
+        })
+
+    RETURN_TYPES = ("GUIDER",)
+    FUNCTION = "get_guider"
+    CATEGORY = "ZLD/sampling/guiders"
+    DESCRIPTION = "TRACK calibration: samples with the large model and records, per step, how far the small model's prediction is from it."
+
+    def get_guider(self, model_large, model_small, positive, negative, cfg, cfg_small, profile_name, reset_profile,
+                   positive_small=None, negative_small=None):
+        from .multi_model import TRACKCalibrateGuider as Impl
+        g = Impl(model_large, profile_name, reset_profile)
+        g.set_conds(positive, negative)
+        g.set_cfg(cfg)
+        _add_small(g, model_small, cfg, cfg_small, positive_small, negative_small)
+        return (g,)
+
+
+class TRACKRouterGuider:
+    @classmethod
+    def INPUT_TYPES(cls):
+        return _two_model_inputs({
+            "profile_name": ("STRING", {"default": "default", "tooltip": "Profile written by TRACK Calibrate. Missing or empty = route the middle steps (the paper's typical pattern)."}),
+            "small_steps": ("INT", {"default": 0, "min": 0, "max": 1000, "tooltip": "Exact number of steps given to the small model. 0 = use small_fraction."}),
+            "small_fraction": ("FLOAT", {"default": 0.6, "min": 0.0, "max": 1.0, "step": 0.01,
+                "tooltip": "Fraction of steps on the small model (paper: 30 of 50 on Wan 14B/1.3B for 1.95x)."}),
+        })
+
+    RETURN_TYPES = ("GUIDER",)
+    FUNCTION = "get_guider"
+    CATEGORY = "ZLD/sampling/guiders"
+    DESCRIPTION = "TRACK routing: the steps where the small model agrees best with the large one are run by the small model."
+
+    def get_guider(self, model_large, model_small, positive, negative, cfg, cfg_small, profile_name, small_steps,
+                   small_fraction, positive_small=None, negative_small=None):
+        from .multi_model import TRACKRouterGuider as Impl
+        g = Impl(model_large, profile_name.strip(), small_steps, small_fraction)
+        g.set_conds(positive, negative)
+        g.set_cfg(cfg)
+        _add_small(g, model_small, cfg, cfg_small, positive_small, negative_small)
+        return (g,)
+
+
+# :: ==========================================================================
+# :: ==========================================================================
+# ::
+# :: HybridStitch Guider
+# ::
+# :: ==========================================================================
+# :: ==========================================================================
+
+class HybridStitchGuider:
+    @classmethod
+    def INPUT_TYPES(cls):
+        return _two_model_inputs({
+            "rho": ("FLOAT", {"default": 0.3, "min": 0.0, "max": 1.0, "step": 0.01,
+                "tooltip": "Hybrid stage: fraction of latent sites where the large model's prediction is kept (the sites where the two models disagree most)."}),
+            "eta_hybrid": ("FLOAT", {"default": 0.5, "min": 0.0, "max": 5.0, "step": 0.01,
+                "tooltip": "Large -> hybrid when the relative change of x0 between steps drops below this."}),
+            "eta_small": ("FLOAT", {"default": 0.3, "min": 0.0, "max": 5.0, "step": 0.01,
+                "tooltip": "Hybrid -> small when it drops below this."}),
+            "min_large_fraction": _pct(0.1, "Always run at least this fraction of the steps on the large model."),
+            "max_hybrid_fraction": _pct(0.8, "Switch to the small model by this fraction of the steps at the latest."),
+        })
+
+    RETURN_TYPES = ("GUIDER",)
+    FUNCTION = "get_guider"
+    CATEGORY = "ZLD/sampling/guiders"
+    DESCRIPTION = "HybridStitch: large model -> hybrid (large kept where the models disagree most) -> small model, with switches driven by how fast x0 is still changing."
+
+    def get_guider(self, model_large, model_small, positive, negative, cfg, cfg_small, rho, eta_hybrid, eta_small,
+                   min_large_fraction, max_hybrid_fraction, positive_small=None, negative_small=None):
+        from .multi_model import HybridStitchGuider as Impl
+        g = Impl(model_large, rho, eta_hybrid, eta_small, min_large_fraction, max_hybrid_fraction)
+        g.set_conds(positive, negative)
+        g.set_cfg(cfg)
+        _add_small(g, model_small, cfg, cfg_small, positive_small, negative_small)
+        return (g,)
+
+
+# :: ==========================================================================
+# :: ==========================================================================
+# ::
+# :: Syncphony Sync Guider
+# ::
+# :: ==========================================================================
+# :: ==========================================================================
+
+class SyncphonyGuider:
+    @classmethod
+    def INPUT_TYPES(cls):
+        from .av_guidance import DIRECTIONS
+        return {"required": {
+            "model": ("MODEL", {"tooltip": "LTX-2 / LTX-2.x or MiniMax H3 (joint audio-video). Other models fall back to plain CFG."}),
+            "positive": ("CONDITIONING",), "negative": ("CONDITIONING",),
+            "cfg": ("FLOAT", {"default": 5.0, "min": 0.0, "max": 100.0, "step": 0.1, "round": 0.01,
+                "tooltip": "Text guidance (w_t = cfg - 1; paper w_t = 4)."}),
+            "sync_scale": ("FLOAT", {"default": 2.0, "min": -5.0, "max": 20.0, "step": 0.05,
+                "tooltip": "w_a: push away from the prediction made with the cross-modal attention switched off. Paper: 2; 4 exaggerates motion. 0 = plain CFG."}),
+            "direction": (DIRECTIONS, {"default": "both",
+                "tooltip": "Which cross-modal attention the off-sync pass drops: both, only video's view of audio (sharpen picture-to-sound sync), or only audio's view of video."}),
+            "start_percent": _pct(0.0, "First fraction of steps with sync guidance."),
+            "end_percent": _pct(1.0, "Last fraction of steps with sync guidance (paper: all steps)."),
+        }}
+
+    RETURN_TYPES = ("GUIDER",)
+    FUNCTION = "get_guider"
+    CATEGORY = "ZLD/sampling/guiders"
+    DESCRIPTION = "Syncphony audio-sync guidance: cond + w_sync (cond - cond without cross-modal attention) + w_text (cond - uncond). 3 model calls per step."
+
+    def get_guider(self, model, positive, negative, cfg, sync_scale, direction, start_percent, end_percent):
+        from .av_guidance import SyncphonyGuider as Impl
+        g = Impl(model, sync_scale, direction, start_percent, end_percent)
+        g.set_conds(positive, negative)
+        g.set_cfg(cfg)
+        return (g,)
+
+
+# :: ==========================================================================
+# :: ==========================================================================
+# ::
+# :: CounterFlow Guider
+# ::
+# :: ==========================================================================
+# :: ==========================================================================
+
+class CounterFlowGuider:
+    @classmethod
+    def INPUT_TYPES(cls):
+        from .av_guidance import DIRECTIONS
+        return {"required": {
+            "model": ("MODEL",),
+            "target_positive": ("CONDITIONING", {"tooltip": "What it should sound / look like (the edit target)."}),
+            "source_positive": ("CONDITIONING", {"tooltip": "What it currently is / the counterfactual to steer away from."}),
+            "negative": ("CONDITIONING", {"tooltip": "Null / empty prompt."}),
+            "w_mod": ("FLOAT", {"default": 3.0, "min": -5.0, "max": 20.0, "step": 0.05,
+                "tooltip": "Phase 1 weight of the other modality's pull (paper w_vid = 3)."}),
+            "w_txt": ("FLOAT", {"default": 5.0, "min": -5.0, "max": 20.0, "step": 0.05,
+                "tooltip": "Phase 1 weight of target - source (paper 5)."}),
+            "w_cfg": ("FLOAT", {"default": 4.5, "min": -5.0, "max": 20.0, "step": 0.05,
+                "tooltip": "Phase 2 weight of target - source (paper 4.5)."}),
+            "switch_percent": _pct(0.68, "Phase 1 -> phase 2 at this fraction of the steps (paper 17 of 25)."),
+            "direction": (DIRECTIONS, {"default": "video->audio only",
+                "tooltip": "LTX-2 / H3: which cross-modal link is 'the modality'. video->audio only = audio edited while it watches the video (the paper's V2A setting)."}),
+        }, "optional": {
+            "modality": ("CONDITIONING", {"tooltip": "Other models: a conditioning that carries the other modality / reference (e.g. a lyrics or style prompt). Replaces the cross-attention switch."}),
+        }}
+
+    RETURN_TYPES = ("GUIDER",)
+    FUNCTION = "get_guider"
+    CATEGORY = "ZLD/sampling/guiders"
+    DESCRIPTION = "CounterFlow: counterfactual target-minus-source guidance in two phases (with the cross-modal pull in phase 1). 4 calls per step in phase 1, 3 in phase 2."
+
+    def get_guider(self, model, target_positive, source_positive, negative, w_mod, w_txt, w_cfg, switch_percent,
+                   direction, modality=None):
+        from .av_guidance import CounterFlowGuider as Impl
+        g = Impl(model, w_mod, w_txt, w_cfg, switch_percent, direction)
+        g.set_conds(target_positive, negative)
+        extra = {"source": source_positive}
+        if modality is not None:
+            extra["modality"] = modality
+        g.inner_set_conds(extra)
+        g.set_cfg(1.0)
+        return (g,)
+
+
+# :: ==========================================================================
+# :: ==========================================================================
+# ::
+# :: LTX-2 Audio-Visual Cache (CAVC)
+# ::
+# :: ==========================================================================
+# :: ==========================================================================
+
+class LTX2AudioVisualCache:
+    @classmethod
+    def INPUT_TYPES(cls):
+        return {"required": {
+            "model": ("MODEL", {"tooltip": "LTX-2 / LTX-2.x audio-video model."}),
+            "threshold": ("FLOAT", {"default": 0.30, "min": 0.0, "max": 5.0, "step": 0.01,
+                "tooltip": "theta: mean |change| of the audio x0 between steps below which audio counts as settled (paper 0.30). Higher freezes earlier = faster, riskier."}),
+            "window": ("INT", {"default": 3, "min": 1, "max": 20, "tooltip": "W: consecutive settled steps needed before audio is frozen (paper 3)."}),
+            "final_full_steps": ("INT", {"default": 3, "min": 0, "max": 50, "tooltip": "t_ref: last steps always run jointly so audio and video re-lock (paper 3)."}),
+            "start_percent": _pct(0.0, "Never freeze before this fraction of the steps."),
+        }}
+
+    RETURN_TYPES = ("MODEL",)
+    FUNCTION = "patch"
+    CATEGORY = "ZLD/model_patches"
+    DESCRIPTION = "CAVC: once LTX-2's audio prediction stops changing, freeze it and run only the video stream (audio stream and both cross-modal attentions skipped) until the last steps."
+
+    def patch(self, model, threshold, window, final_full_steps, start_percent):
+        from .av_guidance import CAVCState, make_cavc_wrapper, model_kind
+        if model_kind(model) != "ltxav":
+            print("[ZLD][CAVC] not an LTX-2 audio-video model; returned unchanged.")
+            return (model,)
+        m = model.clone()
+        st = CAVCState(threshold, window, final_full_steps, start_percent)
+        prev = m.model_options.get("model_function_wrapper", None)
+        m.set_model_unet_function_wrapper(make_cavc_wrapper(st, prev))
+        return (m,)
+
+
+# :: ==========================================================================
+# :: ==========================================================================
+# ::
+# :: AV Attention Triangle
+# ::
+# :: ==========================================================================
+# :: ==========================================================================
+
+class AVAttentionTriangle:
+    @classmethod
+    def INPUT_TYPES(cls):
+        return {"required": {
+            "model": ("MODEL", {"tooltip": "LTX-2 / LTX-2.x or MiniMax H3."}),
+            "clip": ("CLIP", {"tooltip": "The text encoder used for the positive prompt (to find the word positions)."}),
+            "prompt": ("STRING", {"multiline": True, "default": "", "tooltip": "The positive prompt, exactly as encoded."}),
+            "source_object": ("STRING", {"default": "", "tooltip": "Word(s) for the thing that makes the sound, e.g. 'dog'."}),
+            "sound": ("STRING", {"default": "", "tooltip": "Word(s) for the sound, e.g. 'barking'."}),
+            "competitor_object": ("STRING", {"default": "", "tooltip": "Optional: the other object that should NOT make it, e.g. 'cat'."}),
+            "competitor_sound": ("STRING", {"default": "", "tooltip": "Optional: the other sound, e.g. 'meowing'."}),
+            "lambda_av": ("FLOAT", {"default": 10.0, "min": 0.0, "max": 50.0, "step": 0.5,
+                "tooltip": "Audio<->video penalty for mismatched pairs (paper 10). Higher binds the sound to the object harder."}),
+            "beta": ("FLOAT", {"default": 0.5, "min": 0.0, "max": 10.0, "step": 0.05, "tooltip": "Text->region boost for matching words (paper 0.5)."}),
+            "gamma": ("FLOAT", {"default": 2.0, "min": 0.0, "max": 20.0, "step": 0.1, "tooltip": "Text->region penalty for the competitor (paper 2)."}),
+            "record_steps": ("INT", {"default": 2, "min": 1, "max": 50,
+                "tooltip": "Steps used to locate the sound in the audio (and the objects in the video, if no masks) from attention, before the A<->V biases switch on."}),
+            "audio_threshold": _pct(0.3, "Normalised attention above which an audio token belongs to the sound (paper 0.3)."),
+            "video_threshold": _pct(0.5, "Normalised attention above which a video token belongs to the object (used without a mask)."),
+            "start_percent": _pct(0.0, "First fraction of steps with biases."),
+            "end_percent": _pct(1.0, "Last fraction of steps with biases (paper: all)."),
+            "h3_block_stride": ("INT", {"default": 1, "min": 1, "max": 50, "tooltip": "H3 only: bias every n-th block (biased H3 attention is slower)."}),
+        }, "optional": {
+            "source_mask": ("MASK", {"tooltip": "Where the source object is (frames x H x W), e.g. SAM3 on a baseline decode. Without it the region comes from attention."}),
+            "competitor_mask": ("MASK", {"tooltip": "Where the competitor object is."}),
+        }}
+
+    RETURN_TYPES = ("MODEL",)
+    FUNCTION = "patch"
+    CATEGORY = "ZLD/model_patches"
+    DESCRIPTION = "The Attention Triangle: pre-softmax biases on text<->video, text<->audio and audio<->video attention that bind a sound to the object making it."
+
+    def patch(self, model, clip, prompt, source_object, sound, competitor_object, competitor_sound, lambda_av, beta, gamma,
+              record_steps, audio_threshold, video_threshold, start_percent, end_percent, h3_block_stride,
+              source_mask=None, competitor_mask=None):
+        from .motioncfg import find_motion_rows
+        from .av_guidance import model_kind
+        from .av_triangle import TriangleState, apply_triangle
+        rows = {}
+        for name, words in (("src", source_object), ("snd", sound), ("cmp", competitor_object), ("csnd", competitor_sound)):
+            if words.strip():
+                r, anchor, matched, _ = find_motion_rows(clip, prompt, words, auto_detect=False)
+                rows[name] = (r, anchor)
+                print(f"[ZLD][AttnTriangle] {name}: words {matched or 'NOT FOUND'} -> {len(r)} token rows")
+        if not rows.get("snd", ([], ""))[0] and not rows.get("src", ([], ""))[0]:
+            print("[ZLD][AttnTriangle] neither the source object nor the sound was found in the prompt; returned unchanged.")
+            return (model,)
+        st = TriangleState(rows, lambda_av, beta, gamma, record_steps, audio_threshold, video_threshold,
+                           source_mask, competitor_mask, start_percent, end_percent, h3_block_stride)
+        return (apply_triangle(model, model_kind(model), st),)
+
+
+# :: ==========================================================================
+# :: ==========================================================================
+# ::
+# :: Latent Color Steer (LCS)
+# ::
+# :: ==========================================================================
+# :: ==========================================================================
+
+class LatentColorSteer:
+    @classmethod
+    def INPUT_TYPES(cls):
+        from .latent_color import MODES
+        return {"required": {
+            "model": ("MODEL",),
+            "vae": ("VAE", {"tooltip": "The workflow's VAE. Used once to calibrate the colour subspace (encodes 64 flat swatches; cached)."}),
+            "color": ("STRING", {"default": "#C03030", "tooltip": "Target colour as hex."}),
+            "mode": (MODES, {"default": MODES[0],
+                "tooltip": "Type I: move the region's mean colour onto the target (keeps shading). Type II: shift hue / saturation / lightness per site (keeps variation in hue). I + II: average."}),
+            "strength": ("FLOAT", {"default": 0.6, "min": 0.0, "max": 2.0, "step": 0.05,
+                "tooltip": "Fraction of the colour change applied to x0 on each steered step. Applied over several steps, so 0.3-0.7 already lands close."}),
+            "start_percent": _pct(0.0, "First fraction of steps steered."),
+            "end_percent": _pct(0.25, "Last fraction steered (paper intervenes around 18% of the run). Later = stronger but flatter colour."),
+            "lightness": ("BOOLEAN", {"default": True, "tooltip": "Also move lightness toward the target. Off keeps the region's brightness."}),
+            "saturation": ("BOOLEAN", {"default": True, "tooltip": "Type II: also move saturation toward the target."}),
+        }, "optional": {
+            "mask": ("MASK", {"tooltip": "Region to recolour (image or frames). Default: whole picture."}),
+        }}
+
+    RETURN_TYPES = ("MODEL",)
+    FUNCTION = "patch"
+    CATEGORY = "ZLD/model_patches"
+    DESCRIPTION = "Latent Color Subspace steering: sets the colour of the picture (or a masked region) during sampling through the 3-D colour subspace of the VAE latent. No training, no extra model calls."
+
+    def patch(self, model, vae, color, mode, strength, start_percent, end_percent, lightness, saturation, mask=None):
+        from .latent_color import calibrate, ColorSteerState
+        lcs = calibrate(vae, model.model)
+        st = ColorSteerState(lcs, color, mode, strength, start_percent, end_percent, mask, lightness, saturation)
+        m = model.clone()
+        m.set_model_sampler_post_cfg_function(st.post_cfg)
+        return (m,)
+
+
+# :: ==========================================================================
+# :: ==========================================================================
+# ::
+# :: V2V-Zero Visual Prompt Encode
+# ::
+# :: ==========================================================================
+# :: ==========================================================================
+
+class V2VZeroEncode:
+    @classmethod
+    def INPUT_TYPES(cls):
+        from .cond_tunnel import V2V_MODES, DEFAULT_INSTRUCTION
+        return {"required": {
+            "clip": ("CLIP", {"tooltip": "A VLM text encoder that accepts images: Qwen-Image 2.1 (Qwen3-VL-8B) or H3 (Qwen3-VL)."}),
+            "mode": (V2V_MODES, {"default": V2V_MODES[0],
+                "tooltip": "image states only: just the VLM's states at the image tokens (paper 'image-HS' mode). + reasoning: the VLM describes the image (greedy), and its tokens' states are appended (paper's full mode). full sequence: everything, including the instruction."}),
+            "instruction": ("STRING", {"multiline": True, "default": DEFAULT_INSTRUCTION, "tooltip": "Text that goes with the image (the VLM reads it; dropped from the output in the two image modes)."}),
+            "reasoning_tokens": ("INT", {"default": 150, "min": 0, "max": 1024, "tooltip": "Reasoning length (paper: 150-200 best). Needs an encoder checkpoint that can generate."}),
+            "seed": ("INT", {"default": 0, "min": 0, "max": 0xffffffffffffffff}),
+        }, "optional": {
+            "image": ("IMAGE", {"tooltip": "The visual prompt."}),
+            "page_text": ("STRING", {"multiline": True, "default": "", "tooltip": "If no image: render this text as a page and prompt with that (the paper's setting)."}),
+            "page_size": ("INT", {"default": 768, "min": 256, "max": 2048, "step": 64}),
+            "font_size": ("INT", {"default": 32, "min": 8, "max": 128}),
+        }}
+
+    RETURN_TYPES = ("CONDITIONING", "IMAGE")
+    RETURN_NAMES = ("conditioning", "page")
+    FUNCTION = "encode"
+    CATEGORY = "ZLD/conditioning"
+    DESCRIPTION = "V2V-Zero: prompt a VLM-encoder diffusion model with a picture (or a rendered text page) by using the VLM's own hidden states at the image tokens as the prompt embedding."
+
+    def encode(self, clip, mode, instruction, reasoning_tokens, seed, image=None, page_text="", page_size=768, font_size=32):
+        from .cond_tunnel import v2v_zero_encode, render_page
+        if image is None:
+            if not page_text.strip():
+                raise ValueError("V2V-Zero needs an image or page_text")
+            image = render_page(page_text, page_size, page_size, font_size)
+        return (v2v_zero_encode(clip, image, instruction, mode, reasoning_tokens, seed), image)
+
+
+# :: ==========================================================================
+# :: ==========================================================================
+# ::
+# :: Intermediate-Layer Text Guidance
+# ::
+# :: ==========================================================================
+# :: ==========================================================================
+
+class IntermediateLayerTextEncode:
+    @classmethod
+    def INPUT_TYPES(cls):
+        return {"required": {
+            "clip": ("CLIP",),
+            "text": ("STRING", {"multiline": True, "dynamicPrompts": True}),
+            "layer": ("INT", {"default": 1, "min": 1, "max": 128, "tooltip": "Encoder block whose output is mixed in (1 = first block, the paper's choice)."}),
+            "strength": ("FLOAT", {"default": 0.2, "min": 0.0, "max": 2.0, "step": 0.01, "tooltip": "lambda (paper 0.2, useful 0.1-0.5)."}),
+        }}
+
+    RETURN_TYPES = ("CONDITIONING", "CONDITIONING")
+    RETURN_NAMES = ("positive", "positive_ir")
+    FUNCTION = "encode"
+    CATEGORY = "ZLD/conditioning"
+    DESCRIPTION = "Encodes the prompt twice: normal (positive) and with an early encoder block's normalised output added (positive_ir), for the Intermediate-Layer Guidance Guider."
+
+    def encode(self, clip, text, layer, strength):
+        from .cond_tunnel import ir_encode
+        final, mixed = ir_encode(clip, text, layer, strength)
+        return (final, mixed)
+
+
+class IRGuidanceGuider:
+    @classmethod
+    def INPUT_TYPES(cls):
+        return {"required": {
+            "model": ("MODEL",),
+            "positive": ("CONDITIONING",), "positive_ir": ("CONDITIONING",), "negative": ("CONDITIONING",),
+            "cfg": ("FLOAT", {"default": 4.0, "min": 0.0, "max": 100.0, "step": 0.1, "round": 0.01}),
+            "switch_mode": (["adaptive", "fixed"], {"default": "adaptive",
+                "tooltip": "adaptive: switch to the plain prompt at t*, the first step where the x0 change stops growing (paper). fixed: switch at max_fraction."}),
+            "max_fraction": _pct(0.5, "Switch by this fraction of the steps at the latest."),
+            "min_steps": ("INT", {"default": 2, "min": 0, "max": 100, "tooltip": "Earliest step at which the adaptive switch may happen."}),
+        }}
+
+    RETURN_TYPES = ("GUIDER",)
+    FUNCTION = "get_guider"
+    CATEGORY = "ZLD/sampling/guiders"
+    DESCRIPTION = "Intermediate-layer guidance: CFG with positive_ir early in sampling, then the plain positive after t*."
+
+    def get_guider(self, model, positive, positive_ir, negative, cfg, switch_mode, max_fraction, min_steps):
+        from .cond_tunnel import IRGuidanceGuider as Impl
+        g = Impl(model, switch_mode, max_fraction, min_steps)
+        g.set_conds(positive, negative)
+        g.inner_set_conds({"positive_ir": positive_ir})
+        g.set_cfg(cfg)
+        return (g,)
+
+
 # :: ==========================================================================
 # :: ==========================================================================
 # ::
@@ -1676,6 +2364,24 @@ NODE_CLASS_MAPPINGS = {
     # MOSS-Image / FLUX.2 Klein
     "ReferenceLoaderSAM3": ReferenceLoaderSAM3,
     "MOSSSplitDetailSampler": MOSSSplitDetailSampler,
+    # Paper nodes, 2026-11 batch (architecture-agnostic unless noted)
+    "TemperatureSampler": TemperatureSampler,
+    "DiFASampler": DiFASampler,
+    "NoiseShapingSampler": NoiseShapingSampler,
+    "SeedPruningSampler": SeedPruningSampler,
+    "RACFGCacheGuider": RACFGCacheGuider,
+    "DeltaSamplingGuider": DeltaSamplingGuider,
+    "TRACKCalibrateGuider": TRACKCalibrateGuider,
+    "TRACKRouterGuider": TRACKRouterGuider,
+    "HybridStitchGuider": HybridStitchGuider,
+    "SyncphonyGuider": SyncphonyGuider,              # LTX-2 / H3
+    "CounterFlowGuider": CounterFlowGuider,
+    "LTX2AudioVisualCache": LTX2AudioVisualCache,    # LTX-2
+    "AVAttentionTriangle": AVAttentionTriangle,      # LTX-2 / H3
+    "LatentColorSteer": LatentColorSteer,
+    "V2VZeroEncode": V2VZeroEncode,
+    "IntermediateLayerTextEncode": IntermediateLayerTextEncode,
+    "IRGuidanceGuider": IRGuidanceGuider,
 }
 
 NODE_DISPLAY_NAME_MAPPINGS = {
@@ -1699,4 +2405,21 @@ NODE_DISPLAY_NAME_MAPPINGS = {
     "H3ScheduledEnhanceVideo": "H3 Scheduled Enhance-A-Video",
     "ReferenceLoaderSAM3": "Reference Loader (SAM3)",
     "MOSSSplitDetailSampler": "MOSS Split Detail Sampler (MOSS + Klein)",
+    "TemperatureSampler": "Temperature Sampler (TSR + VCTS)",
+    "DiFASampler": "DiFA Sampler",
+    "NoiseShapingSampler": "Noise Shaping Sampler (Seed Shaping + NLG)",
+    "SeedPruningSampler": "Seed Pruning Sampler (PSP / TTSnap)",
+    "RACFGCacheGuider": "RA-CFGCache Guider",
+    "DeltaSamplingGuider": "Delta Sampling Guider",
+    "TRACKCalibrateGuider": "TRACK Calibrate Guider",
+    "TRACKRouterGuider": "TRACK Router Guider",
+    "HybridStitchGuider": "HybridStitch Guider",
+    "SyncphonyGuider": "Syncphony Sync Guider",
+    "CounterFlowGuider": "CounterFlow Guider",
+    "LTX2AudioVisualCache": "LTX-2 Audio-Visual Cache (CAVC)",
+    "AVAttentionTriangle": "AV Attention Triangle",
+    "LatentColorSteer": "Latent Color Steer (LCS)",
+    "V2VZeroEncode": "V2V-Zero Visual Prompt Encode",
+    "IntermediateLayerTextEncode": "Intermediate-Layer Text Encode",
+    "IRGuidanceGuider": "Intermediate-Layer Guidance Guider",
 }

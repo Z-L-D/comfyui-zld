@@ -1,17 +1,21 @@
 # ZLD NODES FOR COMFYUI
 
-Guiders, samplers and helpers for LTX-2 and MiniMax H3 video generation, plus a MOSS-Image + FLUX.2 Klein detailer for images. Every node below comes with a wiring diagram and a parameter reference. Each reference says what the setting controls and what to expect when you raise it, lower it, or switch it on or off.
+Guiders, samplers and helpers for LTX-2 and MiniMax H3 video generation, a MOSS-Image + FLUX.2 Klein detailer for images, and a set of inference-time methods from recent papers (guidance, caching, multi-model routing, seed search, audio-video sync, visual prompting and colour control) aimed at LTX-2.x, MiniMax H3, MOSS, Qwen-Image 2.1, ACE-Step XL and YuE 2. Every node below comes with a wiring diagram and a parameter reference. Each reference says what the setting controls and what to expect when you raise it, lower it, or switch it on or off.
 
 **Diagram key:** coloured wires follow ComfyUI's type colours (MODEL purple, CONDITIONING orange, LATENT pink, VAE red, IMAGE blue, MASK green, GUIDER teal, SAMPLER violet, SIGMAS slate, AUDIO cyan, ZLD_REFERENCE indigo). The ZLD node is the one with the green header. Dashed boxes, dashed wires and grey italic sockets are optional. Values shown in the node are the defaults. The diagrams follow your GitHub light or dark theme.
 
 ## Contents
 
-- Guiders: [EMAG Guider](#emag-guider) · [EMAG + SyncCFG Hybrid Guider](#emag--synccfg-hybrid-guider) · [TrajCFG Guider](#trajcfg-guider) · [MotionCFG Guider](#motioncfg-guider) · [LTX-2 Scheduled Enhance-A-Video](#ltx-2-scheduled-enhance-a-video) · [Frequency-Decomposed Temporal Guidance](#frequency-decomposed-temporal-guidance)
+- Guiders: [EMAG Guider](#emag-guider) · [EMAG + SyncCFG Hybrid Guider](#emag--synccfg-hybrid-guider) ([JRR mode](#jrr-mode-joint-residual-reweighting)) · [TrajCFG Guider](#trajcfg-guider) · [MotionCFG Guider](#motioncfg-guider) · [LTX-2 Scheduled Enhance-A-Video](#ltx-2-scheduled-enhance-a-video) · [Frequency-Decomposed Temporal Guidance](#frequency-decomposed-temporal-guidance)
 - Samplers: [SA-RF-Solver Sampler](#sa-rf-solver-sampler) · [RF-Solver Sampler](#rf-solver-sampler)
 - LTX-2 utility: [LTXV Img2Vid Inplace (No Crop)](#ltxv-img2vid-inplace-no-crop)
 - MiniMax H3: [H3 Dual-Clock SA-RF-Solver](#h3-dual-clock-sa-rf-solver) · [H3 Freq-Decomp Temporal Guidance](#h3-freq-decomp-temporal-guidance) · [H3 Scheduled Enhance-A-Video](#h3-scheduled-enhance-a-video) · [H3 Architecture Info](#h3-architecture-info) · [H3 Split Detail Sampler](#h3-split-detail-sampler-sam3-face) · [H3 Encode To Template](#h3-encode-to-template-v2v-init)
 - MOSS-Image + FLUX.2 Klein: [Reference Loader (SAM3)](#reference-loader-sam3) · [MOSS Split Detail Sampler](#moss-split-detail-sampler-moss--klein)
 - Diagnostics: [Trajectory Probe](#trajectory-probe)
+- Sampler wrappers: [Temperature Sampler](#temperature-sampler-tsr--vcts) · [DiFA Sampler](#difa-sampler) · [Noise Shaping Sampler](#noise-shaping-sampler-seed-shaping--nlg) · [Seed Pruning Sampler](#seed-pruning-sampler-psp--ttsnap)
+- Speed and multi-model: [RA-CFGCache Guider](#ra-cfgcache-guider) · [Delta Sampling Guider](#delta-sampling-guider) · [TRACK Calibrate / Router](#track-calibrate--track-router-guider) · [HybridStitch Guider](#hybridstitch-guider) · [Intermediate-Layer Guidance](#intermediate-layer-text-encode--guidance-guider)
+- Audio-video sync: [Syncphony Sync Guider](#syncphony-sync-guider) · [CounterFlow Guider](#counterflow-guider) · [LTX-2 Audio-Visual Cache](#ltx-2-audio-visual-cache-cavc) · [AV Attention Triangle](#av-attention-triangle)
+- Conditioning and colour: [V2V-Zero Visual Prompt Encode](#v2v-zero-visual-prompt-encode) · [Latent Color Steer](#latent-color-steer-lcs) · [Notes on the new nodes](#notes-on-the-new-nodes)
 - [LTX Cinema workflows](#ltx-cinema-workflows) · [Papers referenced](#papers-referenced)
 
 ---------------------
@@ -68,6 +72,31 @@ Based on [EMAG](https://arxiv.org/abs/2512.17303) and [Harmony](https://arxiv.or
 | adaptive_layers, perturb_img_to_text | on/off (on, on) | As for the EMAG Guider. | As for the EMAG Guider. |
 | separate_audio_video_cond | on/off (off) | Use `audio_positive` and `video_positive` for those branches. | On without both inputs connected logs a warning and falls back to shared conditioning. |
 | paper_formula, fix_schedule, clean_uncond | on/off (off) | The same three corrections as the EMAG Guider. | With `clean_uncond` on in HYBRID, the uncond is never perturbed, and identical conditionings are evaluated once. With shared prompts that is 3 model calls per step instead of 8. |
+
+### JRR mode (Joint Residual Reweighting)
+
+Set `mode` to **JRR** to replace the three-term SyncCFG split with the four-branch guidance from [Joint Residual Reweighting](https://arxiv.org/abs/2606.25672). Each guided step runs the model four times: null (`negative`), condition A only (`audio_positive`), condition B only (`video_positive`) and both (`positive`). The output is
+
+`v = v_full + g_a·(v_A − v_null) + g_b·(v_B − v_null) + g_i·(v_full − v_A − v_B + v_null)`
+
+The last term is the **joint residual**: what the model does only when A and B are present together. SyncCFG has no such term. Plain CFG is the special case g_a = g_b = g_i = cfg − 1. On LTX-2 and H3, A and B are usually a sound-only and a picture-only version of the prompt, so g_i is a direct "make them agree" knob. On ACE-Step XL and YuE 2 they can be a lyrics-only and a style-only prompt. `separate_audio_video_cond` is not needed in JRR mode, but both optional prompts must be connected.
+
+<img src="docs/diagrams/emasync-jrr.svg" alt="EMAG + SyncCFG Hybrid Guider in JRR mode wiring diagram" width="100%">
+
+| Parameter | Range (default) | What it controls | Raising / lowering, on / off |
+|---|---|---|---|
+| audio_positive, video_positive | inputs (required in JRR) | Condition A only and condition B only. | Without both, JRR logs a warning and falls back to plain CFG at `cfg`. |
+| jrr_g_a | −5–20 (2.0) | Weight of A's main effect. | Higher pushes the result further toward what A alone describes (for LTX-2: the sound). 0 drops A's own pull and keeps only the joint term. |
+| jrr_g_b | −5–20 (2.0) | Weight of B's main effect. | As g_a, for B (for LTX-2: the picture). |
+| jrr_g_i | −5–20 (3.0) | Weight of the joint residual. | Higher strengthens what only appears when A and B are combined, which on audio-video models means tighter sync between sound and picture. Too high exaggerates and can wobble. Set it equal to g_a and g_b to get plain CFG back. The paper's TTS setting was g_a 2, g_b 3, g_i 4.5. |
+| jrr_steps_fraction | 0–1 (1.0) | Fraction of the steps, from the start, that use the four-branch guidance. After that the step is plain CFG at `cfg`. | Lower is cheaper. The paper found 0.25 keeps nearly all the gain at about a fifth of the extra cost, because the joint residual matters mostly while layout and timing are forming. |
+| jrr_emag | on/off (off) | Also apply EMAG to the full branch, with `emag_scale`. | On adds one perturbed model call per guided step for EMAG's detail sharpening on top. |
+
+JRR costs 4 model calls per guided step (5 with `jrr_emag`). On H3 the branches run one after another because H3 only accepts batch 1.
+
+**Fixes in this release (EMAG and EMASync).** Two older bugs turned up while testing JRR. Both are fixed and neither changes results that used to work:
+- With `separate_audio_video_cond` on, the separate audio and video prompts were passed to the model without ComfyUI's preprocessing, which raised a TypeError on some models. They now go through the normal conditioning path.
+- On MiniMax H3, HYBRID mode with shared prompts crashed with "batch size 1", because cond and uncond were batched together. Both guiders now evaluate each conditioning separately on H3.
 
 ---------------------
 
@@ -432,6 +461,293 @@ Outputs: `latent` (final), `klein_latent` (Klein's branch on its own), `image` (
 
 ---------------------
 
+## Sampler wrappers
+
+These four nodes take any SAMPLER (KSamplerSelect, SA-RF-Solver, ...) and return a SAMPLER, so they slot in between KSamplerSelect and SamplerCustomAdvanced and work with any guider, including the ZLD ones. They can be chained. They are written for flow-matching models (LTX-2, H3, MOSS, Qwen-Image 2.1, ACE-Step XL, YuE 2, Flux, SD3, Wan).
+
+### Temperature Sampler (TSR + VCTS)
+
+`ZLD/sampling/samplers`. Two "temperature" knobs for flow models, at no extra cost. **TSR** ([Temporal Score Rescaling](https://arxiv.org/abs/2510.01184)) rescales each step's prediction by a noise-dependent factor, which trades between sharper, cleaner output and more varied output. **VCTS** ([variance-corrective temperature](https://arxiv.org/abs/2607.10853)) samples the early steps at a lower temperature by querying the model at a shifted noise level, which makes the layout more decisive without the over-saturation a plain score scale gives. Both are written in x0 form here, so they work with any sampler and any guider.
+
+<img src="docs/diagrams/temperature-sampler.svg" alt="Temperature Sampler wiring diagram" width="100%">
+
+| Parameter | Range (default) | What it controls | Raising / lowering, on / off |
+|---|---|---|---|
+| sampler | input | The sampler that does the stepping. It is wrapped, not replaced. | — |
+| mode | TSR / VCTS / TSR + VCTS (TSR) | Which of the two corrections runs. | TSR acts over the whole run (inside the window below). VCTS acts only on the first `vcts_until` of the steps. Both can be combined. |
+| tsr_k | 0.5–1.5 (0.93) | TSR temperature. 1.0 is off. | Below 1 gives crisper, cleaner detail with less noise texture; much below 0.85 starts to look plasticky. Above 1 adds variety and grain. The paper used 0.93 on SD3 and FLUX. |
+| tsr_sigma_p | 0.05–20 (3.0) | How far into the low-noise steps the rescale reaches. | Higher keeps the effect alive into the late detail steps. Lower confines it to the early, high-noise steps (affects composition more than texture). |
+| vcts_gamma | 0.3–1.5 (0.78) | VCTS temperature. 1.0 is off. | Below 1 makes early structure more decisive: fewer muddled or duplicated layouts, cleaner subjects. Too low flattens variety between seeds. Paper: 0.78 on SD3.5, 0.94 on SDXL. |
+| vcts_until | 0–1 (0.33) | Fraction of the steps, from the start, where VCTS applies. | Higher lets it shape more of the run, including mid-level detail. The paper used the early third. |
+| start_percent, end_percent | 0–1 (0.0, 1.0) | The window, as fractions of the steps, where TSR runs. | Narrow it to keep TSR off the first or last steps. |
+
+### DiFA Sampler
+
+`ZLD/sampling/samplers`. [DiFA](https://arxiv.org/abs/2607.17972) refines each step's x0 prediction using a consensus of the last few x0 predictions. Where the current prediction agrees with that history it is left alone. Where history consistently shows detail the current step lost, the detail is pushed back in. It costs no extra model calls. This is the paper's core method, not the extra tricks in the authors' v0.3 code.
+
+<img src="docs/diagrams/difa-sampler.svg" alt="DiFA Sampler wiring diagram" width="100%">
+
+| Parameter | Range (default) | What it controls | Raising / lowering, on / off |
+|---|---|---|---|
+| omega | 0–3 (0.7) | Refinement strength. 0 is off. | Higher sharpens and restores more detail that the history agrees on; too high gives crunchy, over-defined texture. The paper used 0.7. |
+| history | 1–8 (3) | How many earlier x0 predictions form the consensus (K). | More is smoother and steadier; fewer reacts faster to the current step. |
+| tau | 0–20 (4.0) | How much the consensus favours history entries that agree with the current prediction. | Higher trusts only the entries most similar to now; 0 weights them equally. |
+| mu | 0–2 (0.3) | Penalty on history from far-away noise levels. | Higher trusts only the most recent steps; lower lets older, noisier predictions count. |
+| snr_lo | −20–10 (−2.5) | DiFA is off below this log-SNR, on the noisiest steps where x0 is mostly guesswork. | Raise it to start DiFA later (detail steps only). −2.5 is about sigma 0.78. |
+| start_percent, end_percent | 0–1 (0.0, 1.0) | The window, as fractions of the steps, where DiFA may run. | — |
+
+### Noise Shaping Sampler (Seed Shaping + NLG)
+
+`ZLD/sampling/samplers`. Improves the starting noise before sampling begins, so the seed already "leans toward" the prompt. **Seed shaping** ([Prompt-residual seed shaping](https://arxiv.org/abs/2511.07756)) probes the model once at high noise with and without the prompt, adds the part of the difference that is orthogonal to the noise, and renormalises it so it still looks like Gaussian noise. **NLG** ([Noise-Level Guidance](https://arxiv.org/abs/2509.13936)) repeats a similar step several times. It needs a guider with a positive and a negative (CFGGuider or any ZLD guider).
+
+<img src="docs/diagrams/noise-shaping-sampler.svg" alt="Noise Shaping Sampler wiring diagram" width="100%">
+
+| Parameter | Range (default) | What it controls | Raising / lowering, on / off |
+|---|---|---|---|
+| mode | seed shaping / NLG / seed shaping + NLG (seed shaping) | Which method runs. | Seed shaping costs 2 model calls in total. NLG costs 2 per iteration. |
+| sigma_probe | 0.3–1.0 (0.9) | Noise level the model is probed at. | Higher reads the prompt's coarse layout; lower reads detail and can imprint texture into the noise. The paper probed at t = 900/1000. |
+| shaping_delta | 0–40 (6.0) | Seed-shaping step size (scaled to your latent's size). | Higher commits harder to the prompt's layout: better adherence, less variety between seeds. Too high shows the prompt direction as a visible pattern. 0 is off. |
+| nlg_iterations | 1–100 (10) | Number of NLG refinement steps. | More moves the noise further toward prompt-consistent layouts. The paper used 20 at cfg 1, 2 at cfg 7.5 and 10 for FLUX. |
+| nlg_tau | 0–5 (0.5) | Maximum NLG change per iteration. | Higher converges faster and can overshoot. |
+| nlg_jitter | 0–0.1 (0.001) | Fresh noise mixed in each NLG iteration to keep the noise Gaussian. | Leave at the paper's value. |
+
+### Seed Pruning Sampler (PSP / TTSnap)
+
+`ZLD/sampling/samplers`. Tries several seeds and keeps only the promising ones as sampling goes on. Every candidate runs to the first prune point, is scored on its x0 preview, and the bottom half is dropped. The survivors continue to the next prune point, and so on, until one remains. [Progressive Seed Pruning](https://arxiv.org/abs/2607.21591) prunes at 25% and 50% of the steps. [TTSnap](https://arxiv.org/abs/2511.22242) prunes every 20%. Candidates run one after another, so memory use is the same as a single run. Candidate 0 always uses the workflow's own noise, so with `candidates` 1 the output equals a normal run.
+
+<img src="docs/diagrams/seed-pruning-sampler.svg" alt="Seed Pruning Sampler wiring diagram" width="100%">
+
+| Parameter | Range (default) | What it controls | Raising / lowering, on / off |
+|---|---|---|---|
+| candidates | 1–64 (8) | Seeds tried at the start. The others use seed + offset. | More finds better seeds more often but costs more. With 8 candidates, the PSP schedule and keep_ratio 0.5, the total cost is about 4 full runs. |
+| schedule | PSP (25% / 50%) / TTSnap (every 20%) (PSP) | When pruning happens. | PSP decides early and is cheaper. TTSnap looks at more of each run before cutting, which helps when the early preview is unreliable. |
+| keep_ratio | 0.1–0.9 (0.5) | Fraction of candidates kept at each prune point. | Lower is cheaper and trusts the scorer more. |
+| scorer | latent detail / decoded detail / clip vision reference (latent detail) | How candidates are ranked. | **latent detail** needs nothing extra and works on every model, including audio latents. **decoded detail** decodes the preview and measures image sharpness (needs `vae`). **clip vision reference** decodes and compares against a reference image (needs all three optional inputs). The decoded scorers are for image and video models. |
+| vae, clip_vision, reference_image | optional inputs | Used by the decoded scorers. | — |
+
+The scorers here are simple local stand-ins for the reward models used in the papers (ImageReward, HPS, PickScore), which are not part of ComfyUI. The sampler restarts at each prune point, so samplers that carry history between steps (ab2, DPM++ 2M) lose it there. The paper's TTSnap "Repel" component is not included.
+
+---------------------
+
+## Speed and multi-model guiders
+
+### RA-CFGCache Guider
+
+`ZLD/sampling/guiders`. A CFGGuider that skips model calls when it estimates the guided result barely changed. Following [RA-CFGCache](https://arxiv.org/abs/2609.36433), the decision is made on the combined CFG output, not on each branch separately, so the conditional and unconditional predictions are always reused or refreshed together. It learns, at every full step, how much each branch tends to change for a given change in the input, adds up the estimated error while it reuses, and refreshes both branches when the total passes `threshold`.
+
+<img src="docs/diagrams/ra-cfgcache-guider.svg" alt="RA-CFGCache Guider wiring diagram" width="100%">
+
+| Parameter | Range (default) | What it controls | Raising / lowering, on / off |
+|---|---|---|---|
+| model, positive, negative, cfg | inputs | As for CFGGuider. | — |
+| threshold | 0–5 (0.3) | Accumulated estimated error before both branches are recomputed. | Higher is faster with more drift from the uncached result. 0 never reuses (identical to CFGGuider). Paper: 0.18–0.3 on FLUX, 0.4–0.6 on Wan. |
+| warmup_steps | 0–50 (2) | Model calls at the start that always run in full. | Higher protects the layout steps. |
+| final_full_steps | 0–50 (1) | Steps at the end that always run in full. | Higher protects fine detail. |
+| max_skips | 1–50 (4) | The most calls in a row that may reuse the cache. | Lower is safer. |
+
+The console reports how many calls ran the model at the end of each run.
+
+### Delta Sampling Guider
+
+`ZLD/sampling/guiders`. Carries a LoRA or finetune trained on an **old** base model over to a **new** base without retraining. [Delta Sampling](https://arxiv.org/abs/2512.03056) adds the difference between the old base with the adapter and the old base without it to the new model's prediction on every step. The old and new bases must share a latent space (for example two versions of the same family, or two models that use the same VAE).
+
+<img src="docs/diagrams/delta-sampling-guider.svg" alt="Delta Sampling Guider wiring diagram" width="100%">
+
+| Parameter | Range (default) | What it controls | Raising / lowering, on / off |
+|---|---|---|---|
+| model | input | The target: the new base you want to sample with. | — |
+| model_adapted | input | Old base plus the adapter. | — |
+| model_base | input | Old base without the adapter. | — |
+| positive_adapted, negative_adapted | optional inputs | Prompts for the old models, for example with the LoRA's trigger word. | Default: `positive` and `negative`. |
+| cfg | 0–100 (4.0) | CFG on the target model. | As for CFGGuider. |
+| lambda_max | −3–3 (1.0) | Delta strength at the first step. | Higher carries more of the adapter's effect; the paper found 1.0–1.5 best and distortion above 1.6. 0 is plain CFG on the target. Negative values push away from the adapter. |
+| lambda_min | −3–3 (0.5) | Delta strength at the last step. | Lower leaves the fine detail more to the target model. |
+| schedule | cosine / linear / constant (cosine) | How strength decays from max to min. | The paper found cosine most stable. |
+| delta_cfg | on/off (off) | Off: delta between the two conditional predictions (2 extra calls per step). On: between their CFG-guided predictions (4 extra calls). | On is stronger and follows each model's own guidance. |
+| start_percent, end_percent | 0–1 (0.0, 1.0) | Window, as fractions of the steps, where the delta is added. | — |
+
+All three models stay registered with ComfyUI's memory manager. When `model_adapted` is a LoRA on `model_base`, the two share weights, so only one copy is held and the LoRA is patched in and out as needed.
+
+### TRACK Calibrate / TRACK Router Guider
+
+`ZLD/sampling/guiders`. Speeds up a large model by handing some of its steps to a smaller model from the same family (same latent space). [TRACK](https://arxiv.org/abs/2609.30096) measures, offline, on which steps the small model's prediction is closest to the large model's, and then routes those steps to the small model. **TRACK Calibrate** runs the large model normally while also running the small model on each step, and saves the per-step disagreement to `output/zld_track/<profile_name>.json`. Run a few typical prompts into the same profile to average them. **TRACK Router** reads that profile and sends the lowest-disagreement steps to the small model.
+
+<img src="docs/diagrams/track-calibrate-guider.svg" alt="TRACK Calibrate Guider wiring diagram" width="100%">
+
+<img src="docs/diagrams/track-router-guider.svg" alt="TRACK Router Guider wiring diagram" width="100%">
+
+| Parameter | Range (default) | What it controls | Raising / lowering, on / off |
+|---|---|---|---|
+| model_large, model_small | inputs | The two models. They must share a latent space. | — |
+| positive_small, negative_small | optional inputs | Prompts for the small model, if it uses a different text encoder. | Default: `positive` and `negative`. |
+| cfg, cfg_small | 0–100 (4.0, −1) | CFG for each model. −1 uses `cfg` for the small one too. | Distilled small models usually want 1.0. |
+| profile_name | text (default) | Calibrate: profile written. Router: profile read. | A missing or empty profile routes the middle steps, which is the paper's typical pattern. |
+| reset_profile | on/off (off) | Calibrate only: start the profile over instead of averaging into it. | — |
+| small_steps | 0–1000 (0) | Router only: exact number of steps for the small model. 0 uses `small_fraction`. | — |
+| small_fraction | 0–1 (0.6) | Router only: fraction of steps on the small model. | Higher is faster and drifts further from the large model's result. The paper gave 30 of 50 steps to Wan 1.3B for a 1.95× speed-up over Wan 14B. |
+
+### HybridStitch Guider
+
+`ZLD/sampling/guiders`. A spatial version of the same idea from [HybridStitch](https://arxiv.org/abs/2603.07815). Sampling runs in three stages: large model only, then a **hybrid** stage where both models run and the large model's prediction is kept only at the places where the two disagree most, then small model only. Stages switch when the x0 prediction settles.
+
+<img src="docs/diagrams/hybridstitch-guider.svg" alt="HybridStitch Guider wiring diagram" width="100%">
+
+| Parameter | Range (default) | What it controls | Raising / lowering, on / off |
+|---|---|---|---|
+| model_large, model_small, positive_small, negative_small, cfg, cfg_small | as TRACK | As for TRACK. | — |
+| rho | 0–1 (0.3) | Hybrid stage: fraction of latent positions where the large model's prediction is kept. | Higher keeps more of the large model's quality in the hybrid stage. 1.0 is the large model everywhere. |
+| eta_hybrid | 0–5 (0.5) | Large → hybrid when the relative change of x0 between steps drops below this. | Higher leaves the large-only stage sooner (faster). |
+| eta_small | 0–5 (0.3) | Hybrid → small when it drops below this. | Higher hands over to the small model sooner. |
+| min_large_fraction | 0–1 (0.1) | Always run at least this fraction of the steps on the large model. | — |
+| max_hybrid_fraction | 0–1 (0.8) | Switch to the small model by this fraction of the steps at the latest. | — |
+
+The paper saves time in the hybrid stage by running the large model only on the selected tokens with a sparse KV cache. ComfyUI can't do that without changes to each model, so here the large model still runs on the whole latent in the hybrid stage. The speed-up comes from the small-only stage.
+
+### Intermediate-Layer Text Encode + Guidance Guider
+
+`ZLD/conditioning` and `ZLD/sampling/guiders`. The final layer of an LLM text encoder sometimes drops concepts that an early layer still carries (a second object, a count, a colour). [Intermediate-layer guidance](https://arxiv.org/abs/2606.30262) adds the output of an early encoder block, passed through the encoder's final norm, to the normal prompt embedding for the early steps, then switches back to the plain prompt once the layout has formed. **Intermediate-Layer Text Encode** produces both conditionings. **Intermediate-Layer Guidance Guider** decides when to switch.
+
+<img src="docs/diagrams/intermediate-layer-guidance.svg" alt="Intermediate-Layer Guidance wiring diagram" width="100%">
+
+| Parameter | Range (default) | What it controls | Raising / lowering, on / off |
+|---|---|---|---|
+| text | text | The prompt. | — |
+| layer | 1–128 (1) | Encoder block whose output is mixed in. | The paper's choice is block 1. Later blocks are closer to the final layer and change less. |
+| strength | 0–2 (0.2) | λ, how much of that block's output is added. | Higher recovers more dropped concepts and drifts further from the prompt's style. Useful range 0.1–0.5. |
+| switch_mode | adaptive / fixed (adaptive) | adaptive switches to the plain prompt at t*, the first step where the change in x0 stops growing (the paper's rule). fixed switches at `max_fraction`. | — |
+| max_fraction | 0–1 (0.5) | Switch by this fraction of the steps at the latest. | — |
+| min_steps | 0–100 (2) | Earliest step the adaptive switch may happen. | — |
+
+Works with encoders whose conditioning is a single layer's output (Qwen-Image 2.1, MOSS, H3, ACE-Step XL, YuE 2). It is **not** defined for LTX-2, whose conditioning is built from many Gemma layers at once; the node stops with a clear error there.
+
+---------------------
+
+## Audio-video sync
+
+These nodes need a joint audio-video model (LTX-2 / LTX-2.x or MiniMax H3) unless noted.
+
+### Syncphony Sync Guider
+
+`ZLD/sampling/guiders`. [Syncphony](https://arxiv.org/abs/2509.21893)-style sync guidance. Besides the usual cond and uncond, it runs one extra pass with the cross-attention between audio and video switched off, and pushes the result away from it. That amplifies whatever the two streams take from each other: lip movement following speech, hits landing on beats. On LTX-2 it turns off the audio-to-video and video-to-audio cross-attention. On H3, which mixes audio and video inside joint self-attention, it masks the audio↔video blocks.
+
+<img src="docs/diagrams/syncphony-guider.svg" alt="Syncphony Sync Guider wiring diagram" width="100%">
+
+| Parameter | Range (default) | What it controls | Raising / lowering, on / off |
+|---|---|---|---|
+| cfg | 0–100 (5.0) | Text guidance, as CFGGuider. | — |
+| sync_scale | −5–20 (2.0) | Strength of the push away from the off-sync prediction. | Higher gives tighter sync and more motion driven by the audio; the paper found 4 exaggerates motion. 0 is plain CFG. |
+| direction | both / audio->video only / video->audio only (both) | Which cross-modal link the off-sync pass drops. | audio->video only sharpens how the picture follows the sound. video->audio only sharpens how the sound follows the picture. |
+| start_percent, end_percent | 0–1 (0.0, 1.0) | Window, as fractions of the steps, with sync guidance. | — |
+
+Costs 3 model calls per step. Other models fall back to plain CFG with a console note.
+
+### CounterFlow Guider
+
+`ZLD/sampling/guiders`. Edits one modality while keeping the other: for example, change a cat's meow into a dog's bark while keeping its timing to the video. [CounterFlow](https://arxiv.org/abs/2605.18916) runs two phases. Phase 1 (early steps) is guided by the other modality, for timing, plus the difference between the target and source prompts. Phase 2 (late steps) uses only target-versus-source guidance, for timbre and identity.
+
+<img src="docs/diagrams/counterflow-guider.svg" alt="CounterFlow Guider wiring diagram" width="100%">
+
+| Parameter | Range (default) | What it controls | Raising / lowering, on / off |
+|---|---|---|---|
+| target_positive | input | What it should become ("a dog barking"). | — |
+| source_positive | input | What it is now, the thing to steer away from ("a cat meowing"). | — |
+| negative | input | Null / empty prompt. | — |
+| modality | optional input | For models without separate audio and video streams (ACE-Step XL, YuE 2): a conditioning that carries "the other modality", for example a lyrics or style prompt. | Replaces the cross-attention switch used on LTX-2 and H3. |
+| w_mod | −5–20 (3.0) | Phase 1 weight of the other modality's pull. | Higher locks timing to the other stream more tightly. |
+| w_txt | −5–20 (5.0) | Phase 1 weight of target − source. | Higher starts the edit earlier and more strongly. |
+| w_cfg | −5–20 (4.5) | Phase 2 weight of target − source. | Higher gives a more complete change of timbre or identity. |
+| switch_percent | 0–1 (0.68) | Phase 1 → phase 2 at this fraction of the steps. | Later keeps more timing structure; earlier gives more room to change. The paper used 17 of 25 steps. |
+| direction | both / audio->video only / video->audio only (video->audio only) | Which cross-modal link counts as "the modality" on LTX-2 and H3. | video->audio only edits the audio while it watches the video (the paper's setting). |
+
+For an edit, pair it with a latent that fixes the modality you want to keep (for example a noise mask on the video part).
+
+### LTX-2 Audio-Visual Cache (CAVC)
+
+`ZLD/model_patches`. A model patch that speeds up LTX-2 by noticing when the audio has settled. Following [CAVC](https://arxiv.org/abs/2610.30854), once the audio prediction has changed less than `threshold` for `window` steps in a row, the audio stream and the audio↔video cross-attention are switched off and the frozen audio prediction is reused, while video keeps refining. The last few steps run jointly again so the two re-lock. Each CFG branch is tracked separately.
+
+<img src="docs/diagrams/ltx2-cavc.svg" alt="LTX-2 Audio-Visual Cache wiring diagram" width="100%">
+
+| Parameter | Range (default) | What it controls | Raising / lowering, on / off |
+|---|---|---|---|
+| threshold | 0–5 (0.3) | Mean change of the audio prediction between steps below which audio counts as settled. | Higher freezes earlier: faster, with more risk of audio drifting out of sync or losing detail. |
+| window | 1–20 (3) | Settled steps in a row needed before audio is frozen. | Higher is safer and slower. |
+| final_full_steps | 0–50 (3) | Last steps that always run jointly. | Higher re-locks sync more firmly at the end. |
+| start_percent | 0–1 (0.0) | Never freeze before this fraction of the steps. | — |
+
+Works with any guider and sampler. The paper reports 1.1–1.35× on LTX-2.3. The console reports how many calls skipped the audio stream.
+
+### AV Attention Triangle
+
+`ZLD/model_patches`. Fixes "semantic leakage" in audio-video models, for example a barking sound coming out of the cat instead of the dog. Following [The Attention Triangle](https://arxiv.org/abs/2609.03586), it adds biases to the attention logits on three edges: text → video (boost the object's region for its words, penalise the competitor), text → audio, and audio ↔ video (penalise the sound attending to the wrong object's region and the other way round). For the first `record_steps` steps it watches the attention to find where the sound is in the audio and, without masks, where each object is in the video. After that the biases switch on.
+
+<img src="docs/diagrams/av-attention-triangle.svg" alt="AV Attention Triangle wiring diagram" width="100%">
+
+| Parameter | Range (default) | What it controls | Raising / lowering, on / off |
+|---|---|---|---|
+| clip, prompt | inputs | The text encoder and the positive prompt, exactly as encoded. Used to find the word positions. | — |
+| source_object, sound | text | Words for the thing that should make the sound and the sound ("dog", "barking"). | — |
+| competitor_object, competitor_sound | text (optional) | Words for the thing that should **not** make it ("cat"). | Leave empty for a single-subject fix. |
+| source_mask, competitor_mask | optional MASK | Where each object is (frames × H × W), for example from SAM3 on a baseline render. | Without masks the regions come from attention, which is less precise. |
+| lambda_av | 0–50 (10.0) | Audio ↔ video penalty for mismatched pairs. | Higher binds the sound to the right object harder; too high can mute or blur the sound. |
+| beta | 0–10 (0.5) | Text → region boost for matching words. | — |
+| gamma | 0–20 (2.0) | Text → region penalty for the competitor. | — |
+| record_steps | 1–50 (2) | Steps used to locate the sound and objects before biases switch on. | More gives steadier locations, and leaves fewer steps biased. |
+| audio_threshold, video_threshold | 0–1 (0.3, 0.5) | Normalised attention above which a token counts as part of the sound or object. | Lower takes in more tokens. |
+| start_percent, end_percent | 0–1 (0.0, 1.0) | Window with biases. | — |
+| h3_block_stride | 1–50 (1) | H3 only: bias every n-th block. | Higher is faster. Biased attention on H3 runs as masked attention in chunks, which is noticeably slower than normal. |
+
+---------------------
+
+## Conditioning and colour
+
+### V2V-Zero Visual Prompt Encode
+
+`ZLD/conditioning`. Prompts a model with a **picture** instead of words, through its own text encoder. This works on models whose text encoder is a vision-language model: Qwen-Image 2.1 (Qwen3-VL-8B) and MiniMax H3 (Qwen3-VL). Following [V2V-Zero](https://arxiv.org/abs/2605.12271), the image goes through the VLM, and the VLM's final-layer states at the image tokens become the conditioning, with no adapter or training. Optionally the VLM first describes the image (its "reasoning") and those tokens' states are appended. Without an image, `page_text` is rendered as a page of text and used as the picture, which is the paper's setting.
+
+<img src="docs/diagrams/v2v-zero-encode.svg" alt="V2V-Zero Visual Prompt Encode wiring diagram" width="100%">
+
+| Parameter | Range (default) | What it controls | Raising / lowering, on / off |
+|---|---|---|---|
+| clip | input | A VLM text encoder that accepts images (Qwen-Image 2.1 or H3). | — |
+| image | optional input | The visual prompt. | — |
+| mode | image states only / image states + reasoning / full sequence (image states only) | **image states only**: just the states at the image tokens (the paper's image-HS mode). **+ reasoning**: also the states of the VLM's own description (the paper's full mode). **full sequence**: the whole encoded sequence, template and instruction included. | + reasoning adds the VLM's reading of the picture and usually helps with text and layout. full sequence is closest to an ordinary text prompt with an image attached. |
+| instruction | text | Text that goes with the image. The VLM reads it, but it is dropped from the output in the two image modes. | — |
+| reasoning_tokens | 0–1024 (150) | Maximum length of the VLM's description. | The paper found 150–200 best. Needs an encoder checkpoint that can generate text; if it can't, the node falls back to image states only and says so. |
+| seed | int (0) | Seed for generation (greedy, so it rarely matters). | — |
+| page_text, page_size, font_size | optional (—, 768, 32) | Text to render as a page when no image is connected. | — |
+
+Outputs: `conditioning` (use it as the positive) and `page` (the image that was encoded, for checking). This node has only been tested with a small random Qwen-Image 2.1 (Qwen3-VL) encoder built for the test suite. The tensor plumbing is verified, but output quality on the real checkpoints is not, and the H3 path is untested.
+
+### Latent Color Steer (LCS)
+
+`ZLD/model_patches`. Sets the colour of an image or video, or of a masked region, during sampling without decoding. [Latent Color Subspace](https://arxiv.org/abs/2603.12261) found that a VAE latent contains a 3-D, HSL-like subspace for colour. This node finds that subspace for your VAE the first time it runs (it encodes 64 flat colour swatches and keeps the result), then on the early steps moves the predicted image's colour toward the target.
+
+<img src="docs/diagrams/latent-color-steer.svg" alt="Latent Color Steer wiring diagram" width="100%">
+
+| Parameter | Range (default) | What it controls | Raising / lowering, on / off |
+|---|---|---|---|
+| vae | input | The workflow's VAE, used once for calibration. | — |
+| mask | optional input | Region to recolour (image or frames). | Default: the whole picture. |
+| color | hex (#C03030) | Target colour. | — |
+| mode | Type I (mean shift) / Type II (HSL shift) / Type I + II (Type I) | **Type I** moves the region's mean colour onto the target and keeps shading. **Type II** shifts hue, saturation and lightness at every position and keeps variation in hue. | Type I is the safer default. Type II gives a more even colour. |
+| strength | 0–2 (0.6) | Fraction of the colour change applied on each steered step. | Applied over several steps, so 0.3–0.7 already lands close. Higher lands faster and can flatten the region. |
+| start_percent, end_percent | 0–1 (0.0, 0.25) | Window, as fractions of the steps, that is steered. | A later end is stronger but flatter. The paper intervenes around 18% of the run. |
+| lightness | on/off (on) | Also move lightness toward the target. | Off keeps the region's own brightness. |
+| saturation | on/off (on) | Type II: also move saturation. | — |
+
+On an audio-video latent only the video part is steered. Calibrating at run time means it works with any VAE (FLUX, Qwen-Image, LTX-2, H3, MOSS), not just the ones in the paper.
+
+---------------------
+
+## Notes on the new nodes
+
+- **Defaults keep old workflows unchanged.** Nothing in the existing nodes changes unless you pick the new JRR mode.
+- **Qwen-Image 2.1 prefix cache.** ComfyUI's Qwen-Image 2.1 prefix cache crashes when a guider evaluates more than two different conditionings in one run (an upstream bug in `PoseBranchCache.select`). The ZLD guiders and samplers that do this turn the prefix cache off for their own model calls. Normal CFG runs are not affected.
+- **MiniMax H3 is batch-1.** Every new guider evaluates H3 conditionings one at a time.
+- **Testing.** All nodes were run end to end on small random-weight versions of LTX-2, MiniMax H3, MOSS, Qwen-Image 2.1, ACE-Step XL and YuE 2 built from ComfyUI's own model code. That checks the wiring, shapes and maths (for example, Delta Sampling at λ 0 equals CFG exactly, and LCS lands on the exact target colour), but not image or audio quality, which needs the real checkpoints.
+
+---------------------
+
 ## LTX Cinema Workflows
 
 | Component | High | Medium | Low | Fast |
@@ -463,3 +779,22 @@ Outputs: `latent` (final), `klein_latent` (Klein's branch on its own), `image` (
 | TrajCFG | Liu et al., 2026 | [2610.14153](https://arxiv.org/abs/2610.14153) · [code](https://github.com/jyliu-98/TrajCFG) |
 | MotionCFG | Kim, Um, Ye, NeurIPS 2026 | [2603.14073](https://arxiv.org/abs/2603.14073) |
 | SGG (Segmented Guidance) | Wang et al., 2026 | [2603.20584](https://arxiv.org/abs/2603.20584) · [code](https://github.com/851695e35/SGG) |
+| Joint Residual Reweighting | 2026 | [2606.25672](https://arxiv.org/abs/2606.25672) |
+| Temporal Score Rescaling | ICML 2026 | [2510.01184](https://arxiv.org/abs/2510.01184) |
+| Variance-corrective temperature | 2026 | [2607.10853](https://arxiv.org/abs/2607.10853) |
+| DiFA | ICML 2026 | [2607.17972](https://arxiv.org/abs/2607.17972) · [code](https://github.com/ShiguiLi/DiFA) |
+| Prompt-residual seed shaping | 2025 | [2511.07756](https://arxiv.org/abs/2511.07756) |
+| Noise-Level Guidance | 2025 | [2509.13936](https://arxiv.org/abs/2509.13936) · [code](https://github.com/harveymannering/NoiseLevelGuidance) |
+| Progressive Seed Pruning | 2026 | [2607.21591](https://arxiv.org/abs/2607.21591) · [code](https://github.com/rogerioagjr/psp) |
+| TTSnap | 2025 | [2511.22242](https://arxiv.org/abs/2511.22242) · [code](https://github.com/TerrysLearning/TTSnap) |
+| RA-CFGCache | NeurIPS 2026 | [2609.36433](https://arxiv.org/abs/2609.36433) · [code](https://github.com/yiming-121/RA-CFGCache) |
+| Delta Sampling | 2025 | [2512.03056](https://arxiv.org/abs/2512.03056) · [code](https://github.com/Zhidong-Gao/DeltaSampling) |
+| TRACK | 2026 | [2609.30096](https://arxiv.org/abs/2609.30096) |
+| HybridStitch | 2026 | [2603.07815](https://arxiv.org/abs/2603.07815) |
+| Intermediate-layer guidance | 2026 | [2606.30262](https://arxiv.org/abs/2606.30262) |
+| Syncphony | 2025 | [2509.21893](https://arxiv.org/abs/2509.21893) |
+| CounterFlow | 2026 | [2605.18916](https://arxiv.org/abs/2605.18916) |
+| CAVC | 2026 | [2610.30854](https://arxiv.org/abs/2610.30854) |
+| The Attention Triangle in Audio-Video Models | 2026 | [2609.03586](https://arxiv.org/abs/2609.03586) |
+| V2V-Zero | 2026 | [2605.12271](https://arxiv.org/abs/2605.12271) |
+| Latent Color Subspace | ICML 2026 | [2603.12261](https://arxiv.org/abs/2603.12261) · [code](https://github.com/ExplainableML/LCS) |
