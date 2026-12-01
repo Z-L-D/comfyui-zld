@@ -1,0 +1,158 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1630 898" width="1630" height="898" role="img" aria-label="Stylus music style transfer wiring">
+<title>Stylus music style transfer wiring</title>
+<style>
+svg{--bg:#eef0f4;--grid:#d6dae2;--node:#ffffff;--hdr:#dfe3ea;--line:#c3c9d4;--fg:#1d2230;--muted:#5b6274;--zld:#2f6f5e;--zldhdr:#2f6f5e;--zldfg:#ffffff;--opt:#8a91a2;--wbg:#f2f4f7;--MODEL:#7e57c2;--CLIP:#b58900;--COND:#d9772b;--LATENT:#d6457a;--VAE:#c62828;--IMAGE:#1e78c8;--MASK:#2e8b3e;--NOISE:#6b7a86;--GUIDER:#00897b;--SAMPLER:#9c4fb0;--SIGMAS:#55708a;--AUDIO:#0097a7;--STRING:#8d6e63;--INT:#6d7f3a;--ZLDPROBE:#c2185b}
+@media (prefers-color-scheme: dark){svg{--bg:#1d2027;--grid:#2c3039;--node:#2a2d35;--hdr:#353943;--line:#454a56;--fg:#e6e8ee;--muted:#9aa1b2;--zld:#4fb393;--zldhdr:#24584a;--zldfg:#eafff8;--opt:#7d8494;--wbg:#22252c;--MODEL:#b39ddb;--CLIP:#ffd166;--COND:#f4a261;--LATENT:#ff8fab;--VAE:#ef6b6b;--IMAGE:#64b5f6;--MASK:#81c784;--NOISE:#b0bec5;--GUIDER:#4db6ac;--SAMPLER:#ce93d8;--SIGMAS:#90a4ae;--AUDIO:#4dd0e1;--STRING:#bcaaa4;--INT:#c5d68a;--ZLDPROBE:#f48fb1}}
+text{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif}
+.bg{fill:var(--bg)}.gd{fill:var(--grid)}
+.w{fill:none;stroke-width:2.4;opacity:.92}
+.b{fill:var(--node);stroke:var(--line)}.h{fill:var(--hdr)}
+.tt{font-size:13px;font-weight:600;fill:var(--fg)}
+.p{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:11.5px;fill:var(--fg)}
+.p.o{fill:var(--opt);font-style:italic}
+.nt{font-size:11px;fill:var(--muted)}.cap{font-size:12px;fill:var(--muted)}
+.wb{fill:var(--wbg);stroke:var(--line)}.wn{font-size:10.5px;fill:var(--muted)}.wv{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:10.5px;fill:var(--fg)}
+.k-zld .b{stroke:var(--zld);stroke-width:2}.k-zld .h{fill:var(--zldhdr)}.k-zld .tt{fill:var(--zldfg)}
+.k-opt .b{stroke-dasharray:5 4}
+.d{stroke:var(--node);stroke-width:1.5}
+.w.t-MODEL{stroke:var(--MODEL)}.d.t-MODEL{fill:var(--MODEL)}
+.w.t-CLIP{stroke:var(--CLIP)}.d.t-CLIP{fill:var(--CLIP)}
+.w.t-COND{stroke:var(--COND)}.d.t-COND{fill:var(--COND)}
+.w.t-LATENT{stroke:var(--LATENT)}.d.t-LATENT{fill:var(--LATENT)}
+.w.t-VAE{stroke:var(--VAE)}.d.t-VAE{fill:var(--VAE)}
+.w.t-IMAGE{stroke:var(--IMAGE)}.d.t-IMAGE{fill:var(--IMAGE)}
+.w.t-MASK{stroke:var(--MASK)}.d.t-MASK{fill:var(--MASK)}
+.w.t-NOISE{stroke:var(--NOISE)}.d.t-NOISE{fill:var(--NOISE)}
+.w.t-GUIDER{stroke:var(--GUIDER)}.d.t-GUIDER{fill:var(--GUIDER)}
+.w.t-SAMPLER{stroke:var(--SAMPLER)}.d.t-SAMPLER{fill:var(--SAMPLER)}
+.w.t-SIGMAS{stroke:var(--SIGMAS)}.d.t-SIGMAS{fill:var(--SIGMAS)}
+.w.t-AUDIO{stroke:var(--AUDIO)}.d.t-AUDIO{fill:var(--AUDIO)}
+.w.t-STRING{stroke:var(--STRING)}.d.t-STRING{fill:var(--STRING)}
+.w.t-INT{stroke:var(--INT)}.d.t-INT{fill:var(--INT)}
+.w.t-ZLDPROBE{stroke:var(--ZLDPROBE)}.d.t-ZLDPROBE{fill:var(--ZLDPROBE)}
+</style>
+<defs><pattern id="g" width="20" height="20" patternUnits="userSpaceOnUse"><circle cx="1" cy="1" r="1" class="gd"/></pattern></defs>
+<rect class="bg" x="0" y="0" width="1630" height="898" rx="10"/><rect x="0" y="0" width="1630" height="898" rx="10" fill="url(#g)"/>
+<path class="w t-AUDIO" d="M220,281 C260,281 200,281 240,281"/>
+<path class="w t-AUDIO" d="M220,421 C260,421 200,421 240,421"/>
+<path class="w t-IMAGE" d="M460,281 C500,281 450,281 490,281"/>
+<path class="w t-IMAGE" d="M460,421 C500,421 450,421 490,421"/>
+<path class="w t-VAE" d="M460,561 C500,561 450,303 490,303"/>
+<path class="w t-VAE" d="M460,561 C500,561 450,443 490,443"/>
+<path class="w t-MODEL" d="M220,61 C455,61 455,61 690,61"/>
+<path class="w t-CLIP" d="M220,161 C260,161 200,161 240,161"/>
+<path class="w t-COND" d="M460,161 C575,161 575,83 690,83"/>
+<path class="w t-LATENT" d="M660,421 C700,421 650,105 690,105"/>
+<path class="w t-NOISE" d="M460,661 C710,661 710,341 960,341"/>
+<path class="w t-GUIDER" d="M930,61 C970,61 920,363 960,363"/>
+<path class="w t-SAMPLER" d="M460,741 C710,741 710,385 960,385"/>
+<path class="w t-SIGMAS" d="M460,839 C710,839 710,407 960,407"/>
+<path class="w t-LATENT" d="M660,281 C810,281 810,429 960,429"/>
+<path class="w t-MODEL" d="M220,61 C260,61 200,839 240,839"/>
+<path class="w t-LATENT" d="M1160,341 C1200,341 1150,341 1190,341"/>
+<path class="w t-VAE" d="M1160,521 C1200,521 1150,363 1190,363"/>
+<path class="w t-IMAGE" d="M1360,341 C1400,341 1350,341 1390,341"/>
+<path class="w t-AUDIO" d="M1360,461 C1400,461 1350,363 1390,363"/>
+<path class="w t-AUDIO" d="M1610,341 C1650,341 1350,519 1390,519"/>
+<g class="n k-core"><rect class="b" x="20" y="20" width="200" height="62" rx="6"/><path class="h" d="M20,46 v-20 a6,6 0 0 1 6,-6 h188 a6,6 0 0 1 6,6 v20 z"/><text class="tt" x="30" y="38">Load SD 1.5</text>
+<circle class="d t-MODEL" cx="220" cy="61.0" r="5"/><text class="p" x="208" y="65.0" text-anchor="end">MODEL</text>
+</g>
+<g class="n k-core"><rect class="b" x="20" y="120" width="200" height="62" rx="6"/><path class="h" d="M20,146 v-20 a6,6 0 0 1 6,-6 h188 a6,6 0 0 1 6,6 v20 z"/><text class="tt" x="30" y="138">Load text encoder</text>
+<circle class="d t-CLIP" cx="220" cy="161.0" r="5"/><text class="p" x="208" y="165.0" text-anchor="end">CLIP</text>
+</g>
+<g class="n k-core"><rect class="b" x="240" y="120" width="220" height="80" rx="6"/><path class="h" d="M240,146 v-20 a6,6 0 0 1 6,-6 h208 a6,6 0 0 1 6,6 v20 z"/><text class="tt" x="250" y="138">CLIPTextEncode</text>
+<circle class="d t-CLIP" cx="240" cy="161.0" r="5"/><text class="p" x="252" y="165.0">clip</text>
+<circle class="d t-COND" cx="460" cy="161.0" r="5"/><text class="p" x="448" y="165.0" text-anchor="end">CONDITIONING</text>
+<text class="nt" x="250" y="190">empty prompt</text>
+</g>
+<g class="n k-core"><rect class="b" x="20" y="240" width="200" height="80" rx="6"/><path class="h" d="M20,266 v-20 a6,6 0 0 1 6,-6 h188 a6,6 0 0 1 6,6 v20 z"/><text class="tt" x="30" y="258">Load Audio</text>
+<circle class="d t-AUDIO" cx="220" cy="281.0" r="5"/><text class="p" x="208" y="285.0" text-anchor="end">AUDIO</text>
+<text class="nt" x="30" y="310">content clip</text>
+</g>
+<g class="n k-core"><rect class="b" x="20" y="380" width="200" height="80" rx="6"/><path class="h" d="M20,406 v-20 a6,6 0 0 1 6,-6 h188 a6,6 0 0 1 6,6 v20 z"/><text class="tt" x="30" y="398">Load Audio</text>
+<circle class="d t-AUDIO" cx="220" cy="421.0" r="5"/><text class="p" x="208" y="425.0" text-anchor="end">AUDIO</text>
+<text class="nt" x="30" y="450">style clip</text>
+</g>
+<g class="n k-zld"><rect class="b" x="240" y="240" width="220" height="126" rx="6"/><path class="h" d="M240,266 v-20 a6,6 0 0 1 6,-6 h208 a6,6 0 0 1 6,6 v20 z"/><text class="tt" x="250" y="258">Audio to Mel Image</text>
+<circle class="d t-AUDIO" cx="240" cy="281.0" r="5"/><text class="p" x="252" y="285.0">audio</text>
+<circle class="d t-IMAGE" cx="460" cy="281.0" r="5"/><text class="p" x="448" y="285.0" text-anchor="end">mel_image</text>
+<rect class="wb" x="248" y="294" width="204" height="17" rx="8"/><text class="wn" x="256" y="306.5">size</text><text class="wv" x="444" y="306.5" text-anchor="end">512</text>
+<rect class="wb" x="248" y="314" width="204" height="17" rx="8"/><text class="wn" x="256" y="326.5">start_seconds</text><text class="wv" x="444" y="326.5" text-anchor="end">0.0</text>
+<rect class="wb" x="248" y="334" width="204" height="17" rx="8"/><text class="wn" x="256" y="346.5">seconds</text><text class="wv" x="444" y="346.5" text-anchor="end">5.0</text>
+</g>
+<g class="n k-zld"><rect class="b" x="240" y="380" width="220" height="126" rx="6"/><path class="h" d="M240,406 v-20 a6,6 0 0 1 6,-6 h208 a6,6 0 0 1 6,6 v20 z"/><text class="tt" x="250" y="398">Audio to Mel Image</text>
+<circle class="d t-AUDIO" cx="240" cy="421.0" r="5"/><text class="p" x="252" y="425.0">audio</text>
+<circle class="d t-IMAGE" cx="460" cy="421.0" r="5"/><text class="p" x="448" y="425.0" text-anchor="end">mel_image</text>
+<rect class="wb" x="248" y="434" width="204" height="17" rx="8"/><text class="wn" x="256" y="446.5">size</text><text class="wv" x="444" y="446.5" text-anchor="end">512</text>
+<rect class="wb" x="248" y="454" width="204" height="17" rx="8"/><text class="wn" x="256" y="466.5">start_seconds</text><text class="wv" x="444" y="466.5" text-anchor="end">0.0</text>
+<rect class="wb" x="248" y="474" width="204" height="17" rx="8"/><text class="wn" x="256" y="486.5">seconds</text><text class="wv" x="444" y="486.5" text-anchor="end">5.0</text>
+</g>
+<g class="n k-core"><rect class="b" x="240" y="520" width="220" height="62" rx="6"/><path class="h" d="M240,546 v-20 a6,6 0 0 1 6,-6 h208 a6,6 0 0 1 6,6 v20 z"/><text class="tt" x="250" y="538">Load VAE</text>
+<circle class="d t-VAE" cx="460" cy="561.0" r="5"/><text class="p" x="448" y="565.0" text-anchor="end">VAE</text>
+</g>
+<g class="n k-core"><rect class="b" x="490" y="240" width="170" height="84" rx="6"/><path class="h" d="M490,266 v-20 a6,6 0 0 1 6,-6 h158 a6,6 0 0 1 6,6 v20 z"/><text class="tt" x="500" y="258">VAE Encode</text>
+<circle class="d t-IMAGE" cx="490" cy="281.0" r="5"/><text class="p" x="502" y="285.0">pixels</text>
+<circle class="d t-VAE" cx="490" cy="303.0" r="5"/><text class="p" x="502" y="307.0">vae</text>
+<circle class="d t-LATENT" cx="660" cy="281.0" r="5"/><text class="p" x="648" y="285.0" text-anchor="end">LATENT</text>
+</g>
+<g class="n k-core"><rect class="b" x="490" y="380" width="170" height="84" rx="6"/><path class="h" d="M490,406 v-20 a6,6 0 0 1 6,-6 h158 a6,6 0 0 1 6,6 v20 z"/><text class="tt" x="500" y="398">VAE Encode</text>
+<circle class="d t-IMAGE" cx="490" cy="421.0" r="5"/><text class="p" x="502" y="425.0">pixels</text>
+<circle class="d t-VAE" cx="490" cy="443.0" r="5"/><text class="p" x="502" y="447.0">vae</text>
+<circle class="d t-LATENT" cx="660" cy="421.0" r="5"/><text class="p" x="648" y="425.0" text-anchor="end">LATENT</text>
+</g>
+<g class="n k-zld"><rect class="b" x="690" y="20" width="240" height="210" rx="6"/><path class="h" d="M690,46 v-20 a6,6 0 0 1 6,-6 h228 a6,6 0 0 1 6,6 v20 z"/><text class="tt" x="700" y="38">Stylus Style Guider</text>
+<circle class="d t-MODEL" cx="690" cy="61.0" r="5"/><text class="p" x="702" y="65.0">model</text>
+<circle class="d t-COND" cx="690" cy="83.0" r="5"/><text class="p" x="702" y="87.0">positive</text>
+<circle class="d t-LATENT" cx="690" cy="105.0" r="5"/><text class="p" x="702" y="109.0">style_latent</text>
+<circle class="d t-GUIDER" cx="930" cy="61.0" r="5"/><text class="p" x="918" y="65.0" text-anchor="end">GUIDER</text>
+<rect class="wb" x="698" y="118" width="224" height="17" rx="8"/><text class="wn" x="706" y="130.5">gamma</text><text class="wv" x="914" y="130.5" text-anchor="end">0.75</text>
+<rect class="wb" x="698" y="138" width="224" height="17" rx="8"/><text class="wn" x="706" y="150.5">alpha</text><text class="wv" x="914" y="150.5" text-anchor="end">0.9</text>
+<rect class="wb" x="698" y="158" width="224" height="17" rx="8"/><text class="wn" x="706" y="170.5">temperature</text><text class="wv" x="914" y="170.5" text-anchor="end">1.0</text>
+<rect class="wb" x="698" y="178" width="224" height="17" rx="8"/><text class="wn" x="706" y="190.5">layer_fraction</text><text class="wv" x="914" y="190.5" text-anchor="end">0.375</text>
+<rect class="wb" x="698" y="198" width="224" height="17" rx="8"/><text class="wn" x="706" y="210.5">adain</text><text class="wv" x="914" y="210.5" text-anchor="end">true</text>
+</g>
+<g class="n k-core"><rect class="b" x="240" y="620" width="220" height="62" rx="6"/><path class="h" d="M240,646 v-20 a6,6 0 0 1 6,-6 h208 a6,6 0 0 1 6,6 v20 z"/><text class="tt" x="250" y="638">RandomNoise</text>
+<circle class="d t-NOISE" cx="460" cy="661.0" r="5"/><text class="p" x="448" y="665.0" text-anchor="end">NOISE</text>
+</g>
+<g class="n k-core"><rect class="b" x="240" y="700" width="220" height="80" rx="6"/><path class="h" d="M240,726 v-20 a6,6 0 0 1 6,-6 h208 a6,6 0 0 1 6,6 v20 z"/><text class="tt" x="250" y="718">KSamplerSelect</text>
+<circle class="d t-SAMPLER" cx="460" cy="741.0" r="5"/><text class="p" x="448" y="745.0" text-anchor="end">SAMPLER</text>
+<text class="nt" x="250" y="770">not used by Stylus</text>
+</g>
+<g class="n k-core"><rect class="b" x="240" y="798" width="220" height="80" rx="6"/><path class="h" d="M240,824 v-20 a6,6 0 0 1 6,-6 h208 a6,6 0 0 1 6,6 v20 z"/><text class="tt" x="250" y="816">BasicScheduler</text>
+<circle class="d t-MODEL" cx="240" cy="839.0" r="5"/><text class="p" x="252" y="843.0">model</text>
+<circle class="d t-SIGMAS" cx="460" cy="839.0" r="5"/><text class="p" x="448" y="843.0" text-anchor="end">SIGMAS</text>
+<text class="nt" x="250" y="868">50 steps (paper)</text>
+</g>
+<g class="n k-core"><rect class="b" x="960" y="300" width="200" height="150" rx="6"/><path class="h" d="M960,326 v-20 a6,6 0 0 1 6,-6 h188 a6,6 0 0 1 6,6 v20 z"/><text class="tt" x="970" y="318">SamplerCustomAdvanced</text>
+<circle class="d t-NOISE" cx="960" cy="341.0" r="5"/><text class="p" x="972" y="345.0">noise</text>
+<circle class="d t-GUIDER" cx="960" cy="363.0" r="5"/><text class="p" x="972" y="367.0">guider</text>
+<circle class="d t-SAMPLER" cx="960" cy="385.0" r="5"/><text class="p" x="972" y="389.0">sampler</text>
+<circle class="d t-SIGMAS" cx="960" cy="407.0" r="5"/><text class="p" x="972" y="411.0">sigmas</text>
+<circle class="d t-LATENT" cx="960" cy="429.0" r="5"/><text class="p" x="972" y="433.0">latent_image</text>
+<circle class="d t-LATENT" cx="1160" cy="341.0" r="5"/><text class="p" x="1148" y="345.0" text-anchor="end">output</text>
+<circle class="d t-LATENT" cx="1160" cy="363.0" r="5"/><text class="p" x="1148" y="367.0" text-anchor="end">denoised_output</text>
+</g>
+<g class="n k-core"><rect class="b" x="960" y="480" width="200" height="62" rx="6"/><path class="h" d="M960,506 v-20 a6,6 0 0 1 6,-6 h188 a6,6 0 0 1 6,6 v20 z"/><text class="tt" x="970" y="498">Load VAE</text>
+<circle class="d t-VAE" cx="1160" cy="521.0" r="5"/><text class="p" x="1148" y="525.0" text-anchor="end">VAE</text>
+</g>
+<g class="n k-core"><rect class="b" x="1190" y="300" width="170" height="84" rx="6"/><path class="h" d="M1190,326 v-20 a6,6 0 0 1 6,-6 h158 a6,6 0 0 1 6,6 v20 z"/><text class="tt" x="1200" y="318">VAE Decode</text>
+<circle class="d t-LATENT" cx="1190" cy="341.0" r="5"/><text class="p" x="1202" y="345.0">samples</text>
+<circle class="d t-VAE" cx="1190" cy="363.0" r="5"/><text class="p" x="1202" y="367.0">vae</text>
+<circle class="d t-IMAGE" cx="1360" cy="341.0" r="5"/><text class="p" x="1348" y="345.0" text-anchor="end">IMAGE</text>
+</g>
+<g class="n k-core"><rect class="b" x="1190" y="420" width="170" height="80" rx="6"/><path class="h" d="M1190,446 v-20 a6,6 0 0 1 6,-6 h158 a6,6 0 0 1 6,6 v20 z"/><text class="tt" x="1200" y="438">Load Audio</text>
+<circle class="d t-AUDIO" cx="1360" cy="461.0" r="5"/><text class="p" x="1348" y="465.0" text-anchor="end">AUDIO</text>
+<text class="nt" x="1200" y="490">the content clip</text>
+</g>
+<g class="n k-zld"><rect class="b" x="1390" y="300" width="220" height="148" rx="6"/><path class="h" d="M1390,326 v-20 a6,6 0 0 1 6,-6 h208 a6,6 0 0 1 6,6 v20 z"/><text class="tt" x="1400" y="318">Mel Image to Audio</text>
+<circle class="d t-IMAGE" cx="1390" cy="341.0" r="5"/><text class="p" x="1402" y="345.0">mel_image</text>
+<circle class="d t-AUDIO" cx="1390" cy="363.0" r="5"/><text class="p" x="1402" y="367.0">phase_audio</text>
+<circle class="d t-AUDIO" cx="1610" cy="341.0" r="5"/><text class="p" x="1598" y="345.0" text-anchor="end">AUDIO</text>
+<rect class="wb" x="1398" y="376" width="204" height="17" rx="8"/><text class="wn" x="1406" y="388.5">start_seconds</text><text class="wv" x="1594" y="388.5" text-anchor="end">0.0</text>
+<rect class="wb" x="1398" y="396" width="204" height="17" rx="8"/><text class="wn" x="1406" y="408.5">seconds</text><text class="wv" x="1594" y="408.5" text-anchor="end">5.0</text>
+<rect class="wb" x="1398" y="416" width="204" height="17" rx="8"/><text class="wn" x="1406" y="428.5">phase</text><text class="wv" x="1594" y="428.5" text-anchor="end">reference</text>
+</g>
+<g class="n k-core"><rect class="b" x="1390" y="478" width="220" height="62" rx="6"/><path class="h" d="M1390,504 v-20 a6,6 0 0 1 6,-6 h208 a6,6 0 0 1 6,6 v20 z"/><text class="tt" x="1400" y="496">Save Audio</text>
+<circle class="d t-AUDIO" cx="1390" cy="519.0" r="5"/><text class="p" x="1402" y="523.0">audio</text>
+</g>
+</svg>

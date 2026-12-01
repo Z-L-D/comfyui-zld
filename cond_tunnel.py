@@ -89,10 +89,62 @@ def _tokens_of(tokens):
     return None, []
 
 
-def _image_rows(clip, tokens, cond_len):
-    """Rows of the image tokens in the final conditioning (Qwen3-VL style encoders), or None."""
+class capture_spans:
+    """
+    Record where image embeddings land in the encoder input of any ComfyUI LLM text
+    encoder (Gemma 3 for LTX-2, Qwen3.5 for MOSS, Qwen3-VL ...): every module with a
+    process_tokens method is wrapped for the duration of the encode.
+    """
+
+    def __init__(self, clip):
+        self.clip = clip
+        self.spans = []
+        self.total = None
+        self._saved = []
+
+    def __enter__(self):
+        mods = [m for m in self.clip.cond_stage_model.modules() if hasattr(m, "process_tokens")]
+        for m in mods:
+            orig = m.process_tokens
+
+            def wrapped(tokens, device, _orig=orig):
+                res = _orig(tokens, device)
+                try:
+                    embeds, info = res[0], res[3]
+                    sp = [(e["index"], e["size"]) for e in info if e.get("type") == "image"]
+                    if sp:
+                        self.spans = sp
+                        self.total = int(embeds.shape[1])
+                except Exception:
+                    pass
+                return res
+
+            self._saved.append((m, "process_tokens" in m.__dict__, m.__dict__.get("process_tokens")))
+            m.process_tokens = wrapped
+        return self
+
+    def __exit__(self, *a):
+        for m, had, old in self._saved:
+            if had:
+                m.process_tokens = old
+            else:
+                try:
+                    del m.process_tokens
+                except AttributeError:
+                    pass
+        return False
+
+
+def _image_rows(clip, tokens, cond_len, captured=None):
+    """Rows of the image tokens in the final conditioning, or None."""
     inner = _inner_te(clip)
     spans = list(getattr(inner, "image_spans", []) or [])
+    if not spans and captured is not None and captured.spans:
+        dropped = max(0, (captured.total or cond_len) - cond_len)     # encoders that trim (LTX-2) trim from the left
+        rows = []
+        for start, size in captured.spans:
+            rows.extend(r for r in range(start - dropped, start - dropped + size) if 0 <= r < cond_len)
+        return rows or None
     if not spans:
         return None
     _, flat = _tokens_of(tokens)
@@ -129,6 +181,15 @@ def _tokenize_with_image(clip, text, image, keep_vision=True, extra_template_tai
                 kw["llama_template"] = Q21.T2I_TEMPLATE.replace("{}", refs + "{}", 1) + tail
         except Exception:
             pass
+    tok = getattr(clip, "tokenizer", None)
+    if "Gemma" in type(tok).__name__:
+        # LTX-2's Gemma tokenizer skips its chat template (and so the image slot) unless told otherwise
+        kw["skip_template"] = False
+    if "llama_template" not in kw and type(tok).__name__.startswith("MOSSImage"):
+        # MOSS's conditioning template has no vision block, so images would be dropped: add one per image
+        vb = "<|vision_start|><|image_pad|><|vision_end|>"
+        kw["llama_template"] = ("<|im_start|>user\n" + vb * image.shape[0] + "{}<|im_end|>\n<|im_start|>assistant\n<think>\n"
+                                + extra_template_tail.replace("{", "{{").replace("}", "}}"))
     try:
         return clip.tokenize(text, **kw)
     except TypeError:
@@ -153,13 +214,20 @@ def v2v_zero_encode(clip, image, instruction, mode, reasoning_tokens, seed=0):
                   f"using image states only.")
             reasoning = ""
         if reasoning:
-            tokens = _tokenize_with_image(clip, instruction, image, extra_template_tail=reasoning)
-    cond = clip.encode_from_tokens_scheduled(tokens)
+            q21 = getattr(_inner_te(clip), "image_spans", None) is not None
+            if q21:
+                tokens = _tokenize_with_image(clip, instruction, image, extra_template_tail=reasoning)
+            else:
+                # Gemma 3 (LTX-2) / Qwen3.5 (MOSS): the reasoning follows the instruction in the user turn;
+                # every row after the image is kept
+                tokens = _tokenize_with_image(clip, instruction + "\n" + reasoning, image)
+    with capture_spans(clip) as cap:
+        cond = clip.encode_from_tokens_scheduled(tokens)
     if mode == "full sequence":
         return cond
     out = []
     for emb, d in cond:
-        rows = _image_rows(clip, tokens, emb.shape[1])
+        rows = _image_rows(clip, tokens, emb.shape[1], cap)
         if rows is None:
             print(f"{LOG}[V2V-Zero] could not locate image tokens for this encoder; keeping the full sequence.")
             out.append([emb, d])
@@ -167,7 +235,10 @@ def v2v_zero_encode(clip, image, instruction, mode, reasoning_tokens, seed=0):
         if reasoning:
             n_r = _count_tokens(clip, reasoning)
             last_img = max(rows)
-            tail_start = max(last_img + 1, emb.shape[1] - n_r)   # template ends at "assistant\n": the tail is the reasoning
+            if cap.spans and getattr(_inner_te(clip), "image_spans", None) is None:
+                tail_start = last_img + 1
+            else:
+                tail_start = max(last_img + 1, emb.shape[1] - n_r)   # template ends at "assistant\n": the tail is the reasoning
             rows = rows + list(range(tail_start, emb.shape[1]))
         idx = torch.tensor(sorted(set(rows)), device=emb.device, dtype=torch.long)
         d = dict(d)

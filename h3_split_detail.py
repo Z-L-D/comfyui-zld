@@ -472,7 +472,8 @@ def encode_video_to(vae, frames, latent_t):
 def h3_split_detail_sample(noise, guider, sampler, sigmas, latent_image, vae, sam3_model, sam3_conditioning,
                            split_sigma, crop_padding, min_crop_frac, track_smoothing, sync_every, sync_strength,
                            share_audio, mask_grow, mask_feather, retrack_final, color_match, sam3_threshold,
-                           object_index, face_positive=None, face_mask=None):
+                           object_index, face_positive=None, face_mask=None, crop_noise="fresh", noise_share=1.0,
+                           crop_source="vae"):
     """Returns (latent, face_latent, images, face_images, composite_mask, crop_info)."""
 
     samples = latent_image["samples"]
@@ -542,11 +543,30 @@ def h3_split_detail_sample(noise, guider, sampler, sigmas, latent_image, vae, sa
     sync_mask = prepare_composite_mask(det, mask_grow, mask_feather, temporal=1)
 
     # ---------------- branch ----------------
-    face_frames = crop_frames(frames_x0, boxes, W, H)
-    del frames_x0
-    face_x0 = encode_video_to(vae, face_frames, T).to(inter, torch.float32)
+    # latent frame t <- pixel frame ii[t]; latent boxes in latent cells
+    ii = torch.linspace(0, boxes.shape[0] - 1, T).round().long()
+    fx, fy = lw / float(W), lh / float(H)
+    lboxes = [(float(boxes[k, 0]) * fx, float(boxes[k, 1]) * fy, float(boxes[k, 2]) * fx, float(boxes[k, 3]) * fy)
+              for k in ii.tolist()]
+    if crop_source == "latent_ewa":
+        from .splat_resample import resample_clean
+        del frames_x0
+        xv = x0_video.to(inter, torch.float32)
+        face_x0 = torch.stack([resample_clean(xv[:, :, t], lboxes[t], (lh, lw), "ewa") for t in range(T)], 2)
+    else:
+        face_frames = crop_frames(frames_x0, boxes, W, H)
+        del frames_x0
+        face_x0 = encode_video_to(vae, face_frames, T).to(inter, torch.float32)
     full_video_y, full_rest = _split_av(y_full)
-    eps = comfy.sample.prepare_noise(face_x0, seed + 7)
+    if crop_noise == "splat":
+        from .splat_resample import noise_from_state, splat_crop_noise
+        e_full = noise_from_state(full_video_y.to(inter, torch.float32), x0_video.to(inter, torch.float32))
+        gen = torch.Generator(device="cpu").manual_seed(int(seed) + 7)
+        eps = torch.stack([splat_crop_noise(e_full[:, :, t], lboxes[t], (lh, lw), noise_share, gen) for t in range(T)], 2)
+        eps = eps.to(face_x0.dtype)
+        print(f"{LOG} face noise: splat-resampled from the full frame (share {noise_share:.2f})")
+    else:
+        eps = comfy.sample.prepare_noise(face_x0, seed + 7)
     face_latent = _nested([face_x0] + [t.clone() for t in full_rest])
     face_noise = _nested([eps] + [torch.zeros_like(t) for t in full_rest])
     face_guider = make_face_guider(guider, face_positive)
@@ -609,7 +629,8 @@ def h3_split_detail_sample(noise, guider, sampler, sigmas, latent_image, vae, sa
     face_out["samples"] = y_face
     info = {"detected": True, "split_sigma": s_split, "zoom": zoom, "frames": n,
             "crop_w": float(boxes[0, 2]), "crop_h": float(boxes[0, 3]),
-            "boxes": [[round(float(v), 2) for v in b] for b in boxes_n]}
+            "boxes": [[round(float(v), 2) for v in b] for b in boxes_n],
+            "crop_noise": crop_noise, "crop_source": crop_source}
     return (out, face_out, stitched, face_img, comp_mask, json.dumps(info))
 
 

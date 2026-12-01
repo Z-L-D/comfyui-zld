@@ -48,10 +48,10 @@ text{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,san
 <path class="w t-MODEL" d="M220,61 C260,61 200,647 240,647"/>
 <path class="w t-LATENT" d="M1000,469 C1040,469 1010,469 1050,469"/>
 <path class="w t-VAE" d="M1000,639 C1040,639 1010,491 1050,491"/>
-<g class="n k-core"><rect class="b" x="20" y="20" width="200" height="62" rx="6"/><path class="h" d="M20,46 v-20 a6,6 0 0 1 6,-6 h188 a6,6 0 0 1 6,6 v20 z"/><text class="tt" x="30" y="38">Load Qwen-Image 2.1 / H3</text>
+<g class="n k-core"><rect class="b" x="20" y="20" width="200" height="62" rx="6"/><path class="h" d="M20,46 v-20 a6,6 0 0 1 6,-6 h188 a6,6 0 0 1 6,6 v20 z"/><text class="tt" x="30" y="38">Load Qwen-Image / H3 / LTX-2 / MOSS</text>
 <circle class="d t-MODEL" cx="220" cy="61.0" r="5"/><text class="p" x="208" y="65.0" text-anchor="end">MODEL</text>
 </g>
-<g class="n k-core"><rect class="b" x="20" y="120" width="200" height="62" rx="6"/><path class="h" d="M20,146 v-20 a6,6 0 0 1 6,-6 h188 a6,6 0 0 1 6,6 v20 z"/><text class="tt" x="30" y="138">Load Qwen3-VL encoder</text>
+<g class="n k-core"><rect class="b" x="20" y="120" width="200" height="62" rx="6"/><path class="h" d="M20,146 v-20 a6,6 0 0 1 6,-6 h188 a6,6 0 0 1 6,6 v20 z"/><text class="tt" x="30" y="138">Load the model&#x27;s VLM encoder</text>
 <circle class="d t-CLIP" cx="220" cy="161.0" r="5"/><text class="p" x="208" y="165.0" text-anchor="end">CLIP</text>
 </g>
 <g class="n k-opt"><rect class="b" x="20" y="220" width="200" height="80" rx="6"/><path class="h" d="M20,246 v-20 a6,6 0 0 1 6,-6 h188 a6,6 0 0 1 6,6 v20 z"/><text class="tt" x="30" y="238">Load Image</text>
@@ -97,7 +97,7 @@ text{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,san
 </g>
 <g class="n k-core"><rect class="b" x="240" y="704" width="216" height="80" rx="6"/><path class="h" d="M240,730 v-20 a6,6 0 0 1 6,-6 h204 a6,6 0 0 1 6,6 v20 z"/><text class="tt" x="250" y="722">Empty Latent</text>
 <circle class="d t-LATENT" cx="456" cy="745.0" r="5"/><text class="p" x="444" y="749.0" text-anchor="end">LATENT</text>
-<text class="nt" x="250" y="774">Qwen-Image / H3 latent</text>
+<text class="nt" x="250" y="774">the model&#x27;s latent</text>
 </g>
 <g class="n k-core"><rect class="b" x="800" y="428" width="200" height="150" rx="6"/><path class="h" d="M800,454 v-20 a6,6 0 0 1 6,-6 h188 a6,6 0 0 1 6,6 v20 z"/><text class="tt" x="810" y="446">SamplerCustomAdvanced</text>
 <circle class="d t-NOISE" cx="800" cy="469.0" r="5"/><text class="p" x="812" y="473.0">noise</text>

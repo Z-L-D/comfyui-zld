@@ -347,8 +347,10 @@ def moss_split_detail_sample(noise, moss_guider, klein_guider, sampler, sigmas, 
                              sam3_model, sam3_clip, references, mode, split_sigma, klein_weight, sync_every,
                              mask_grow, mask_feather, redetect_sigma, crop_padding, min_crop_frac, color_match,
                              sam3_threshold, on_miss, ref_megapixels, add_references,
-                             klein_sigmas=None, detail_mask=None):
+                             klein_sigmas=None, detail_mask=None, crop_noise="fresh", noise_share=1.0,
+                             crop_source="vae"):
     """Returns (latent, detail_latent, image, detail_image, mask, info)."""
+    crop_noise_mode = crop_noise
     from .h3_split_detail import (compute_crop_track, crop_frames, paste_frames, color_match_stats,
                                   prepare_composite_mask)
 
@@ -428,11 +430,24 @@ def moss_split_detail_sample(noise, moss_guider, klein_guider, sampler, sigmas, 
     print(f"{LOG} crop {float(box[2]):.0f}x{float(box[3]):.0f}px -> {W}x{H} ({zoom:.2f}x zoom)")
     if zoom < 1.4:
         print(f"{LOG} warning: the region already fills much of the frame; masked_joint may suit it better.")
-    if img_split is None:
-        img_split = vae.decode(x0_split.to(inter))[..., :3].to(inter)
-    crop_img = crop_frames(img_split[:1], boxes, W, H)
-    crop_x0 = vae.encode(crop_img[..., :3]).to(inter, torch.float32)
-    crop_noise = comfy.sample.prepare_noise(crop_x0, seed + 7)
+    lh0, lw0 = y.shape[-2], y.shape[-1]
+    lbox = (float(box[0]) * lw0 / W, float(box[1]) * lh0 / H, float(box[2]) * lw0 / W, float(box[3]) * lh0 / H)
+    if crop_source == "latent_ewa":
+        from .splat_resample import resample_clean
+        crop_x0 = resample_clean(x0_split.to(inter, torch.float32), lbox, (lh0, lw0), "ewa")
+    else:
+        if img_split is None:
+            img_split = vae.decode(x0_split.to(inter))[..., :3].to(inter)
+        crop_img = crop_frames(img_split[:1], boxes, W, H)
+        crop_x0 = vae.encode(crop_img[..., :3]).to(inter, torch.float32)
+    if crop_noise_mode == "splat":
+        from .splat_resample import noise_from_state, splat_crop_noise
+        eps = noise_from_state(y.to(inter), x0_split.to(inter))
+        gen = torch.Generator(device="cpu").manual_seed(int(seed) + 7)
+        crop_noise = splat_crop_noise(eps, lbox, (lh0, lw0), noise_share, gen).to(crop_x0.dtype)
+        print(f"{LOG} crop noise: splat-resampled from the full frame (share {noise_share:.2f})")
+    else:
+        crop_noise = comfy.sample.prepare_noise(crop_x0, seed + 7)
     sync_mask = prepare_composite_mask(primary[None], mask_grow, mask_feather, temporal=0)[0]
 
     y_crop = None
@@ -472,7 +487,9 @@ def moss_split_detail_sample(noise, moss_guider, klein_guider, sampler, sigmas, 
     dout = latent_image.copy(); dout.pop("noise_mask", None); dout["samples"] = y_crop
     info = {"detected": True, "mode": "crop_zoom", "split_sigma": s_split, "zoom": round(zoom, 3),
             "crop": [round(float(v), 2) for v in box], "detections": det_info,
-            "references": [r["concept"] for r in references], "independent_klein_schedule": independent}
+            "references": [r["concept"] for r in references], "independent_klein_schedule": independent,
+            "crop_noise": crop_noise_mode,
+            "crop_source": crop_source}
     return (out, dout, stitched, crop_out, cm, json.dumps(info))
 
 

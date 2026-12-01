@@ -449,3 +449,317 @@ class HybridStitchGuider(MultiModelGuider):
 
     def on_end(self):
         print(f"{LOG}[HybridStitch] stages per step: {''.join(self.log)}")
+
+
+# ----------------------------------------------------------------------------
+# Divide-and-Denoise
+# ----------------------------------------------------------------------------
+
+def _site_energy(d):
+    """[B, C, *sites] -> [*sites] squared norm over batch and channels."""
+    return d.float().pow(2).sum(dim=(0, 1))
+
+
+def _blur(u, k):
+    if k <= 1:
+        return u
+    import torch.nn.functional as F
+    if u.ndim >= 2:
+        sh = u.shape
+        h = u.reshape(-1, 1, sh[-2], sh[-1])
+        h = F.avg_pool2d(F.pad(h, (k // 2,) * 4, mode="replicate"), k, stride=1)
+        return h.reshape(sh)
+    h = u.reshape(1, 1, -1)
+    return F.avg_pool1d(F.pad(h, (k // 2, k // 2), mode="replicate"), k, stride=1).reshape(u.shape)
+
+
+def fair_allocation(Q_prev, U, beta, fair, fictitious, iters=100):
+    """
+    Divide-and-Denoise allocation step (Thm 3.1), proportional fairness.
+    Q_prev [P, m] (P = n players + 1 fictitious if used), U [n, m] utilities (rows sum to 1).
+    Q_ij  ~  Q_prev_ij * exp(lambda_i u_ij + u_ij / beta), normalised over players at each site j.
+    lambda >= 0 maximises the concave dual  sum_i lambda_i / n - sum_j log Z_j(lambda).
+    """
+    n, m = U.shape
+    Uf = torch.cat([U, torch.full((1, m), 1.0 / m, device=U.device, dtype=U.dtype)]) if fictitious else U
+    logp = torch.log(Q_prev.clamp_min(1e-30))
+    lam = torch.zeros(n, device=U.device, dtype=U.dtype)
+
+    def alloc(lam):
+        e = logp + Uf / beta
+        e[:n] = e[:n] + lam[:, None] * U
+        return torch.softmax(e, dim=0)
+
+    if fair:
+        lr = 1.0 / U.pow(2).sum(1).clamp_min(1e-12)       # safe step (dual curvature <= sum_j u_ij^2)
+        for _ in range(iters):
+            Q = alloc(lam)
+            got = (Q[:n] * U).sum(1)
+            g = 1.0 / n - got
+            if float(g.clamp_min(0).max()) < 1e-4 / n:
+                break
+            lam = (lam + lr * g).clamp_min(0)
+    return alloc(lam), lam
+
+
+class DivideDenoiseGuider(MultiModelGuider):
+    """
+    Several prompts (and optionally several models sharing the latent space) split
+    the canvas between them at every step. Each player's utility for a site is its
+    share of that player's guidance energy |c_i - u_i|^2 (score-based utility); the
+    allocation Q is a per-site softmax over players with the previous step's Q as
+    prior and a proportional-fairness dual variable. The step's x0 is
+        x0 = sum_i Q_i * x0_i + Q_fict * mean_i(x0_i)
+    """
+
+    def __init__(self, model_patcher, players, beta, fair, fictitious, blur, division_end):
+        super().__init__(model_patcher)
+        self.players = players            # [(kind, key)]: ("main", cond key) or ("extra", extra name)
+        self.beta, self.fair, self.fictitious = beta, fair, fictitious
+        self.blur, self.division_end = int(blur), division_end
+        self.Q = None
+        self.last_sigma = None
+
+    def on_start(self, sigmas):
+        self.Q = None
+        self.last_sigma = None
+
+    def _main_cond(self, key, x, timestep, mo, u):
+        c = self._one(self.inner_model, self.conds.get(key), x, timestep, mo)
+        return c if u is None else u + (c - u) * self.cfg, c
+
+    def predict_noise(self, x, timestep, model_options={}, seed=None):
+        s = _sig(timestep)
+        if self.last_sigma is not None and s > self.last_sigma + 1e-6:
+            self.Q = None
+        self.last_sigma = s
+        mo = no_prefix_cache(model_options)
+        self._activate_main()
+        neg = self.conds.get("negative")
+        u_main = self._one(self.inner_model, neg, x, timestep, mo) if neg is not None and self.cfg != 1.0 else None
+        guided, energy = [], []
+        for kind, key in self.players:
+            if kind == "main":
+                g, c = self._main_cond(key, x, timestep, mo, u_main)
+                d = c - u_main if u_main is not None else c - x
+            else:
+                c, u = self.extra_branches(key, x, timestep, model_options)
+                g = self.combine(c, u, self._x[key].cfg)
+                d = c - u if u is not None else c - x
+                self._activate_main()
+            guided.append(g)
+            energy.append(d)
+        shapes = latent_shapes_of(self)
+        gp = [split(g, shapes) for g in guided]
+        dp = [split(d, shapes)[0] for d in energy]
+        site_shape = gp[0][0].shape[2:]
+        m = 1
+        for v in site_shape:
+            m *= v
+        U = []
+        for d in dp:
+            e = _blur(_site_energy(d), self.blur).reshape(-1).clamp_min(0)
+            U.append(e / e.sum().clamp_min(1e-12))
+        U = torch.stack(U)
+        n = len(self.players)
+        P = n + (1 if self.fictitious else 0)
+        step, total, _ = schedule_position(timestep, model_options)
+        frac = step / total if step is not None else 0.0
+        if self.Q is None or self.Q.shape != (P, m):
+            self.Q = torch.full((P, m), 1.0 / P, device=U.device, dtype=U.dtype)
+        if frac <= self.division_end + 1e-9:
+            self.Q, lam = fair_allocation(self.Q, U, self.beta, self.fair, self.fictitious)
+        Q = self.Q.reshape(P, 1, 1, *site_shape).to(gp[0][0].dtype)
+        main = sum(Q[i] * gp[i][0] for i in range(n))
+        mean = sum(g[0] for g in gp) / n
+        if self.fictitious:
+            main = main + Q[n] * mean
+        parts = [main] + [sum(g[j] for g in gp) / n for j in range(1, len(gp[0]))]
+        return join(parts, guided[0], shapes)
+
+
+# ----------------------------------------------------------------------------
+# Heterogeneous experts (HDD)
+# ----------------------------------------------------------------------------
+
+def _hdd_scale(t):
+    """Paper Eq. 30 velocity scale for experts converted from a cosine-schedule eps model."""
+    return 0.88 if t > 0.85 else (0.93 if t > 0.6 else 0.96)
+
+
+class HeterogeneousExpertGuider(MultiModelGuider):
+    """
+    Heterogeneous Decentralized Diffusion (arXiv 2603.06741), inference side: a
+    flow-matching run that hands the low-noise steps to an expert of any
+    parameterisation (eps / v-prediction / flow) that shares the latent space.
+    The flow state x = (1 - s) x0 + s eps is converted for the expert:
+        eps / v experts:  sigma_e = s / max(1 - s, 0.01),  x_e = x / max(1 - s, 0.01)
+        flow experts:     sigma_e = s,                       x_e = x
+    and the expert's x0 is clamped to +-clamp and blended in by the schedule.
+    """
+
+    def __init__(self, model_patcher, switch_sigma, mode, weight, clamp, velocity_scale):
+        super().__init__(model_patcher)
+        self.tau, self.mode, self.w = switch_sigma, mode, weight
+        self.clamp, self.vscale = clamp, velocity_scale
+        self.calls = [0, 0]
+
+    def on_start(self, sigmas):
+        import comfy.model_sampling as MS
+        e = self._x["expert"]
+        ms = e.model.model_sampling
+        self.e_flow = isinstance(ms, MS.CONST)
+        self.e_min, self.e_max = float(ms.sigma_min), float(ms.sigma_max)
+        lm, le = self.model_patcher.model.latent_format, e.model.latent_format
+        self.same_fmt = type(lm) is type(le) and getattr(lm, "scale_factor", 1) == getattr(le, "scale_factor", 1) \
+            and getattr(lm, "shift_factor", 0) == getattr(le, "shift_factor", 0)
+        if getattr(lm, "latent_channels", None) != getattr(le, "latent_channels", None):
+            raise ValueError(f"Heterogeneous experts: latent channels differ ({getattr(lm, 'latent_channels', '?')} vs "
+                             f"{getattr(le, 'latent_channels', '?')}); the two models must share a VAE latent space.")
+        self.calls = [0, 0]
+
+    def on_end(self):
+        print(f"{LOG}[HDD] main model {self.calls[0]} steps, expert {self.calls[1]} steps "
+              f"({'flow' if self.e_flow else 'eps/v'} expert)")
+
+    def _to_e(self, y):
+        if self.same_fmt:
+            return y
+        return self._x["expert"].model.process_latent_in(self.model_patcher.model.process_latent_out(y))
+
+    def _from_e(self, y):
+        if self.same_fmt:
+            return y
+        return self.model_patcher.model.process_latent_in(self._x["expert"].model.process_latent_out(y))
+
+    def expert_x0(self, x, timestep, model_options):
+        s = _sig(timestep)
+        c0 = self._to_e(torch.zeros_like(x[:1]))
+        xe = self._to_e(x) - s * c0                    # affine format change applied to the signal part only
+        if self.e_flow:
+            se = s
+        else:
+            a = max(1.0 - s, 0.01)
+            se = s / a
+            xe = xe / a
+        se_c = min(max(se, self.e_min), self.e_max)
+        x0e = self.extra_guided("expert", xe, timestep * 0 + se_c, model_options)
+        x0 = self._from_e(x0e).clamp(-self.clamp, self.clamp)
+        if self.vscale and not self.e_flow and s > 0:
+            v = (x - x0) / s
+            x0 = x - s * (v * _hdd_scale(s))
+        return x0
+
+    def predict_noise(self, x, timestep, model_options={}, seed=None):
+        s = _sig(timestep)
+        w = 0.0
+        if s <= self.tau + 1e-9:
+            w = 1.0 if self.mode == "switch" else self.w
+        if w >= 1.0:
+            self.calls[1] += 1
+            return self.expert_x0(x, timestep, model_options)
+        out = self.main_guided(x, timestep, no_prefix_cache(model_options), seed)
+        self.calls[0] += 1
+        if w <= 0.0:
+            return out
+        self.calls[1] += 1
+        return (1.0 - w) * out + w * self.expert_x0(x, timestep, model_options)
+
+
+# ----------------------------------------------------------------------------
+# Speculative drafting (small model drafts, large model checks)
+# ----------------------------------------------------------------------------
+
+class SpeculativeDraftGuider(MultiModelGuider):
+    """
+    The small model drafts a block of L Euler steps; the large model is called once, at the
+    block's end point x_e, and its velocity is compared with the small model's there:
+        err = |v_L(x_e) - v_S(x_e)| / |v_L(x_e)|
+    err <= tolerance: the block is accepted and the next step is taken with the large
+    model's prediction (so that call is used); L grows by 1 up to max_block.
+    err >  tolerance: the block is thrown away, one large-model step is taken from the
+    block start, and L is halved.
+    The first `large_fraction` of the steps always run on the large model (layout).
+    Approximate, like Draft-and-Target Sampling (arXiv 2603.13438), but it saves large-model
+    calls rather than relying on batched verification.
+    """
+
+    def __init__(self, model_patcher, block, max_block, tolerance, large_fraction):
+        super().__init__(model_patcher)
+        self.block, self.max_block = int(block), int(max_block)
+        self.tol = float(tolerance)
+        self.large_fraction = large_fraction
+
+    def inner_sample(self, noise, latent_image, device, sampler, sigmas, denoise_mask, callback, disable_pbar, seed,
+                     latent_shapes=None):
+        from .edit_guiders import _OwnLoop
+        return super().inner_sample(noise, latent_image, device, _OwnLoop(self._loop_noise), sigmas, denoise_mask,
+                                    callback, disable_pbar, seed, latent_shapes=latent_shapes)
+
+    def _loop_noise(self, model_wrap, sigmas, extra_args, callback, noise, latent):
+        ms = self.inner_model.model_sampling
+        x = ms.noise_scaling(sigmas[0], noise, latent, True)
+        return self._loop(sigmas, extra_args, callback, x)
+
+    def _big(self, x, s, mo, seed):
+        return self.main_guided(x, s, mo, seed)
+
+    def _small(self, x, s, mo):
+        return self.extra_guided("draft", x, s, mo)
+
+    def _loop(self, sigmas, extra_args, callback, x):
+        mo = no_prefix_cache(extra_args.get("model_options", {}))
+        seed = extra_args.get("seed", None)
+        n = len(sigmas) - 1
+        s_in = x.new_ones([x.shape[0]])
+        L = max(1, self.block)
+        n_large = int(math.ceil(n * self.large_fraction))
+        big_calls = small_calls = accepted = rejected = 0
+        i = 0
+
+        def step(x, x0, a, b):
+            return x0 if float(sigmas[b]) == 0 else x + (float(sigmas[b]) - float(sigmas[a])) * (x - x0) / float(sigmas[a])
+
+        while i < n:
+            if i < n_large or L <= 0 or i + 1 >= n:
+                x0 = self._big(x, sigmas[i] * s_in, mo, seed)
+                big_calls += 1
+                if callback is not None:
+                    callback(i, x0, x, n)
+                x = step(x, x0, i, i + 1)
+                i += 1
+                continue
+            j = min(n - 1, i + L)               # leave the final step to the large model
+            xd = x
+            for k in range(i, j):
+                x0s = self._small(xd, sigmas[k] * s_in, mo)
+                small_calls += 1
+                xd = step(xd, x0s, k, k + 1)
+            se = sigmas[j] * s_in
+            x0_big = self._big(xd, se, mo, seed)
+            x0_small = self._small(xd, se, mo)
+            big_calls += 1
+            small_calls += 1
+            vb = (xd - x0_big) / float(sigmas[j])
+            vs = (xd - x0_small) / float(sigmas[j])
+            err = float((vb - vs).float().norm() / vb.float().norm().clamp_min(1e-8))
+            if err <= self.tol:
+                accepted += j - i
+                if callback is not None:
+                    callback(j, x0_big, xd, n)
+                x = step(xd, x0_big, j, j + 1)
+                i = j + 1
+                L = min(self.max_block, L + 1)
+            else:
+                rejected += j - i
+                x0 = self._big(x, sigmas[i] * s_in, mo, seed)
+                big_calls += 1
+                if callback is not None:
+                    callback(i, x0, x, n)
+                x = step(x, x0, i, i + 1)
+                i += 1
+                L = max(1, L // 2)
+        print(f"{LOG}[Speculative] {n} steps: large model {big_calls} calls, small model {small_calls} calls; "
+              f"{accepted} drafted steps accepted, {rejected} rejected")
+        self.stats = {"big": big_calls, "small": small_calls, "accepted": accepted, "rejected": rejected}
+        return x

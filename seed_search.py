@@ -27,7 +27,7 @@ from .guidance_utils import split
 
 LOG = "[ZLD][SeedPruning]"
 
-SCHEDULES = ["PSP (25% / 50%)", "TTSnap (every 20%)"]
+SCHEDULES = ["PSP (25% / 50%)", "TTSnap (every 20%)", "Best-of-N (score at the end)"]
 SCORERS = ["latent detail", "decoded detail", "clip vision reference"]
 
 
@@ -94,6 +94,8 @@ def _segments(total, schedule, n0, keep_ratio):
     pts = []
     if schedule.startswith("PSP"):
         fr = [0.25, 0.5]
+    elif schedule.startswith("Best-of-N"):
+        fr = []
     else:
         fr = [0.2, 0.4, 0.6, 0.8]
     n = n0
@@ -111,12 +113,16 @@ def _segments(total, schedule, n0, keep_ratio):
 
 
 class SeedPruningSampler(WrappedSampler):
-    def __init__(self, inner, candidates, schedule, keep_ratio, scorer):
+    def __init__(self, inner, candidates, schedule, keep_ratio, scorer, cache_threshold=0.0, commit=True,
+                 recycler=None):
         super().__init__(inner)
         self.n0 = int(candidates)
         self.schedule = schedule
         self.keep_ratio = keep_ratio
         self.scorer = scorer
+        self.tau = float(cache_threshold)
+        self.commit = commit
+        self.recycler = recycler
 
     def _run(self, model_wrap, sig, extra_args, x_start, latent_image, denoise_mask, first, store, callback, offset,
              disable_pbar):
@@ -140,11 +146,36 @@ class SeedPruningSampler(WrappedSampler):
         g = ms.inverse_noise_scaling(sig[-1:].to(y.device), torch.ones_like(y))
         return y / g
 
+    def _score(self, model_wrap, x0, shapes):
+        if isinstance(self.scorer, Scorer):
+            return self.scorer(x0, shapes, model_wrap.inner_model)
+        return self.scorer(x0, shapes)
+
+    def _segment(self, model_wrap, c, sigmas, start, end, extra_args, latent_image, denoise_mask, callback,
+                 disable_pbar, seed, cached):
+        from .search import positive_as
+        ea = dict(extra_args)
+        ea["seed"] = seed + c["id"]
+        store = {}
+        mw = c["cache"] if cached and c.get("cache") is not None else model_wrap
+        with positive_as(model_wrap, c.get("cond")):
+            x = self._run(mw, sigmas[start:end + 1], ea, c["x"], latent_image, denoise_mask, start == 0 and not c.get("restarted"),
+                          store, callback, start, disable_pbar)
+        c["restarted"] = False
+        return x, store.get("x0", x)
+
     def sample(self, model_wrap, sigmas, extra_args, callback, noise, latent_image=None, denoise_mask=None,
                disable_pbar=False):
+        from .search import DraftCache, fresh_noise, renoise, process_cond
+        from .guidance_utils import no_prefix_cache
+        if self.recycler is not None or self.tau > 0:
+            # different prompts / skipped calls per candidate: Qwen-Image 2.1's prefix cache can't follow them
+            extra_args = dict(extra_args, model_options=no_prefix_cache(extra_args.get("model_options", {})))
         total = len(sigmas) - 1
         seed = int(extra_args.get("seed", 0) or 0)
         shapes = getattr(model_wrap.inner_model, "latent_shapes", None)
+        ms = model_wrap.inner_model.model_sampling
+        cached = self.tau > 0
         cands = []
         for i in range(self.n0):
             if i == 0:
@@ -152,31 +183,64 @@ class SeedPruningSampler(WrappedSampler):
             else:
                 gen = torch.Generator(device="cpu").manual_seed(seed + 1000003 * i)
                 z = torch.randn(noise.shape, generator=gen, dtype=torch.float32).to(noise.device, noise.dtype)
-            cands.append({"id": i, "x": z, "score": None})
+            cands.append({"id": i, "x": z, "z0": z, "score": None, "events": [], "cond": None,
+                          "cache": DraftCache(model_wrap, sigmas, self.tau) if cached else None})
         pts = _segments(total, self.schedule, self.n0, self.keep_ratio)
-        print(f"{LOG} {self.n0} candidates, schedule {self.schedule}: prune points {pts}, scorer {getattr(self.scorer, "kind", "custom")}")
+        print(f"{LOG} {self.n0} candidates, schedule {self.schedule}: prune points {pts}, scorer {getattr(self.scorer, 'kind', 'custom')}"
+              + (f", draft cache {self.tau}" if cached else "") + (f", recycle {self.recycler.count}/prune ({self.recycler.mode})" if self.recycler else ""))
         start = 0
         for end, keep in pts:
-            sig = sigmas[start:end + 1]
             for c in cands:
-                ea = dict(extra_args)
-                ea["seed"] = seed + c["id"]
-                store = {}
-                c["x"] = self._run(model_wrap, sig, ea, c["x"], latent_image, denoise_mask, start == 0, store,
-                                   callback if c is cands[0] else None, start, disable_pbar)
-                c["x0"] = store.get("x0", c["x"])
+                c["x"], c["x0"] = self._segment(model_wrap, c, sigmas, start, end, extra_args, latent_image,
+                                                denoise_mask, callback if c is cands[0] and not cached else None,
+                                                disable_pbar, seed, cached)
             if end < total or len(cands) > 1:
                 for c in cands:
-                    c["score"] = (self.scorer(c["x0"], shapes, model_wrap.inner_model) if isinstance(self.scorer, Scorer)
-                                  else self.scorer(c["x0"], shapes))
+                    c["score"] = self._score(model_wrap, c["x0"], shapes)
                 cands.sort(key=lambda c: -c["score"])
                 print(f"{LOG} step {end}/{total}: " + ", ".join(f"#{c['id']}={c['score']:.4f}" for c in cands)
                       + f" -> keep {keep}")
-                cands = cands[:keep]
+                kept, pruned = cands[:keep], cands[keep:]
+                if self.recycler is not None and end < total and pruned:
+                    s_end = float(sigmas[end])
+                    for j, c in enumerate(pruned[:self.recycler.count]):
+                        eps = fresh_noise(c["x"], seed + 7919 * (c["id"] + 1) + end)
+                        raw = self.recycler.repaired_cond(model_wrap.inner_model, c["x0"], shapes, s_end, seed + end)
+                        if raw is not None:
+                            c["cond"] = process_cond(model_wrap, raw, c["x"], latent_image, denoise_mask, seed)
+                        c["x"] = renoise(ms, sigmas[end], c["x0"], eps)
+                        c["events"].append((end, eps, c["cond"]))
+                        if c["cache"] is not None:
+                            c["cache"].reset()
+                        print(f"{LOG} recycled #{c['id']} at step {end} (sigma {s_end:.3f})")
+                        kept.append(c)
+                cands = kept
             for c in cands:
                 c.pop("x0", None)
             start = end
         best = cands[0]
+        x = best["x"]
+        if cached:
+            calls = sum(c["cache"].calls for c in cands if c["cache"])
+            print(f"{LOG} draft cache skipped {sum(c['cache'].skipped for c in cands if c['cache'])} model calls")
+            if self.commit:
+                x = self._replay(model_wrap, best, sigmas, extra_args, latent_image, denoise_mask, callback,
+                                 disable_pbar, seed)
+                print(f"{LOG} committed: re-ran candidate #{best['id']} without the cache")
         print(f"{LOG} winner: candidate #{best['id']} (seed offset {best['id']})")
+        return ms.inverse_noise_scaling(sigmas[-1:].to(x.device), x)
+
+    def _replay(self, model_wrap, best, sigmas, extra_args, latent_image, denoise_mask, callback, disable_pbar, seed):
+        from .search import renoise
         ms = model_wrap.inner_model.model_sampling
-        return ms.inverse_noise_scaling(sigmas[-1:].to(best["x"].device), best["x"])
+        total = len(sigmas) - 1
+        c = {"id": best["id"], "x": best["z0"], "cond": None, "cache": None}
+        start = 0
+        for end, eps, cond in list(best["events"]) + [(total, None, None)]:
+            c["x"], x0 = self._segment(model_wrap, c, sigmas, start, end, extra_args, latent_image, denoise_mask,
+                                       callback, disable_pbar, seed, False)
+            if eps is not None:
+                c["x"] = renoise(ms, sigmas[end], x0, eps)
+                c["cond"] = cond
+            start = end
+        return c["x"]
