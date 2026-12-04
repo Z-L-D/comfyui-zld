@@ -2585,6 +2585,13 @@ class StylusGuider:
             "layer_fraction": ("FLOAT", {"default": 0.375, "min": 0.05, "max": 1.0, "step": 0.025,
                 "tooltip": "Last fraction of the self-attention sites that get the swap. 0.375 is SD 1.5's decoder blocks 6-11, the paper's choice."}),
             "adain": ("BOOLEAN", {"default": True, "tooltip": "Match the starting noise's statistics to the inverted style (paper default on)."}),
+        }, "optional": {
+            "start_percent": ("FLOAT", {"default": 0.0, "min": 0.0, "max": 1.0, "step": 0.01,
+                "tooltip": "First step that gets the style injection, as a fraction of the steps (0 = first step). Raising it lets the early, high-noise steps keep the content's layout / melody."}),
+            "end_percent": ("FLOAT", {"default": 1.0, "min": 0.0, "max": 1.0, "step": 0.01,
+                "tooltip": "Last step that gets the injection (1 = last step). Lowering it lets the final steps clean up detail without the style."}),
+            "ramp": ("FLOAT", {"default": 0.0, "min": 0.0, "max": 0.5, "step": 0.01,
+                "tooltip": "Fade width outside the window: the injection strength falls from full at the edge to 0 over this fraction of the steps. 0 = hard edges. Ignored inside a Ranged Guider."}),
         }}
 
     RETURN_TYPES = ("GUIDER",)
@@ -2592,9 +2599,10 @@ class StylusGuider:
     CATEGORY = "ZLD/sampling/guiders"
     DESCRIPTION = "Stylus: training-free style transfer by self-attention key/value injection, recorded while inverting the content and style latents. Made for mel-spectrogram images (music style transfer). Runs its own loop: connect the content latent as latent_image; the sampler input is not used."
 
-    def get_guider(self, model, positive, style_latent, gamma, alpha, temperature, layer_fraction, adain):
+    def get_guider(self, model, positive, style_latent, gamma, alpha, temperature, layer_fraction, adain,
+                   start_percent=0.0, end_percent=1.0, ramp=0.0):
         from .edit_guiders import StylusGuider as Impl
-        g = Impl(model, gamma, alpha, temperature, layer_fraction, adain)
+        g = Impl(model, gamma, alpha, temperature, layer_fraction, adain, start_percent, end_percent, ramp)
         g.inner_set_conds({"positive": positive})
         g.set_cfg(1.0)
         g.style = style_latent["samples"]
@@ -2989,6 +2997,12 @@ class MixtureOfGuidanceGuider:
             "self_weak_softness": ("FLOAT", {"default": 0.5, "min": 0.0, "max": 1.0, "step": 0.05}),
         }, "optional": {
             "weak_model": ("MODEL", {"tooltip": "The 'bad' model: an earlier checkpoint (paper), a lower-precision copy, or the base without a LoRA."}),
+            "start_percent": ("FLOAT", {"default": 0.0, "min": 0.0, "max": 1.0, "step": 0.01,
+                "tooltip": "First step that uses the mixture, as a fraction of the steps (0 = first step). Steps outside the window run plain CFG and skip the weak model's 1-2 calls."}),
+            "end_percent": ("FLOAT", {"default": 1.0, "min": 0.0, "max": 1.0, "step": 0.01,
+                "tooltip": "Last step that uses the mixture (1 = last step)."}),
+            "outside_cfg": ("FLOAT", {"default": -1.0, "min": -1.0, "max": 100.0, "step": 0.1,
+                "tooltip": "CFG used outside the window. -1 = what the mixture reduces to without a weak model: w3 in HG mode, w1 in PG mode."}),
         }}
 
     RETURN_TYPES = ("GUIDER",)
@@ -2997,7 +3011,7 @@ class MixtureOfGuidanceGuider:
     DESCRIPTION = "AudioMoG: mixes CFG with autoguidance (a weaker model's prediction as the second reference). The paper halves the steps to keep the cost equal to CFG."
 
     def get_guider(self, model, positive, negative, mode, w1, w2, w3, self_weak_heads, self_weak_softness,
-                   weak_model=None):
+                   weak_model=None, start_percent=0.0, end_percent=1.0, outside_cfg=-1.0):
         from .perturb_guidance import MixtureOfGuidanceGuider as Impl
         heads = self_weak_heads
         if heads.strip().lower().startswith("auto"):
@@ -3007,6 +3021,7 @@ class MixtureOfGuidanceGuider:
         g = Impl(model, mode, w1, w2, w3, heads, self_weak_softness)
         g.set_conds(positive, negative)
         g.set_cfg(w3)
+        g.set_window(start_percent, end_percent, outside_cfg)
         if weak_model is not None:
             g.set_weak(weak_model)
         return (g,)
@@ -4078,3 +4093,86 @@ NODE_DISPLAY_NAME_MAPPINGS = {
     "LateActivationGuider": "Late Activation Guider",
     "LiveSeedCalibrateSampler": "LiveSeed Calibrate Sampler",
 }
+
+
+# :: ==========================================================================
+# :: ==========================================================================
+# ::
+# :: Ranged Guider (V3 node: needs ComfyUI's Autogrow inputs)
+# ::
+# :: ==========================================================================
+# :: ==========================================================================
+
+def _ranged_nodes():
+    try:
+        from comfy_api.latest import io
+        io.Autogrow.TemplateNames  # noqa: B018  (older ComfyUI builds have no Autogrow)
+    except Exception as e:  # noqa: BLE001
+        print(f"[ZLD] Ranged Guider needs a newer ComfyUI (Autogrow inputs): {e}")
+        return {}, {}
+    from .ranged_guider import MAX_GUIDERS
+
+    class RangedGuider(io.ComfyNode):
+        @classmethod
+        def define_schema(cls):
+            return io.Schema(
+                node_id="RangedGuider",
+                display_name="Ranged Guider",
+                category="ZLD/sampling/guiders",
+                description="Hands each part of the run to a different guider. Connect guiders (a new input appears "
+                            "under the last one, up to 100), connect the SIGMAS you sample with, press 'Pull sigmas' "
+                            "and drag each guider's coloured range on the graph. Guiders inside ignore their own "
+                            "start / end controls.",
+                inputs=[
+                    io.Sigmas.Input("sigmas", optional=True,
+                        tooltip="The schedule you sample with. Only used by the node's 'Pull sigmas' button to draw "
+                                "the graph; at run time the sampler's own sigmas are used."),
+                    io.Autogrow.Input("guiders", template=io.Autogrow.TemplateNames(
+                        input=io.Guider.Input("guider"),
+                        names=[f"guider_{i}" for i in range(1, MAX_GUIDERS + 1)], min=1)),
+                    io.Custom("ZLD_RANGES").Input("ranges", optional=True,
+                        tooltip="Set by the sigma graph: each guider's range as fractions of the run."),
+                ],
+                outputs=[io.Guider.Output()],
+            )
+
+        @classmethod
+        def execute(cls, guiders, sigmas=None, ranges=None) -> io.NodeOutput:
+            from .ranged_guider import RangedGuiderImpl, parse_ranges
+            items = sorted(((k, g) for k, g in (guiders or {}).items() if g is not None),
+                           key=lambda kv: int(kv[0].rsplit("_", 1)[-1]) if kv[0].rsplit("_", 1)[-1].isdigit() else 0)
+            if not items:
+                raise ValueError("Ranged Guider: connect at least one guider.")
+            names = [k for k, _ in items]
+            g = RangedGuiderImpl([g for _, g in items], names, parse_ranges(ranges or "", names))
+            if sigmas is not None:
+                print(g.describe(int(sigmas.shape[-1]) - 1))
+            return io.NodeOutput(g)
+
+    class SigmasPreview(io.ComfyNode):
+        @classmethod
+        def define_schema(cls):
+            return io.Schema(
+                node_id="ZLDSigmasPreview",
+                display_name="Sigmas Preview",
+                category="ZLD/utils",
+                description="Shows the values of a SIGMAS schedule. The Ranged Guider's 'Pull sigmas' button runs "
+                            "this node on just the scheduler, without running the rest of the graph.",
+                inputs=[io.Sigmas.Input("sigmas")],
+                outputs=[],
+                is_output_node=True,
+            )
+
+        @classmethod
+        def execute(cls, sigmas) -> io.NodeOutput:
+            from .ranged_guider import sigmas_list
+            vals = sigmas_list(sigmas)
+            return io.NodeOutput(ui={"zld_sigmas": vals, "text": [", ".join(f"{v:.4f}" for v in vals)]})
+
+    return ({"RangedGuider": RangedGuider, "ZLDSigmasPreview": SigmasPreview},
+            {"RangedGuider": "Ranged Guider", "ZLDSigmasPreview": "Sigmas Preview"})
+
+
+_rn, _rd = _ranged_nodes()
+NODE_CLASS_MAPPINGS.update(_rn)
+NODE_DISPLAY_NAME_MAPPINGS.update(_rd)

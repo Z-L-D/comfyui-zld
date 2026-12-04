@@ -19,7 +19,7 @@ import comfy.model_management
 import comfy.sampler_helpers
 import comfy.samplers
 
-from .guidance_utils import no_prefix_cache
+from .guidance_utils import no_prefix_cache, ranged, RANGED_KEY
 
 LOG = "[ZLD]"
 
@@ -139,6 +139,18 @@ class StylusState:
         self.offload = comfy.model_management.intermediate_device()
         self.injected = 0
         self.allow_prefix = False   # keys = [prefix, queries] without block_index (YuE 2 lyric KV prefix)
+        self.start, self.end, self.ramp = 0.0, 1.0, 0.0   # injection window, fractions of the steps (0 = first)
+        self.weights = {}         # step -> injection strength in [0, 1]
+
+    def window_weight(self, i, n):
+        """Strength of the injection at step i of n: 1 inside [start, end], fading to 0 over `ramp` outside."""
+        f = i / n if n > 0 else 0.0
+        if self.start - 1e-9 <= f <= self.end + 1e-9:
+            return 1.0
+        if self.ramp <= 0:
+            return 0.0
+        d = (self.start - f) if f < self.start else (f - self.end)
+        return max(0.0, 1.0 - d / self.ramp)
 
     def selected(self, key):
         bi, order = key[1], key[3]
@@ -183,7 +195,11 @@ def make_stylus_override(st, prev=None):
             return call(func, *args, **kwargs)
         key = (st.step,) + site
         if st.mode in ("record_c", "record_s"):
-            st.feats[st.mode][key] = tuple(t.detach().to(st.offload) for t in (q, k, v))
+            if st.weights.get(st.step, 1.0) > 0.0:
+                st.feats[st.mode][key] = tuple(t.detach().to(st.offload) for t in (q, k, v))
+            return call(func, *args, **kwargs)
+        w = st.weights.get(st.step, 1.0)
+        if w <= 0.0:
             return call(func, *args, **kwargs)
         fc = st.feats["record_c"].get(key)
         fs = st.feats["record_s"].get(key)
@@ -199,7 +215,12 @@ def make_stylus_override(st, prev=None):
         out_c = call(func, qb, Kc, Vc, heads, *rest, **kwargs)
         out_s = call(func, qb, Ks, Vs, heads, *rest, **kwargs)
         st.injected += 1
-        return out_c + st.alpha * (out_s - out_c)
+        inj = out_c + st.alpha * (out_s - out_c)
+        if w >= 1.0:
+            return inj
+        # ramp: blend the injected attention with the model's own
+        own = call(func, *args, **kwargs)
+        return own + w * (inj - own)
 
     return override
 
@@ -232,8 +253,9 @@ class StylusGuider(comfy.samplers.CFGGuider):
         out = A(Q', K_c, V_c) + alpha (A(Q', K_s, V_s) - A(Q', K_c, V_c))
     """
 
-    def __init__(self, model_patcher, gamma, alpha, temperature, fraction, use_adain):
+    def __init__(self, model_patcher, gamma, alpha, temperature, fraction, use_adain, start=0.0, end=1.0, ramp=0.0):
         st = StylusState(gamma, alpha, temperature, fraction)
+        st.start, st.end, st.ramp = float(min(start, end)), float(max(start, end)), float(ramp)
         m = model_patcher.clone()
         from .loop_blocks import find_blocks
         st.n_blocks = len(find_blocks(m.model.diffusion_model)) or None
@@ -280,6 +302,21 @@ class StylusGuider(comfy.samplers.CFGGuider):
     def _loop(self, model_wrap, sigmas, extra_args, callback, noise, content):
         mo = extra_args.get("model_options", {})
         st = self.st
+        seg_n = len(sigmas) - 1
+        if ranged(mo):
+            # Inside a Ranged Guider: the Ranged Guider picks the steps, so inject on all of them. Stylus inverts
+            # the content from clean, so it has to own the first steps of the run; invert over the whole run.
+            full = mo.get("transformer_options", {}).get("zld_run_sigmas")
+            if full is not None:
+                full = full.to(sigmas.device, sigmas.dtype)
+                if len(full) < len(sigmas) or not torch.allclose(full[:len(sigmas)], sigmas, rtol=1e-4, atol=1e-6):
+                    raise ValueError("Stylus inside a Ranged Guider must own the first steps of the run: it inverts "
+                                     "the clean content latent, which only exists at the start.")
+                sigmas = full
+            st.weights = {}
+        else:
+            n_all = len(sigmas) - 1
+            st.weights = {i: st.window_weight(i, n_all) for i in range(n_all)}
         st.feats = {"record_c": {}, "record_s": {}}
         st.n_sites = None
         st.injected = 0
@@ -300,7 +337,7 @@ class StylusGuider(comfy.samplers.CFGGuider):
         x = adain(zc, zs) if self.use_adain else zc
         s_in = x.new_ones([x.shape[0]])
         st.mode = "inject"
-        n = len(sigmas) - 1
+        n = seg_n
         try:
             for i in range(n):
                 s, s_next = float(sigmas[i]), float(sigmas[i + 1])

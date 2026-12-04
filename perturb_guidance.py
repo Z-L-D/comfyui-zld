@@ -37,6 +37,7 @@ import torch.nn.functional as F
 import comfy.samplers
 
 from .guidance_utils import no_prefix_cache, split, join, schedule_position
+from .guidance_utils import ranged, step_fraction
 
 LOG = "[ZLD]"
 PERTURB_KEY = "zld_perturb"
@@ -228,7 +229,7 @@ class SoftPAGGuider(comfy.samplers.CFGGuider):
             out = u + self.cfg * (c - u)
         step, total, _ = schedule_position(timestep, model_options)
         frac = step / total if step is not None else 0.0
-        if self.pag != 0 and self.start <= frac <= self.end:
+        if self.pag != 0 and (ranged(model_options) or self.start <= frac <= self.end):
             p = _one(self.inner_model, pos, x, timestep, _with_flag(mo, self.st))
             out = out + self.pag * (c - p)
         return out
@@ -376,7 +377,7 @@ class ERGGuider(comfy.samplers.CFGGuider):
         s = float(timestep.flatten()[0]) if isinstance(timestep, torch.Tensor) else float(timestep)
         if self.st.layers is None and self.st.n_sites:
             self.st.layers = set(range(int(round(self.st.n_sites * 0.25)), int(round(self.st.n_sites * 0.5)) + 1))
-        self.st.active = s < 1.0 - self.kappa
+        self.st.active = ranged(model_options) or s < 1.0 - self.kappa
         weak = _one(self.inner_model, weak_cond, x, timestep, _with_flag(mo, self.st))
         self.st.active = False
         return weak + self.scale * (c - weak)
@@ -444,6 +445,24 @@ class MixtureOfGuidanceGuider(MultiModelGuider):
         self.st = st
         self.mode, self.w1, self.w2, self.w3 = mode, w1, w2, w3
         self.has_weak = False
+        self.start, self.end, self.outside_cfg = 0.0, 1.0, -1.0
+        self.calls = [0, 0]   # (mixture, plain CFG) model-call steps
+
+    def set_window(self, start, end, outside_cfg):
+        self.start, self.end = float(min(start, end)), float(max(start, end))
+        self.outside_cfg = float(outside_cfg)
+
+    def plain_cfg(self):
+        """The CFG scale the mixture reduces to when the weak prediction equals the strong one."""
+        if self.outside_cfg >= 0:
+            return self.outside_cfg
+        return self.w1 if self.mode == "PG (3 passes)" else self.w3
+
+    def _in_window(self, timestep, model_options):
+        if ranged(model_options) or (self.start <= 0.0 and self.end >= 1.0):
+            return True
+        frac = step_fraction(timestep, model_options)
+        return frac is None or self.start - 1e-9 <= frac <= self.end + 1e-9
 
     def set_weak(self, weak_model):
         self.add_extra("weak", weak_model, None, None, 1.0)
@@ -463,6 +482,11 @@ class MixtureOfGuidanceGuider(MultiModelGuider):
         self._activate_main()
         gc = self._one(self.inner_model, self.conds.get("positive"), x, timestep, mo)
         gu = self._one(self.inner_model, self.conds.get("negative"), x, timestep, mo)
+        if not self._in_window(timestep, model_options):
+            # outside the window: plain CFG, no weak-model calls
+            self.calls[1] += 1
+            return gu + self.plain_cfg() * (gc - gu)
+        self.calls[0] += 1
         bc = self._weak("positive", x, timestep, mo)
         if self.mode == "PG (3 passes)":
             return gu + self.w1 * (gc - gu) + self.w2 * (gc - bc)

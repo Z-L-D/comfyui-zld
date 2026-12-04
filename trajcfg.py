@@ -31,6 +31,7 @@ from .guidance_utils import (
     schedule_position, split, join, apply_post_cfg, latent_shapes_of,
     velocity_from_denoised, flatten_sites, site_cosine,
 )
+from .guidance_utils import ranged
 
 LOG = "[TrajCFG]"
 
@@ -80,7 +81,7 @@ class TrajCFGGuiderImpl(comfy.samplers.CFGGuider):
         if step in self._scale_cache:
             return self._scale_cache[step]
         scales = None
-        if step >= self.start_step and self._vel is not None and len(self._vel[0]) >= 2:
+        if (step >= self.start_step or getattr(self, '_ranged', False)) and self._vel is not None and len(self._vel[0]) >= 2:
             scales = []
             for m, hist in enumerate(self._vel):
                 q_adj = site_cosine(hist[-2], hist[-1])
@@ -118,6 +119,7 @@ class TrajCFGGuiderImpl(comfy.samplers.CFGGuider):
 
     # ---------------------------------------------------------------- main
     def predict_noise(self, x, timestep, model_options={}, seed=None):
+        self._ranged = ranged(model_options)
         step, total, boundary = self._locate(timestep, model_options)
         self._last_step = step
 

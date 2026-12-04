@@ -30,6 +30,7 @@ import torch
 import comfy.samplers
 
 from .guidance_utils import schedule_position, apply_post_cfg
+from .guidance_utils import ranged
 
 LOG = "[MotionCFG]"
 
@@ -243,7 +244,7 @@ class MotionCFGGuiderImpl(comfy.samplers.CFGGuider):
         negative = self.conds.get("negative", None)
 
         frac = step / total if total else 0.0
-        in_window = total is not None and frac < self.motion_ratio - 1e-9
+        in_window = ranged(model_options) or (total is not None and frac < self.motion_ratio - 1e-9)
         if total is None and not self._warned:
             print(f"{LOG} no sigma schedule from the sampler; MotionCFG window disabled, running plain CFG.")
             self._warned = True

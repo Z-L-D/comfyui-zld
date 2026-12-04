@@ -29,6 +29,7 @@ import comfy.samplers
 import comfy.utils
 
 from .guidance_utils import schedule_position, apply_post_cfg, no_prefix_cache
+from .guidance_utils import ranged
 
 LOG = "[ZLD]"
 
@@ -165,7 +166,7 @@ class SyncphonyGuider(comfy.samplers.CFGGuider):
         kind = model_kind(self.model_patcher)
         step, total, _ = schedule_position(timestep, model_options)
         frac = step / total if step is not None else 0.0
-        active = self.sync_scale != 0.0 and self.start <= frac < self.end + 1e-9
+        active = self.sync_scale != 0.0 and (ranged(model_options) or self.start <= frac < self.end + 1e-9)
         off_mo = offsync_options(model_options, kind, self.direction) if active else None
         if active and off_mo is None and not self._warned:
             print(f"{LOG}[Syncphony] model has no separate audio/video streams (needs LTX-2 or H3); plain CFG.")

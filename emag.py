@@ -6,6 +6,7 @@ from .h3 import (
     get_transformer_blocks, find_attention_modules,
     select_layers_adaptive, is_h3_model
 )
+from .guidance_utils import ranged
 
 
 # ═══════════════════════════════════════════════════════════════════════════
@@ -199,7 +200,9 @@ class EMAGGuiderImpl(comfy.samplers.CFGGuider):
             self.total_steps = len(model_options['sigmas']) - 1
         
         # Check if EMAG should be applied at this step
-        if self.fix_schedule:
+        if ranged(model_options):
+            apply_emag = True
+        elif self.fix_schedule:
             apply_emag = emag_window_active(timestep, model_options, self.start_percent, self.end_percent)
         else:
             apply_emag = self._should_apply_emag(current_step)

@@ -7,6 +7,7 @@ from .h3 import (
     select_layers_adaptive
 )
 from .emag import emag_combine, emag_window_active
+from .guidance_utils import ranged
 
 class EMASyncGuiderImpl(comfy.samplers.CFGGuider):
     """
@@ -139,7 +140,9 @@ class EMASyncGuiderImpl(comfy.samplers.CFGGuider):
         if self.total_steps is None and 'sigmas' in model_options:
             self.total_steps = len(model_options['sigmas']) - 1
         
-        if self.fix_schedule:
+        if ranged(model_options):
+            apply_guidance = True
+        elif self.fix_schedule:
             apply_guidance = emag_window_active(timestep, model_options, self.start_percent, self.end_percent)
         else:
             apply_guidance = self._should_apply(current_step)

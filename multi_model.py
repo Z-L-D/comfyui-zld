@@ -33,6 +33,7 @@ import comfy.sampler_helpers
 import comfy.samplers
 
 from .guidance_utils import schedule_position, split, join, latent_shapes_of, no_prefix_cache
+from .guidance_utils import ranged
 
 LOG = "[ZLD]"
 
@@ -230,7 +231,7 @@ class DeltaSamplingGuider(MultiModelGuider):
         frac = step / max(total - 1, 1) if step is not None else 0.0
         out = self.main_guided(x, timestep, no_prefix_cache(model_options), seed)
         pos_frac = step / total if step is not None else 0.0
-        if not (self.start <= pos_frac < self.end + 1e-9):
+        if not (ranged(model_options) or self.start <= pos_frac < self.end + 1e-9):
             return out
         lam = delta_lambda(frac, self.lam_max, self.lam_min, self.schedule)
         if lam == 0.0:

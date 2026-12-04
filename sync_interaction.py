@@ -31,6 +31,7 @@ import comfy.samplers
 
 from .guidance_utils import split, join, no_prefix_cache, step_fraction
 from .av_guidance import offsync_options, model_kind
+from .guidance_utils import ranged
 
 LOG = "[ZLD][InteractionSync]"
 
@@ -130,7 +131,7 @@ class InteractionSyncGuider(comfy.samplers.CFGGuider):
         neg, pos = self.conds.get("negative"), self.conds.get("positive")
         a_c, b_c = self.conds.get("audio_positive"), self.conds.get("video_positive")
         frac = step_fraction(timestep, model_options)
-        if a_c is None or b_c is None or (frac is not None and frac >= self.frac - 1e-6):
+        if a_c is None or b_c is None or (frac is not None and frac >= self.frac - 1e-6 and not ranged(model_options)):
             return super().predict_noise(x, timestep, model_options, seed)
         v_null = _one(self.inner_model, neg, x, timestep, mo)
         v_a = _one(self.inner_model, a_c, x, timestep, mo)

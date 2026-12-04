@@ -28,7 +28,7 @@ Guiders, samplers and helpers for LTX-2 and MiniMax H3 video generation, a MOSS-
 - Audio: [Selective CFG Guider](#selective-cfg-guider) · [Noise Reference Audio / Image](#noise-reference-audio--noise-reference-image) · [Melodia Guider](#melodia-guider) · [Region Edit Guider (AST)](#region-edit-guider-ast) · [Timed Prompt Guider (FreeAudio)](#timed-prompt-guider-freeaudio)
 - Audio-video binding: [Interaction Sync Guider](#interaction-sync-guider)
 - Rendering-inspired: [Splat Resample Latent](#splat-resample-latent) · [Sampler Secant Teleport](#sampler-secant-teleport) · [Sampler CAT-Flow](#sampler-cat-flow) · [Checkerboard Splat Sampler](#checkerboard-splat-sampler)
-- Calibrated guidance and model switching: [VMG Calibrate / Variance-Matched Guider](#vmg-calibrate--load-cfg-schedule--cfg-guider-variance-matched) · [Apply CFG Schedule](#apply-cfg-schedule-to-guider) · [Late Activation Guider](#late-activation-guider)
+- Calibrated guidance and model switching: [VMG Calibrate / Variance-Matched Guider](#vmg-calibrate--load-cfg-schedule--cfg-guider-variance-matched) · [Apply CFG Schedule](#apply-cfg-schedule-to-guider) · [Ranged Guider](#ranged-guider) · [Sigmas Preview](#sigmas-preview) · [Late Activation Guider](#late-activation-guider)
 - [Notes on the new nodes](#notes-on-the-new-nodes)
 - [LTX Cinema workflows](#ltx-cinema-workflows) · [Papers referenced](#papers-referenced)
 
@@ -911,8 +911,12 @@ Works on MOSS, Qwen-Image 2.1, LTX-2, H3, ACE-Step XL and YuE 2. The paper saw n
 
 `ZLD/audio`. Turn audio into a mel-spectrogram picture that an image model can work on, and turn the picture back into audio. Settings follow Stylus and riffusion: 44.1 kHz mono, 512 mel bins from 0 to 10 kHz, 10 ms hop, loud parts dark, low frequencies at the bottom. The clip is centre-cropped to a square. Mel Image to Audio uses the phase of a reference recording, normally the content clip, which is what the paper does.
 
+<img src="docs/diagrams/audio-mel.svg" alt="Audio to Mel Image / Mel Image to Audio wiring diagram" width="100%">
+
 | Parameter | Range (default) | What it controls | Raising / lowering, on / off |
 |---|---|---|---|
+| audio | AUDIO | Audio to Mel Image: the clip to convert. | — |
+| mel_image | IMAGE | Mel Image to Audio: the (edited) mel picture. | — |
 | size | 64–2048 (512) | Output picture size (square). | Match your image model's native size. |
 | start_seconds, seconds | (0.0, 5.0) | The clip to use. Use the same values in both nodes. | Longer clips compress more time into the picture. |
 | phase_audio | input | Mel Image to Audio: recording whose phase is reused. | Use the content clip. |
@@ -933,6 +937,10 @@ Works on MOSS, Qwen-Image 2.1, LTX-2, H3, ACE-Step XL and YuE 2. The paper saw n
 | temperature | 0.5–3 (1.0) | Scales the attention logits of the injected attention. | Higher gives sharper attention and stronger style detail. |
 | layer_fraction | 0.05–1 (0.375) | Fraction of the attention layers, counted from the end, that are injected. | Higher spreads the style to earlier layers and moves the melody more. |
 | adain | on/off (on) | Matches the starting noise's statistics to the style clip's (AdaIN). | Off keeps the content's overall loudness and brightness. |
+| start_percent, end_percent | 0–1 (0.0, 1.0, optional) | Steps that get the style injection, as fractions of the steps (0 = first step). | Raise start_percent to let the early, high-noise steps keep the content's layout or melody; lower end_percent to let the last steps clean up detail without the style. Steps outside the window are not recorded during the inversion either, which saves memory. The defaults inject on every step, as before. |
+| ramp | 0–0.5 (0.0, optional) | Fade outside the window: the injection's strength falls from full at the window's edge to 0 over this fraction of the steps. | 0 is a hard edge. Inside the ramp the injected attention is blended with the model's own. |
+
+Inside a [Ranged Guider](#ranged-guider), Stylus ignores its window and injects on every step it is given. It has to own the first steps of the run, because it inverts the clean content latent, which only exists at the start; it then inverts over the whole run and samples only its own steps. Anywhere else it stops with an error that says so.
 
 Feed the content clip's encoded mel picture as the sampler's latent. The sampler you pick is not used: the guider runs the inversion and the injected sampling itself. The paper uses Stable Diffusion 1.5, which goes through the same ComfyUI attention hook but was not part of the tests here. The node was tested on MOSS, Qwen-Image 2.1, LTX-2 and H3, where it can also be used as plain image or video style transfer. ACE-Step XL and YuE 2 don't pass their attention through ComfyUI's override hook on their own; the pack now bridges them (see the notes), so the injection works there too.
 
@@ -965,6 +973,8 @@ The scorers are local stand-ins for the paper's reward models (ImageReward, aest
 ### Search Recycler (GEARS)
 
 `ZLD/sampling/samplers`. Candidate recycling, after [GEARS](https://arxiv.org/abs/2608.29322). In a search, losing candidates are normally thrown away. GEARS instead re-noises a loser to the current noise level and continues it with a repaired prompt, so the search keeps its width without starting new seeds from scratch. This node holds the recycling settings and plugs into **both** search samplers (Seed Pruning and NR-SMC) through a `recycler` socket, so any future search sampler can use the same settings. In **VLM repair** mode the model's own vision-language text encoder (Qwen3.5 for MOSS, Gemma 3 for LTX-2, Qwen3-VL for Qwen-Image 2.1 and H3) looks at the decoded loser and rewrites the prompt, so no separate MLLM is needed.
+
+<img src="docs/diagrams/search-recycler.svg" alt="Search Recycler wiring diagram (with NR-SMC; Seed Pruning takes it the same way)" width="100%">
 
 | Parameter | Range (default) | What it controls | Raising / lowering, on / off |
 |---|---|---|---|
@@ -1100,6 +1110,8 @@ Cost is roughly layers × heads_per_layer × seeds × rounds short generations, 
 | w3 | 0–30 (1.2) | HG only: CFG between the two. | Paper: 1.2. |
 | weak_model | optional MODEL | The weak model: an earlier checkpoint (the paper), the base without your LoRA, or a lower-precision copy. | With the main model connected here, HG equals CFG at w3. |
 | self_weak_heads, self_weak_softness | (auto-middle, 0.5) | Without weak_model: the weak model is this model with SoftPAG on these layers. | A ZLD stand-in, not in the paper. |
+| start_percent, end_percent | 0–1 (0.0, 1.0, optional) | Steps that use the mixture, as fractions of the steps (0 = first step, both ends included). | Outside the window the guider runs plain CFG and skips the weak model's 1–2 extra calls per step. The defaults keep every step, as before. Ignored inside a [Ranged Guider](#ranged-guider). |
+| outside_cfg | −1–100 (−1, optional) | CFG used outside the window. | −1 uses what the mixture reduces to when the weak prediction equals the strong one: w3 in HG mode, w1 in PG mode, so the switch is smooth. |
 
 The paper halves the number of steps to keep the cost equal to CFG.
 
@@ -1477,6 +1489,8 @@ With every step full (for example `full_first` above the step count) it is the p
 
 ## Calibrated guidance and model switching
 
+The Ranged Guider needs a ComfyUI build with growing inputs (Autogrow, late 2025 or newer); on older builds the rest of the pack still loads and the console says the Ranged Guider was skipped.
+
 ### VMG Calibrate / Load CFG Schedule / CFG Guider (Variance-Matched)
 
 `ZLD/sampling/guiders`. Picks the CFG scale from data instead of by hand, after [Guidance as Variance Matching](https://arxiv.org/abs/2611.34801). The paper shows that, at the scales used in practice, guidance makes the posterior-mean prediction worse but restores its variance: the model's x0 predictions have less variance than real data, and the right scale is the one that gives the guided prediction the data's variance. That is a quadratic in w with a closed-form root. Without tuning it recovered the hand-picked scales of eleven models, and per noise level it gave a schedule users preferred to hand-made ones on SD3.5-Medium.
@@ -1520,6 +1534,47 @@ The report lists w per noise level and marks levels with no real root (`[*]`, wh
 
 <img src="docs/diagrams/apply-cfg-schedule.svg" alt="Apply CFG Schedule to Guider wiring diagram" width="100%">
 
+| Parameter | Range (default) | What it controls | Raising / lowering, on / off |
+|---|---|---|---|
+| guider | GUIDER | Any CFG-based guider (EMAG, EMASync, TrajCFG, MotionCFG, plain CFG and so on). | Its own cfg value is replaced at every model call; everything else it does runs unchanged. |
+| schedule | ZLD_CFG_SCHEDULE | From VMG Calibrate or Load CFG Schedule. | — |
+| mode | schedule / constant (schedule) | Per-level w(σ), interpolated in log σ, or the single constant. | constant is one value for the whole run. |
+| multiplier | 0–5 (1.0) | Scales the fitted value. | Below 1 trades prompt strength for variety. |
+| cfg_min, cfg_max | 0–100 (1.0, 15.0) | Clamp on the fitted value. | Guards against levels with no real root or a very large one. |
+
+### Ranged Guider
+
+`ZLD/sampling/guiders`. Hands each part of the run to a different guider: for example EMAG for the structure steps, SoftPAG in the middle and a low-CFG guider for the last steps. Connect a guider to `guider_1` and a `guider_2` input appears under it; every connected guider adds the next input, up to 100. Disconnecting one closes the gap and the guiders below move up (this is ComfyUI's own growing-input mechanism, the one the MiniMax H3 Reference to Video node uses for its images). The node outputs one GUIDER for SamplerCustomAdvanced.
+
+The node draws the run as a graph: the sigma curve, the step numbers along the bottom, and one semi-transparent, automatically coloured region per connected guider. Connect the SIGMAS you sample with to `sigmas` and press **Pull sigmas**: the node runs only the scheduler branch (through a small Sigmas Preview step) and draws its real values; the rest of the graph does not run, and nothing is sampled. Without a pull the graph shows 20 even steps. Drag a guider's bar in its lane under the graph: the ends resize it, the middle moves it, and dragging in an empty part of a lane draws a new range. **Snap** makes the ends land on steps; **Even split** gives every guider an equal, consecutive share. A thin strip under the axis shows which guider each step will actually use. Ranges follow the wire, so moving guiders around keeps each guider's range.
+
+<img src="docs/images/ranged-guider-ui.png" alt="Ranged Guider node with three guiders and the sigma graph" width="480">
+
+<img src="docs/diagrams/ranged-guider.svg" alt="Ranged Guider wiring diagram" width="100%">
+
+| Parameter | Range (default) | What it controls | Raising / lowering, on / off |
+|---|---|---|---|
+| guider_1 … guider_100 | GUIDER | The guiders. A new input appears below the last connected one. | All of them must use models with the same latent space (the first guider's model handles previews). |
+| sigmas | optional SIGMAS | Used only by **Pull sigmas** to draw the graph. | The sampler's own sigmas are used at run time, so a different step count later still works: ranges are stored as fractions of the run. |
+| graph (ranges) | one range per guider (even split) | Which steps each guider owns. | See the rules below. |
+| Snap | on/off (on) | Range ends land on step boundaries. | Off allows ends between steps; the rules below then decide. |
+
+**Which guider gets a step.** Step k covers the stretch between sigma point k and k + 1 on the graph. A step that one or more ranges cover completely goes to the narrowest of them, so a short range drawn inside a long one overrides it there. Otherwise the step goes to the range that covers most of it; on a tie the larger range wins, then the range whose middle is closer, then the lower guider number. A step no range touches goes to the nearest range (the larger one on a tie). With more guiders than steps, some guiders get no step; the console lists them.
+
+**How it runs.** Consecutive steps with the same owner form a segment, and each segment runs through its own guider's normal sampling, chained the way ComfyUI chains split-sigma samplers (the next segment continues from the previous output with no new noise). Every guider therefore sets up its own model, prompts and hooks. Two consequences: samplers that keep history between steps (dpmpp_2m, ab2 and similar) restart it at each segment boundary, and with a denoise mask each segment keeps the masked-out area as it was at that segment's start. Inside a segment the guider sees the whole run's schedule, so anything that depends on "step k of n" behaves as in a single run.
+
+**Guiders inside ignore their own time controls.** The Ranged Guider decides when each guider runs, so these on/off windows are switched off (treated as always on) for guiders connected to it: EMAG and EMASync start_percent / end_percent, TrajCFG start_step, MotionCFG motion_ratio, Delta Sampling start / end, Syncphony start / end, SoftPAG start / end, ERG kappa, Interaction Sync steps_fraction, Stylus start / end / ramp and Mixture of Guidance start / end. Settings that switch between two behaviours rather than on and off are kept: EMAG's sgg_switch_percent, EMASync's jrr_steps_fraction, CounterFlow's switch_percent, Selective CFG's and HDD's switch_sigma, Late Activation's tau and VMG schedules. Stylus must own the first steps (see [Stylus](#stylus-style-guider)).
+
+### Sigmas Preview
+
+`ZLD/utils`. Shows the values of a SIGMAS schedule on the node. The Ranged Guider's **Pull sigmas** button runs this node on just the scheduler branch, without running the rest of the graph, and draws the result; it can also be used on its own to check a schedule.
+
+<img src="docs/diagrams/sigmas-preview.svg" alt="Sigmas Preview wiring diagram" width="100%">
+
+| Parameter | Range (default) | What it controls | Raising / lowering, on / off |
+|---|---|---|---|
+| sigmas | SIGMAS | The schedule to show. | — |
+
 ### Late Activation Guider
 
 `ZLD/sampling/guiders`. Runs the **base** model for the first, high-noise steps and the **tuned** model (an RL-tuned checkpoint, or the base with a LoRA) after, after [Late Activation](https://arxiv.org/abs/2612.02142). RL tuning makes images score higher but collapses their variety, and the paper traces most of that collapse to the first few steps, where layout is decided. Letting the base model decide the layout keeps its variety while the tuned model still sets most of the look: on SD3.5-M with 40 steps, switching at t = 0.96 (the first 5 steps on base) kept 96% of the reward gain with 25% more diversity. The same works for style LoRAs that flatten composition.
@@ -1550,7 +1605,7 @@ The console says how many steps run on each model. When base and tuned share wei
 - **Untested defaults.** Speculative Draft Guider's tolerance and Spectral Block Reweight's gains are starting guesses; neither method has published values. Look-Ahead / Look-Back's EMA settings are not given in its paper either. The Checkerboard Splat Sampler's fill and clamp settings and Secant Teleport's tolerance are also first guesses: their speed and quality on real checkpoints have not been measured yet.
 - **Calibrated nodes need real data.** VMG Calibrate needs real images that match your prompts and resolution; on random weights its fit is meaningless (the report warns). LiveSeed needs a profile per model, built with the pack's proxy judges instead of the paper's HPSv2.1, so it learns what those judges reward. Neither has been fitted on a real checkpoint yet. Late Activation's tau of 0.96 comes from SD3.5-M; other models may want a different switch point.
 - **VLM nodes.** ImageRAG, Experience Memory, Search Recycler (VLM repair) and V2V-Zero use the model's own text encoder to read images and write text. That needs a text-encoder checkpoint that keeps its language-model head and vision tower; the nodes fall back gracefully and say so when it can't generate.
-- **Testing.** All nodes were run end to end on small random-weight versions of LTX-2, MiniMax H3, MOSS, Qwen-Image 2.1, ACE-Step XL and YuE 2 built from ComfyUI's own model code. That checks the wiring, shapes and maths (for example, Delta Sampling at λ 0 equals CFG exactly, and LCS lands on the exact target colour; Loop Blocks with one loop equals the plain model, Divide-and-Denoise with identical prompts equals CFG, VicoEdit with identical prompts leaves the source unchanged, and the mel round trip reproduces the waveform). The third batch adds 113 checks across the six models, including exact reductions: SoftPAG at pag 0, ZeResFDG at unit weights, Selective CFG with the plain negative and Interaction Sync at g = cfg − 1 all equal CFG; Mixture of Guidance with the main model as weak model equals CFG at w3; Speculative drafting at tolerance 0 equals a large-model Euler run; Spectral Block Reweight at unit gains and Retrieval Guidance at strength 0 equal the plain model. The VLM-driven nodes were run with a stand-in text generator. The rendering-inspired nodes add 47 checks plus position tests. The 11 added after the code review are: noise recovery through a real ComfyUI flow run (exact), an EPS model with a non-trivial latent format (exact), a heterogeneous batch, a zero-area crop, CAT-Flow on a partial schedule and a non-flow model, Secant callbacks coming only from real model outputs, fp32_gram vs fp64_svd, time_only, mask shapes, and rescue order. The KV-context checks also assert the cache sizes. Splat Resample at full box and scale 1 returns its input, and its resampled noise stays white at unit strength (neighbour correlation 0.00 vs 0.76 for a bilinear resize). Secant Teleport at span 1 equals Euler on all six models. The Checkerboard sampler with all steps full equals the plain model, and its sparse path reproduces the full positional tables exactly on Qwen-Image 2.1, LTX-2 and H3. With `cached_kv` and the cache taken at the same latent, the computed tokens equal the full model to 1e-7. Secant Teleport's jump equals a fine Euler integration of its affine model to 1.6e-5, and CAT-Flow lands exactly on a straight flow's target. The weekly-scan batch adds checks on MOSS, Qwen-Image 2.1, H3 and LTX-2: the VMG root solver and schedule save / load; a flat schedule equals CFG exactly; Apply CFG Schedule equals the wrapped EMAG guider at the same cfg; identical branches take the no-root fallback; per-caption calibration runs; Late Activation at tau 1 equals the tuned model and at tau 0 the base (to 2e-6); the exact attention entropy matches a direct softmax; a planted reading is recovered by the ridge fit; and recording entropy leaves the output bit-identical. None of this checks image or audio quality, which needs the real checkpoints.
+- **Testing.** All nodes were run end to end on small random-weight versions of LTX-2, MiniMax H3, MOSS, Qwen-Image 2.1, ACE-Step XL and YuE 2 built from ComfyUI's own model code. That checks the wiring, shapes and maths (for example, Delta Sampling at λ 0 equals CFG exactly, and LCS lands on the exact target colour; Loop Blocks with one loop equals the plain model, Divide-and-Denoise with identical prompts equals CFG, VicoEdit with identical prompts leaves the source unchanged, and the mel round trip reproduces the waveform). The third batch adds 113 checks across the six models, including exact reductions: SoftPAG at pag 0, ZeResFDG at unit weights, Selective CFG with the plain negative and Interaction Sync at g = cfg − 1 all equal CFG; Mixture of Guidance with the main model as weak model equals CFG at w3; Speculative drafting at tolerance 0 equals a large-model Euler run; Spectral Block Reweight at unit gains and Retrieval Guidance at strength 0 equal the plain model. The VLM-driven nodes were run with a stand-in text generator. The rendering-inspired nodes add 47 checks plus position tests. The 11 added after the code review are: noise recovery through a real ComfyUI flow run (exact), an EPS model with a non-trivial latent format (exact), a heterogeneous batch, a zero-area crop, CAT-Flow on a partial schedule and a non-flow model, Secant callbacks coming only from real model outputs, fp32_gram vs fp64_svd, time_only, mask shapes, and rescue order. The KV-context checks also assert the cache sizes. Splat Resample at full box and scale 1 returns its input, and its resampled noise stays white at unit strength (neighbour correlation 0.00 vs 0.76 for a bilinear resize). Secant Teleport at span 1 equals Euler on all six models. The Checkerboard sampler with all steps full equals the plain model, and its sparse path reproduces the full positional tables exactly on Qwen-Image 2.1, LTX-2 and H3. With `cached_kv` and the cache taken at the same latent, the computed tokens equal the full model to 1e-7. Secant Teleport's jump equals a fine Euler integration of its affine model to 1.6e-5, and CAT-Flow lands exactly on a straight flow's target. The Ranged Guider batch adds checks on MOSS, Qwen-Image 2.1, H3 and LTX-2: one guider over the whole run equals that guider exactly; two identical CFG guiders split in half equal one CFG run (exactly, or to 2e-6); a guider inside a segment sees its real position in the whole run; SoftPAG with an empty window inside a Ranged Guider equals SoftPAG with a full window; Mixture of Guidance with an empty window equals CFG at w3 and makes no weak-model calls; Stylus with the default window equals the old behaviour and a narrow window injects only on its steps; and the step-assignment rules (partial steps, ties, nested ranges, gaps, more guiders than steps). The node's sigma graph was tested in ComfyUI's own frontend: growing inputs, Pull sigmas on a real scheduler, dragging, disconnecting a guider, and saving and reloading the workflow. The weekly-scan batch adds checks on MOSS, Qwen-Image 2.1, H3 and LTX-2: the VMG root solver and schedule save / load; a flat schedule equals CFG exactly; Apply CFG Schedule equals the wrapped EMAG guider at the same cfg; identical branches take the no-root fallback; per-caption calibration runs; Late Activation at tau 1 equals the tuned model and at tau 0 the base (to 2e-6); the exact attention entropy matches a direct softmax; a planted reading is recovered by the ridge fit; and recording entropy leaves the output bit-identical. None of this checks image or audio quality, which needs the real checkpoints.
 
 ---------------------
 

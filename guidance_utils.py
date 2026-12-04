@@ -141,3 +141,14 @@ def no_prefix_cache(model_options):
     to["qwen_image21_cache"] = q
     mo["transformer_options"] = to
     return mo
+
+
+RANGED_KEY = "zld_ranged"
+
+
+def ranged(model_options):
+    """
+    True while this model call runs inside a Ranged Guider segment. The Ranged Guider decides
+    which steps a guider owns, so guiders ignore their own start / end windows then.
+    """
+    return bool((model_options or {}).get("transformer_options", {}).get(RANGED_KEY, False))
