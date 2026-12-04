@@ -560,7 +560,8 @@ def h3_split_detail_sample(noise, guider, sampler, sigmas, latent_image, vae, sa
     full_video_y, full_rest = _split_av(y_full)
     if crop_noise == "splat":
         from .splat_resample import noise_from_state, splat_crop_noise
-        e_full = noise_from_state(full_video_y.to(inter, torch.float32), x0_video.to(inter, torch.float32))
+        e_full = noise_from_state(full_video_y.to(inter, torch.float32), x0_video.to(inter, torch.float32),
+                                  sigma=s_split, model=guider.model_patcher.model)
         gen = torch.Generator(device="cpu").manual_seed(int(seed) + 7)
         eps = torch.stack([splat_crop_noise(e_full[:, :, t], lboxes[t], (lh, lw), noise_share, gen) for t in range(T)], 2)
         eps = eps.to(face_x0.dtype)

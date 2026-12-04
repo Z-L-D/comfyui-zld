@@ -763,3 +763,80 @@ class SpeculativeDraftGuider(MultiModelGuider):
               f"{accepted} drafted steps accepted, {rejected} rejected")
         self.stats = {"big": big_calls, "small": small_calls, "accepted": accepted, "rejected": rejected}
         return x
+
+
+# ----------------------------------------------------------------------------
+# Late Activation (base model composes, tuned model refines)
+# ----------------------------------------------------------------------------
+
+def noise_level_t(model_sampling, sigma):
+    """Flow time t in [0, 1] for a sigma: sigma itself for flow (CONST) models, timestep/1000-style otherwise."""
+    import comfy.model_sampling as cms
+    s = float(sigma)
+    if isinstance(model_sampling, cms.CONST):
+        return s
+    try:
+        ts = float(model_sampling.timestep(torch.tensor([s])).flatten()[0])
+        n = len(getattr(model_sampling, "sigmas", [])) or 1000
+        return min(max(ts / max(n - 1, 1), 0.0), 1.0)
+    except Exception:
+        return min(max(s, 0.0), 1.0)
+
+
+def late_activation_alpha(t, tau, ramp):
+    """Weight of the tuned model: 1 for t <= tau, 0 for t >= tau + ramp, linear in between."""
+    if t <= tau + 1e-9:
+        return 1.0
+    if ramp <= 0 or t >= tau + ramp:
+        return 0.0
+    return 1.0 - (t - tau) / ramp
+
+
+class LateActivationGuider(MultiModelGuider):
+    """
+    Late Activation (arXiv 2612.02142). The main model is the tuned one
+    (RL-tuned checkpoint, or base + LoRA); the extra "base" model is the
+    untuned one. Above noise level tau the base model's prediction is used,
+    so each seed keeps the base model's composition and diversity; at and
+    below tau the tuned model takes over from the base model's own state.
+    With ramp > 0 the two x0 predictions are blended linearly over
+    (tau, tau + ramp] (paper: a ramp from 0.93 to 0.99 lands next to tau 0.96).
+    One model pass per step outside the ramp, so no extra cost.
+    """
+
+    def __init__(self, model_patcher, tau, ramp):
+        super().__init__(model_patcher)
+        self.tau = float(tau)
+        self.ramp = float(ramp)
+
+    def on_start(self, sigmas):
+        ms = self.inner_model.model_sampling
+        ts = [noise_level_t(ms, s) for s in sigmas[:-1].tolist()]
+        al = [late_activation_alpha(t, self.tau, self.ramp) for t in ts]
+        base_only = sum(1 for a in al if a <= 0)
+        mixed = sum(1 for a in al if 0 < a < 1)
+        self.counts = [0, 0]
+        msg = f"{LOG}[LateActivation] tau {self.tau:.3f}: first {base_only} of {len(ts)} steps on the base model"
+        if mixed:
+            msg += f", {mixed} blended (ramp {self.ramp:.3f}, 2 model passes each)"
+            if self._shared:
+                msg += "; base and tuned share weights, so each blended step swaps the weight patches twice"
+        print(msg)
+
+    def predict_noise(self, x, timestep, model_options={}, seed=None):
+        t = noise_level_t(self.inner_model.model_sampling, _sig(timestep))
+        a = late_activation_alpha(t, self.tau, self.ramp)
+        mo = no_prefix_cache(model_options)
+        if a >= 1.0:
+            self.counts[0] += 1
+            return self.main_guided(x, timestep, mo, seed)
+        self.counts[1] += 1
+        base = self.extra_guided("base", x, timestep, mo)
+        if a <= 0.0:
+            return base
+        self.counts[0] += 1
+        tuned = self.main_guided(x, timestep, mo, seed)
+        return base + a * (tuned - base)
+
+    def on_end(self):
+        print(f"{LOG}[LateActivation] model calls (guided): tuned {self.counts[0]}, base {self.counts[1]}")

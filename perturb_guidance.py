@@ -382,6 +382,16 @@ class ERGGuider(comfy.samplers.CFGGuider):
         return weak + self.scale * (c - weak)
 
 
+def _scale_attn_input(q, tau):
+    """q * tau for a plain tensor or for ComfyUI's AttentionTensorContainer (newer builds pass q / k / v wrapped
+    in single-owner containers; the result is re-wrapped so the backend still sees three containers)."""
+    if isinstance(q, torch.Tensor):
+        return q * tau
+    if hasattr(q, "take") and hasattr(q, "peek"):
+        return type(q)(q.take() * tau)
+    return q * tau
+
+
 def encode_with_te_temperature(clip, text, tau, skip_layers=1):
     """Encode `text` with the text encoder's self-attention logits scaled by tau (C-ERG)."""
     import importlib
@@ -399,7 +409,7 @@ def encode_with_te_temperature(clip, text, tau, skip_layers=1):
         def shim(q, k, v, *a, **kw):
             counter["n"] += 1
             if counter["n"] > skip_layers:
-                q = q * tau
+                q = _scale_attn_input(q, tau)
             return fn(q, k, v, *a, **kw)
         return shim
 

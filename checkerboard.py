@@ -24,12 +24,28 @@ Attention context on sparse steps (`context`):
   cached_kv  the skipped tokens stay in every attention call as keys / values cached from the last step that
              computed them (RAS, arXiv 2502.10389). Only the queries are sparse. Costs one K and V copy per
              attention layer for the whole image / video (large for long video).
-  pooled_kv  as cached_kv, but the skipped tokens are averaged per 2x2 cell and each pooled key gets a
-             +log(count) logit bias, so its attention mass matches the cell it stands for. About 4x less memory
-             and fewer keys.
-Freezing (early termination) is reversible: a frozen token wakes when it is rescued by the TAA clamp, on every
-full step, and (wake_factor > 0) when the whole image's x0 suddenly moves more than wake_factor x its running
-average change.
+  pooled_kv  pooled ATTENTION over a dense cache: storage is the same per-token K / V cache as cached_kv
+             (refreshed per token, RAS-style); at each sparse attention call the skipped tokens' cached keys /
+             values are averaged per 2x2 cell and each pooled key gets a +log(count) logit bias, so its attention
+             mass matches the cell it stands for. Fewer keys per call, NOT less memory.
+  pooled_cells  compressed storage: only the 2x2 cell means of K / V are kept (about 1/4 of cached_kv's
+             memory), captured on full steps and NOT refreshed on sparse steps (a cell mixes computed and skipped
+             tokens, so its mean cannot be updated from half of them). Skipped tokens are represented by their
+             cell's mean from the last full step, with the same log(count) bias.
+The report prints the peak cache size. Limits of the KV modes: attention calls are matched to the cache by their
+order inside one model call plus the key length and batch size, not by layer name, so they assume every model
+call runs the same attention calls in the same order (one evaluation per sampler step, the same cond / uncond
+batching on every step; multi-evaluation samplers such as Heun or dpmpp_sde, or guiders that change batching
+between steps, can mismatch, and mismatched calls run without the extra context and are counted in the report).
+Masks are extended with zeros (or the bias) over the appended keys; positional embeddings of the cached keys are
+the ones applied when they were captured.
+
+Freezing (early termination) is reversible: a frozen token is still computed on every full step and stays frozen
+only if its x0 is still calm there; it wakes when it is rescued by the TAA clamp, and (wake_factor > 0) when the
+whole image's x0 suddenly moves more than wake_factor x its running average change.
+Rescue budget: when more tokens are flagged than rescue_budget allows, rescue_order "error" keeps the ones with
+the largest clamp displacement ("raster", the original behaviour, keeps the first in raster order).
+clamp "off" reuses the history forecast unclamped (baseline for measuring what the TAA clamp does).
 """
 import copy
 import math
@@ -101,7 +117,7 @@ def _spatial_kernel(radius, sigma_s, device):
 
 
 def reconstruct(fresh, known, guide, h, w, radius=1, sigma_s=1.0, sigma_r=0.5, gamma=1.0,
-                spatial_mix=0.25, chunk_elems=1 << 26):
+                spatial_mix=0.25, chunk_elems=1 << 26, clamp=True):
     """
     fresh [B, Cp, T, N] (valid where known), known [T, N] bool, guide [B, Cp, T, N] or None (history forecast).
     Returns (x0 estimate for every token, clamp displacement [T, N] in channel-std units).
@@ -147,9 +163,12 @@ def reconstruct(fresh, known, guide, h, w, radius=1, sigma_s=1.0, sigma_r=0.5, g
         spatial = torch.where(den > 1e-6, spatial, plain)
         has_nb = cnt > 0
         if g is not None:
-            lo, hi = mean - gamma * std, mean + gamma * std
-            gc = torch.maximum(torch.minimum(g, hi), lo)
-            gc = torch.where(has_nb, gc, g)
+            if clamp:
+                lo, hi = mean - gamma * std, mean + gamma * std
+                gc = torch.maximum(torch.minimum(g, hi), lo)
+                gc = torch.where(has_nb, gc, g)
+            else:
+                gc = g
             est = (1.0 - spatial_mix) * gc + spatial_mix * torch.where(has_nb, spatial, g)
             dd = ((gc - g) / cs).abs().mean(1)                            # [BT, N]
             disp[:, t0:t1] = dd.view(B, tt, N)
@@ -179,8 +198,10 @@ def _extend_mask(mask, n_app, bias_row, dtype):
         m = torch.zeros(m.shape, dtype=dtype, device=m.device).masked_fill(~m, float("-inf"))
     else:
         m = m.to(dtype)
-    while m.ndim < 4:
-        m = m.unsqueeze(0)
+    if m.ndim == 2:            # [Q, K] -> [1, 1, Q, K]
+        m = m.view(1, 1, *m.shape)
+    elif m.ndim == 3:          # [B, Q, K] -> [B, 1, Q, K] (heads broadcast, as attention_pytorch does)
+        m = m.unsqueeze(1)
     app = torch.zeros(*m.shape[:-1], n_app, dtype=dtype, device=m.device)
     if bias_row is not None:
         app = app + bias_row.to(dtype=dtype, device=m.device).view(*([1] * (m.ndim - 1)), n_app)
@@ -190,11 +211,33 @@ def _extend_mask(mask, n_app, bias_row, dtype):
 class KVContext:
     """Per-stream record of each attention call's keys / values for the image / video tokens."""
 
-    def __init__(self):
+    def __init__(self, cells=False):
         self.recs = {}      # stream key -> {call index: {"K", "V", "Lk", "dim"}}
         self.calls = 0      # running call counter inside one forward
         self.injected = 0
         self.missed = 0
+        self.cells = cells  # pooled_cells: store 2x2 cell means only
+        self.cell_all = None  # (cell index per token [n_tok], number of cells), set by the wrapper
+        self.peak_bytes = 0
+
+    def nbytes(self):
+        tot = 0
+        for recs in self.recs.values():
+            for r in recs.values():
+                tot += r["K"].numel() * r["K"].element_size() + r["V"].numel() * r["V"].element_size()
+        return tot
+
+    def _track(self):
+        self.peak_bytes = max(self.peak_bytes, self.nbytes())
+
+    @staticmethod
+    def _cell_mean(t, dim, cell, n_cells):
+        shp = list(t.shape); shp[dim] = n_cells
+        idx = cell.view(*([1] * dim), -1, *([1] * (t.ndim - dim - 1))).expand_as(t)
+        cnt = torch.bincount(cell, minlength=n_cells).to(torch.float32)
+        cs = [1] * t.ndim; cs[dim] = n_cells
+        return (torch.zeros(shp, device=t.device, dtype=torch.float32).scatter_add_(dim, idx, t.float())
+                / cnt.clamp_min(1).view(cs)).to(t.dtype)
 
     def capture_override(self, key, n_tok, prev):
         recs = self.recs.setdefault(key, {})
@@ -207,8 +250,15 @@ class KVContext:
             dim = 2 if kwargs.get("skip_reshape", False) else 1
             Lk = k.shape[dim]
             if Lk >= n_tok and v.shape[dim] == Lk:
-                recs[c] = {"K": k.narrow(dim, Lk - n_tok, n_tok).detach().clone(),
-                           "V": v.narrow(dim, Lk - n_tok, n_tok).detach().clone(), "Lk": Lk, "dim": dim}
+                kk, vv = k.narrow(dim, Lk - n_tok, n_tok).detach(), v.narrow(dim, Lk - n_tok, n_tok).detach()
+                if self.cells and self.cell_all is not None:
+                    cell, nc = self.cell_all
+                    cell = cell.to(kk.device)
+                    recs[c] = {"K": self._cell_mean(kk, dim, cell, nc), "V": self._cell_mean(vv, dim, cell, nc),
+                               "Lk": Lk, "dim": dim, "cells": True}
+                else:
+                    recs[c] = {"K": kk.clone(), "V": vv.clone(), "Lk": Lk, "dim": dim}
+                self._track()
             else:
                 recs.pop(c, None)
             return prev(func, *args, **kwargs) if prev is not None else func(*args, **kwargs)
@@ -235,16 +285,26 @@ class KVContext:
                 self.missed += 1
                 return call(func, *args, **kwargs)
             K, V = rec["K"], rec["V"]
-            ii = inact.to(K.device)
-            k_in = K.index_select(dim, ii).to(k.dtype)
-            v_in = V.index_select(dim, ii).to(v.dtype)
-            # refresh the cache with this step's keys / values for the computed tokens (RAS-style partial update)
-            gi = gidx.to(K.device)
-            K.index_copy_(dim, gi, k.narrow(dim, Lk - n_sub, n_sub).detach().to(K.dtype))
-            V.index_copy_(dim, gi, v.narrow(dim, Lk - n_sub, n_sub).detach().to(V.dtype))
             bias = None
-            if pool is not None:
-                cell, n_cells, counts = pool
+            pool_ = pool
+            if rec.get("cells"):
+                # compressed cache: one mean key / value per cell that holds skipped tokens (from the last full step)
+                cell, n_cells, counts, uniq = pool_
+                uq = uniq.to(K.device)
+                k_in = K.index_select(dim, uq).to(k.dtype)
+                v_in = V.index_select(dim, uq).to(v.dtype)
+                bias = torch.cat([torch.zeros(Lk, device=k.device), counts.to(k.device, torch.float32).log()])
+                pool_ = None
+            else:
+                ii = inact.to(K.device)
+                k_in = K.index_select(dim, ii).to(k.dtype)
+                v_in = V.index_select(dim, ii).to(v.dtype)
+                # refresh the cache with this step's keys / values for the computed tokens (RAS-style partial update)
+                gi = gidx.to(K.device)
+                K.index_copy_(dim, gi, k.narrow(dim, Lk - n_sub, n_sub).detach().to(K.dtype))
+                V.index_copy_(dim, gi, v.narrow(dim, Lk - n_sub, n_sub).detach().to(V.dtype))
+            if pool_ is not None:
+                cell, n_cells, counts = pool_[:3]
                 cell = cell.to(K.device)
                 shp_k = list(k_in.shape); shp_k[dim] = n_cells
                 shp_v = list(v_in.shape); shp_v[dim] = n_cells
@@ -298,11 +358,13 @@ class CheckerState:
         self.plans = {}          # step -> plan (None = full)
         self.hist = {}           # stream key -> dict
         self.rescue = None       # [T, N] bool for the next step
+        self.rescue_score = None # [T, N] clamp displacement behind the rescue flags
         self.force_full = False
         self.last_fresh = None   # [T, N] step index of last fresh compute (min over streams)
         self.last_step = -1
         self.stats = {"tokens": 0, "computed": 0, "steps": 0, "sparse": 0, "err": [], "printed": False, "wakes": 0}
-        self.kv = KVContext() if self.o.get("context", "drop") != "drop" else None
+        ctx = self.o.get("context", "drop")
+        self.kv = KVContext(cells=(ctx == "pooled_cells")) if ctx != "drop" else None
 
     # -- schedule ------------------------------------------------------------------
     def step_of(self, sigma, sample_sigmas):
@@ -361,6 +423,10 @@ class CheckerState:
                 for t in range(T):
                     idx = torch.nonzero(r[t] & ~mask[t]).flatten()
                     if idx.numel() > budget:
+                        if o.get("rescue_order", "error") == "error" and self.rescue_score is not None \
+                                and self.rescue_score.shape == r.shape:
+                            order = torch.argsort(self.rescue_score[t, idx], descending=True, stable=True)
+                            idx = idx[order]
                         r[t] = False
                         r[t, idx[:budget]] = True
                 mask |= r
@@ -369,6 +435,7 @@ class CheckerState:
                     if hst.get("stable") is not None and hst["stable"].shape == r.shape:
                         hst["stable"] = torch.where(r, torch.zeros_like(hst["stable"]), hst["stable"])
         self.rescue = None
+        self.rescue_score = None
         k = int(mask.sum(1).max())
         hs, ws = sub_shape(max(k, 1), h, w)
         ks = hs * ws
@@ -579,6 +646,8 @@ def make_wrapper(state):
         n_tok = T * h * w
         if pl is None:
             if kv is not None:
+                if kv.cells:
+                    kv.cell_all = _cell_index(torch.arange(n_tok), h, w)
                 t2 = dict(topts)
                 t2["optimized_attention_override"] = kv.capture_override(key, n_tok, prev_ov)
                 _set_arg(args, kwargs, to_idx, "transformer_options", t2)
@@ -604,15 +673,11 @@ def make_wrapper(state):
                 keep[gidx] = True
                 inact = torch.nonzero(~keep).flatten()
                 pool = None
-                if o["context"] == "pooled_kv" and inact.numel() > 0:
-                    tt = inact // (h * w)
-                    rem = inact % (h * w)
-                    ci, cj = (rem // w) // 2, (rem % w) // 2
-                    cw = (w + 1) // 2
-                    cell_full = tt * (((h + 1) // 2) * cw) + ci * cw + cj
+                if o["context"] in ("pooled_kv", "pooled_cells") and inact.numel() > 0:
+                    cell_full, _ = _cell_index(inact, h, w)
                     uniq, cell = torch.unique(cell_full, return_inverse=True)
                     counts = torch.bincount(cell, minlength=uniq.numel())
-                    pool = (cell, int(uniq.numel()), counts)
+                    pool = (cell, int(uniq.numel()), counts, uniq)
                 pl["inact"], pl["pool"] = inact, pool
             if pl["inact"].numel() > 0 and key in kv.recs:
                 t2 = dict(topts)
@@ -701,10 +766,15 @@ def make_wrapper(state):
             if o["max_error"] > 0 and err > o["max_error"]:
                 state.force_full = True
         est, disp = reconstruct(full_x0, known, guide, h, w, radius=o["radius"], sigma_s=o["sigma_s"],
-                                sigma_r=o["sigma_r"], gamma=o["clamp_gamma"], spatial_mix=o["spatial_mix"])
+                                sigma_r=o["sigma_r"], gamma=o["clamp_gamma"], spatial_mix=o["spatial_mix"],
+                                clamp=o.get("clamp", True))
         if o["rescue_threshold"] > 0 and guide is not None:
-            r = (disp.cpu() > o["rescue_threshold"]) & ~known
+            dc = disp.cpu().float()
+            r = (dc > o["rescue_threshold"]) & ~known
             state.rescue = r if state.rescue is None else (state.rescue | r)
+            sc = torch.where(r, dc, torch.zeros_like(dc))
+            state.rescue_score = sc if state.rescue_score is None or state.rescue_score.shape != sc.shape \
+                else torch.maximum(state.rescue_score, sc)
         state.update(key, est, known, sigma, step)
         if new_step:
             state.last_fresh = torch.where(known, torch.full_like(state.last_fresh, step), state.last_fresh)
@@ -739,6 +809,16 @@ def _sub_layout(lay, gidx, T, Hs, Ws):
     return new
 
 
+def _cell_index(tok_idx, h, w):
+    """2x2 cell id per global token index (order t, h, w) and the total number of cells."""
+    tt = tok_idx // (h * w)
+    rem = tok_idx % (h * w)
+    ci, cj = (rem // w) // 2, (rem % w) // 2
+    ch, cw = (h + 1) // 2, (w + 1) // 2
+    T = int(tt.max()) + 1 if tok_idx.numel() else 1
+    return tt * (ch * cw) + ci * cw + cj, T * ch * cw
+
+
 def _maybe_report(state, step, n):
     st = state.stats
     if step >= n - 1 and not st["printed"] and st["steps"] > 0:
@@ -749,7 +829,8 @@ def _maybe_report(state, step, n):
         kvs = ""
         if state.kv is not None:
             kvs = (f"; {state.o['context']}: {state.kv.injected} attention calls got the skipped tokens' context"
-                   + (f", {state.kv.missed} did not match and ran without it" if state.kv.missed else ""))
+                   + (f", {state.kv.missed} did not match and ran without it" if state.kv.missed else "")
+                   + f"; KV cache peak {state.kv.peak_bytes / 2 ** 20:.1f} MiB")
         wk = f"; {st['wakes']} global wakes" if st.get("wakes") else ""
         print(f"{LOG} {st['sparse']} of {st['steps']} steps sparse; computed {100 * frac:.0f}% of the image tokens{es}{kvs}{wk}")
 
@@ -757,14 +838,14 @@ def _maybe_report(state, step, n):
 def patch_model(model, pattern="checkerboard", full_first=2, full_last=2, refresh_every=4, forecast=0.5,
                 clamp_gamma=1.0, spatial_mix=0.5, sigma_r=0.5, radius=1, rescue_threshold=1.5,
                 rescue_budget=0.05, max_error=0.0, freeze_tol=0.0, freeze_sigma=0.3, max_fraction=0.9,
-                context="drop", pattern_lock=False, wake_factor=0.0):
+                context="drop", pattern_lock=False, wake_factor=0.0, rescue_order="error", clamp=True):
     opts = dict(pattern=pattern, full_first=int(full_first), full_last=int(full_last),
                 refresh_every=int(refresh_every), forecast=float(forecast), clamp_gamma=float(clamp_gamma),
                 spatial_mix=float(spatial_mix), sigma_r=float(sigma_r), sigma_s=1.0, radius=int(radius),
                 rescue_threshold=float(rescue_threshold), rescue_budget=float(rescue_budget),
                 max_error=float(max_error), freeze_tol=float(freeze_tol), freeze_sigma=float(freeze_sigma),
                 max_fraction=float(max_fraction), context=str(context), pattern_lock=bool(pattern_lock),
-                wake_factor=float(wake_factor))
+                wake_factor=float(wake_factor), rescue_order=str(rescue_order), clamp=bool(clamp))
     fam = detect_family(model.model.diffusion_model)
     if fam is None:
         print(f"{LOG} {type(model.model.diffusion_model).__name__} is not supported (Qwen-Image 2.1, LTX-2, "

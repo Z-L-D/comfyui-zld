@@ -1806,11 +1806,11 @@ class SeedPruningSampler:
             "candidates": ("INT", {"default": 8, "min": 1, "max": 64,
                 "tooltip": "Seeds tried at the start (PSP: 2N). Candidate 0 is the workflow's own noise; the others are seed + offset."}),
             "schedule": (SCHEDULES, {"default": SCHEDULES[0],
-                "tooltip": "PSP: prune at 25% and 50% of the steps. TTSnap / DOG-Trim: prune every 20%."}),
+                "tooltip": "PSP: prune at 25% and 50% of the steps. TTSnap / DOG-Trim: prune every 20%. LiveSeed: prune at 10% and 20% (use with the attention entropy scorer)."}),
             "keep_ratio": ("FLOAT", {"default": 0.5, "min": 0.1, "max": 0.9, "step": 0.05,
                 "tooltip": "Fraction of candidates kept at each prune point."}),
             "scorer": (SCORERS, {"default": SCORERS[0],
-                "tooltip": "How candidates are ranked from their x0 prediction. latent detail: no decode, fastest. decoded detail: VAE decode + image sharpness. clip vision reference: decode + CLIP-vision similarity to reference_image."}),
+                "tooltip": "How candidates are ranked from their x0 prediction. latent detail: no decode, fastest. decoded detail: VAE decode + image sharpness. clip vision reference: decode + CLIP-vision similarity to reference_image. attention entropy (LiveSeed): ranks by the model's own attention entropy in the early steps, with weights fitted by LiveSeed Calibrate Sampler (needs a profile for this model)."}),
         }, "optional": {
             "vae": ("VAE",),
             "clip_vision": ("CLIP_VISION",),
@@ -1820,6 +1820,8 @@ class SeedPruningSampler:
             "commit": ("BOOLEAN", {"default": True,
                 "tooltip": "With cache_threshold > 0: re-run the winning candidate from its start at full compute, so caching only affects the search, not the output."}),
             "recycler": ("ZLD_RECYCLER", {"tooltip": "GEARS recycling: pruned candidates are re-noised (and optionally given a repaired prompt) and put back in the pool instead of being dropped."}),
+            "liveseed_profile": ("STRING", {"default": "default", "tooltip": "attention entropy (LiveSeed) scorer only: the profile written by LiveSeed Calibrate Sampler on this model."}),
+            "query_rows": ("INT", {"default": 256, "min": 16, "max": 65536, "tooltip": "LiveSeed scorer only: query rows per attention call used for the entropy. Keep it equal to the calibration's."}),
         }}
 
     RETURN_TYPES = ("SAMPLER",)
@@ -1828,9 +1830,14 @@ class SeedPruningSampler:
     DESCRIPTION = "Test-time seed search with early pruning (Progressive Seed Pruning / TTSnap), with optional cached drafts (CachedSearch) and candidate recycling (GEARS). Cost is about candidates x the first segment, shrinking at each prune."
 
     def get(self, sampler, candidates, schedule, keep_ratio, scorer, vae=None, clip_vision=None, reference_image=None,
-            cache_threshold=0.0, commit=True, recycler=None):
+            cache_threshold=0.0, commit=True, recycler=None, liveseed_profile="default", query_rows=256):
         from .seed_search import SeedPruningSampler as Impl, Scorer
-        return (Impl(sampler, candidates, schedule, keep_ratio, Scorer(scorer, None, vae, clip_vision, reference_image),
+        if "LiveSeed" in scorer:
+            from .liveseed import LiveSeedScorer
+            sc = LiveSeedScorer(liveseed_profile.strip() or "default", query_rows)
+        else:
+            sc = Scorer(scorer, None, vae, clip_vision, reference_image)
+        return (Impl(sampler, candidates, schedule, keep_ratio, sc,
                      cache_threshold=cache_threshold, commit=commit, recycler=recycler),)
 
 
@@ -2734,7 +2741,7 @@ class EncapsulatedVideoRefine:
 
 def _scorer_inputs():
     from .seed_search import SCORERS
-    return (SCORERS, {"default": SCORERS[0],
+    return ([s for s in SCORERS if "LiveSeed" not in s], {"default": SCORERS[0],
         "tooltip": "How candidates are ranked from their x0 prediction (local proxies for the papers' reward models). latent detail: no decode. decoded detail: VAE decode + sharpness. clip vision reference: decode + CLIP-vision similarity to reference_image."})
 
 
@@ -3505,6 +3512,10 @@ class SplatResampleLatent:
         }, "optional": {
             "leak_lowfreq": ("FLOAT", {"default": 0.0, "min": 0.0, "max": 1.0, "step": 0.05,
                 "tooltip": "The noise part (noisy - denoised) is only white if the clean estimate is good; late handoffs carry image structure in it. This moves that fraction of the excess low-frequency energy into the clean part before resampling, so structure is resampled as image, not as noise. 0 = off. The log prints the measured whiteness either way."}),
+            "sigmas": ("SIGMAS", {"tooltip": "The schedule that produced 'noisy' (e.g. SplitSigmas high_sigmas); its last value is the handoff sigma. Needed for theoretical normalisation and the match check."}),
+            "model": ("MODEL", {"tooltip": "The model that produced 'noisy' (for its noise parameterisation and latent format). Needed for theoretical normalisation and the match check."}),
+            "normalization": (["empirical", "theoretical"], {"default": "empirical",
+                "tooltip": "empirical: standardise the noise part per sample and channel from its own statistics (the original behaviour, needs nothing else). theoretical: exact noise scale from the model's parameterisation and the handoff sigma (needs sigmas and model); the log then reports how well noisy and denoised match."}),
         }}
 
     RETURN_TYPES = ("LATENT", "LATENT")
@@ -3516,13 +3527,19 @@ class SplatResampleLatent:
                    "with add_noise off and the rest of the schedule.")
 
     def resample(self, noisy, denoised, crop_x, crop_y, crop_w, crop_h, scale, noise_mode, clean_filter, seed,
-                 leak_lowfreq=0.0):
+                 leak_lowfreq=0.0, sigmas=None, model=None, normalization="empirical"):
         from .splat_resample import splat_resample
         y, x0 = noisy["samples"], denoised["samples"]
         if getattr(y, "is_nested", False):
             raise ValueError("[SplatResample] AV latents are not supported; split the video part out first.")
+        sig = None
+        if sigmas is not None and sigmas.numel() > 0:
+            sig = float(sigmas.flatten()[-1])
+        if normalization == "theoretical" and (sig is None or model is None):
+            raise ValueError("[SplatResample] theoretical normalisation needs the sigmas and model inputs connected")
         yo, xo = splat_resample(y, x0, crop_x, crop_y, crop_w, crop_h, scale, noise_mode, clean_filter, seed,
-                                leak=leak_lowfreq)
+                                leak=leak_lowfreq, sigma=sig, model=model.model if model is not None else None,
+                                normalization=normalization)
         a = noisy.copy(); a.pop("noise_mask", None); a["samples"] = yo
         b = denoised.copy(); b.pop("noise_mask", None); b["samples"] = xo
         return (a, b)
@@ -3546,6 +3563,12 @@ class SamplerSecantTeleport:
         }, "optional": {
             "time_term": ("BOOLEAN", {"default": False,
                 "tooltip": "Also fit how the denoiser drifts with the noise level itself (D depends on x and sigma), so the jump no longer credits all change to the state. Off = the original fit."}),
+            "fit_mode": (["auto", "state", "state_time", "time_only"], {"default": "auto",
+                "tooltip": "auto: follow time_term (state, or state_time when on). state: D changes with x only (original). state_time: x and sigma. time_only: D drifts with sigma only (a cheap ablation)."}),
+            "precision": (["fp64_svd", "fp32_gram"], {"default": "fp64_svd",
+                "tooltip": "fp64_svd: the original fit (float64 SVD of latent-sized history). fp32_gram: float32 for every latent-sized product, float64 only for small matrices; much less memory and time on large latents."}),
+            "rejected_in_fit": ("BOOLEAN", {"default": True,
+                "tooltip": "Use the model call at a rolled-back landing as an extra (off-trajectory) fit sample. On = original behaviour."}),
         }}
 
     RETURN_TYPES = ("SAMPLER",)
@@ -3553,15 +3576,16 @@ class SamplerSecantTeleport:
     CATEGORY = "ZLD/sampling/solvers"
     DESCRIPTION = ("Secant Teleport: fits a low-rank affine model of the denoiser from recent steps and jumps several "
                    "steps at once by solving it exactly; the landing point is checked against a real call and the "
-                   "jump is rolled back if it misses. Any model.")
+                   "jump is rolled back if it misses. Previews / callbacks fire only for real model calls. Any model.")
 
     def get(self, max_span, tolerance, warmup_steps, final_real_steps, end_percent, history, rank, ridge,
-            time_term=False):
+            time_term=False, fit_mode="auto", precision="fp64_svd", rejected_in_fit=True):
         from .flow_solvers import sample_secant_teleport
         return (comfy.samplers.KSAMPLER(sample_secant_teleport, extra_options={
             "max_span": max_span, "tolerance": tolerance, "warmup": warmup_steps, "final_real": final_real_steps,
             "end_percent": end_percent, "history": history, "max_rank": rank, "ridge": ridge,
-            "time_term": bool(time_term)}),)
+            "time_term": bool(time_term), "fit_mode": fit_mode, "precision": precision,
+            "rejected_in_fit": bool(rejected_in_fit)}),)
 
 
 class SamplerCATFlow:
@@ -3578,20 +3602,24 @@ class SamplerCATFlow:
             "max_steps": ("INT", {"default": 60, "min": 2, "max": 500, "tooltip": "Safety cap on model calls; the last allowed step jumps to sigma 0."}),
             "norm": (["paper", "rms"], {"default": "paper",
                 "tooltip": "paper: full-latent L2 norm as in the paper (lambda depends on resolution). rms: divided by sqrt(latent size), so one lambda carries across resolutions (re-tune lambda)."}),
+        }, "optional": {
+            "mode": (["zld", "paper_reference"], {"default": "zld",
+                "tooltip": "paper_reference: the paper's algorithm only (full L2 norm; the norm input is ignored). zld: honours the norm option. Both start at the first and stop at the last sigma of the SIGMAS input."}),
         }}
 
     RETURN_TYPES = ("SAMPLER",)
     FUNCTION = "get"
     CATEGORY = "ZLD/sampling/solvers"
     DESCRIPTION = ("CAT-Flow (arXiv 2609.01746): Euler with training-free, curvature-adaptive step sizes for flow models. "
-                   "Picks its own steps from sigma_max to 0 and ignores the rest of the SIGMAS input. A baseline to "
+                   "Runs from the first to the last sigma of the SIGMAS input (so split schedules chain) and picks its own "
+                   "steps in between. Non-flow models fall back to plain Euler on the given sigmas. A baseline to "
                    "compare Secant Teleport against at equal model calls.")
 
-    def get(self, variant, lam, beta, min_step, warmup_steps, max_steps, norm):
+    def get(self, variant, lam, beta, min_step, warmup_steps, max_steps, norm, mode="zld"):
         from .flow_solvers import sample_cat_flow
         return (comfy.samplers.KSAMPLER(sample_cat_flow, extra_options={
             "variant": variant, "lam": lam, "beta": beta, "dt_min": min_step, "warmup": warmup_steps,
-            "max_steps": max_steps, "norm": norm}),)
+            "max_steps": max_steps, "norm": norm, "mode": mode}),)
 
 
 class CheckerboardSplatSampler:
@@ -3620,12 +3648,16 @@ class CheckerboardSplatSampler:
                 "tooltip": "Early termination: tokens whose x0 changed less than this (relative) on two fresh computes in a row stop being computed until the next full step. 0 = off."}),
             "freeze_below_sigma": ("FLOAT", {"default": 0.3, "min": 0.0, "max": 1.0, "step": 0.01, "tooltip": "Freezing only applies below this sigma."}),
         }, "optional": {
-            "context": (["drop", "pooled_kv", "cached_kv"], {"default": "drop",
-                "tooltip": "What the computed tokens attend to on sparse steps. drop: only the other computed tokens (cheapest; the old behaviour). cached_kv: every skipped token too, through keys/values cached from its last compute (RAS-style; one K+V copy per attention layer, large for long video). pooled_kv: skipped tokens averaged per 2x2 cell with a log(count) logit bias (about 4x less memory, uses PyTorch SDPA for those calls)."}),
+            "context": (["drop", "pooled_kv", "cached_kv", "pooled_cells"], {"default": "drop",
+                "tooltip": "What the computed tokens attend to on sparse steps. drop: only the other computed tokens (cheapest; the old behaviour). cached_kv: every skipped token too, through keys/values cached from its last compute (RAS-style; one K+V copy per attention layer, large for long video). pooled_kv: the same dense cache, but skipped tokens are averaged per 2x2 cell at attention time with a log(count) logit bias (fewer keys per call, same memory as cached_kv; uses PyTorch SDPA for those calls). pooled_cells: stores only the 2x2 cell means (about 1/4 of cached_kv's memory), refreshed on full steps only. The report prints the cache's peak size."}),
             "pattern_lock": ("BOOLEAN", {"default": False,
                 "tooltip": "Keep the same tokens computed on every sparse step (fixed anchors, like JiT) instead of rotating the pattern. Use it to test whether rotation causes flicker or oscillation."}),
             "wake_factor": ("FLOAT", {"default": 0.0, "min": 0.0, "max": 20.0, "step": 0.1,
                 "tooltip": "Freezing only: wake every frozen token when the average x0 change of the computed tokens jumps above this many times its running average (a late global change). 0 = off."}),
+            "rescue_order": (["error", "raster"], {"default": "error",
+                "tooltip": "When more tokens are flagged for rescue than the budget allows: error keeps the ones the TAA clamp moved most; raster keeps the first in raster order (the original behaviour, biased toward the top of the frame)."}),
+            "clamp": ("BOOLEAN", {"default": True,
+                "tooltip": "TAA neighbourhood clamp of the history. Off = reuse the history forecast unclamped (a baseline for measuring what the clamp does; rescue then never triggers)."}),
         }}
 
     RETURN_TYPES = ("MODEL",)
@@ -3633,17 +3665,20 @@ class CheckerboardSplatSampler:
     CATEGORY = "ZLD/model_patches"
     DESCRIPTION = ("Checkerboard Splat: on sparse steps the model only computes a rotating subset of the image / video "
                    "tokens (at their true RoPE positions) and the rest are rebuilt in x0 space from history and an "
-                   "edge-aware neighbour fill. Works with any sampler and guider.")
+                   "edge-aware neighbour fill. Meant for samplers with one model call per step (euler, dpmpp_2m, ...); "
+                   "multi-evaluation samplers work but their extra calls share the step's plan, and the KV context "
+                   "modes may skip mismatched calls (counted in the report).")
 
     def patch(self, model, pattern, full_first, full_last, refresh_every, forecast, clamp_gamma, spatial_mix,
               edge_sigma, rescue_threshold, max_error, freeze_tolerance, freeze_below_sigma,
-              context="drop", pattern_lock=False, wake_factor=0.0):
+              context="drop", pattern_lock=False, wake_factor=0.0, rescue_order="error", clamp=True):
         from .checkerboard import patch_model
         return (patch_model(model, pattern=pattern, full_first=full_first, full_last=full_last,
                             refresh_every=refresh_every, forecast=forecast, clamp_gamma=clamp_gamma,
                             spatial_mix=spatial_mix, sigma_r=edge_sigma, rescue_threshold=rescue_threshold,
                             max_error=max_error, freeze_tol=freeze_tolerance, freeze_sigma=freeze_below_sigma,
-                            context=context, pattern_lock=pattern_lock, wake_factor=wake_factor),)
+                            context=context, pattern_lock=pattern_lock, wake_factor=wake_factor,
+                            rescue_order=rescue_order, clamp=clamp),)
 
 
 
@@ -3654,6 +3689,223 @@ class CheckerboardSplatSampler:
 # :: 
 # :: ==========================================================================
 # :: ==========================================================================
+
+# :: ==========================================================================
+# :: ==========================================================================
+# ::
+# :: Variance-Matched Guidance (VMG): calibrate, load, guider, apply
+# ::
+# :: ==========================================================================
+# :: ==========================================================================
+
+def _vmg_shape_inputs():
+    return {
+        "mode": (["schedule", "constant"], {"default": "schedule",
+            "tooltip": "schedule: w(sigma) fitted at every noise level (paper Eq. 19). constant: one scale for the whole run (Eq. 21), which the paper shows lands near each model's published cfg."}),
+        "multiplier": ("FLOAT", {"default": 1.0, "min": 0.0, "max": 5.0, "step": 0.01,
+            "tooltip": "Scales the fitted cfg. 1.0 = the variance-matched value. Below 1 trades prompt strength for variety (FID-optimal scales are lower, about 0.4x on SD3.5-M)."}),
+        "cfg_min": ("FLOAT", {"default": 1.0, "min": 0.0, "max": 100.0, "step": 0.1,
+            "tooltip": "Clamp for the fitted cfg (some high-noise levels can have no real root or a very large one)."}),
+        "cfg_max": ("FLOAT", {"default": 15.0, "min": 0.0, "max": 100.0, "step": 0.1,
+            "tooltip": "Upper clamp for the fitted cfg."}),
+    }
+
+
+class VMGCalibrate:
+    @classmethod
+    def INPUT_TYPES(cls):
+        return {"required": {
+            "model": ("MODEL",),
+            "positive": ("CONDITIONING", {"tooltip": "Prompt used for every calibration latent when no captions are given. Captions matching each image are better (the paper conditions each x0 on its own caption)."}),
+            "negative": ("CONDITIONING", {"tooltip": "The unconditional / negative branch you will sample with."}),
+            "latent": ("LATENT", {"tooltip": "Calibration set: a batch of VAE-encoded REAL images (or videos) at the resolution you generate at. Paper: 256 photos give a constant within +-0.06 on SD3.5-M; 16-32 is a rough first fit."}),
+            "sigmas": ("SIGMAS", {"tooltip": "The schedule you will sample with (same scheduler, steps, shift). w is fitted at each of its noise levels."}),
+            "seed": ("INT", {"default": 0, "min": 0, "max": 0xffffffffffffffff, "tooltip": "Seed for the calibration noise."}),
+            "noise_draws": ("INT", {"default": 1, "min": 1, "max": 16, "tooltip": "Noise draws per example per level. More draws steady a fit from few examples."}),
+            "batch_size": ("INT", {"default": 4, "min": 1, "max": 64, "tooltip": "Examples per model call (forced to 1 for MiniMax H3 and when captions are used)."}),
+            "max_examples": ("INT", {"default": 0, "min": 0, "max": 100000, "tooltip": "Use only the first N latents. 0 = all."}),
+            "save_name": ("STRING", {"default": "", "tooltip": "If set, the fit is saved to output/zld_vmg/<name>.json for Load CFG Schedule, so calibration runs once per model + resolution + schedule."}),
+        }, "optional": {
+            "clip": ("CLIP", {"tooltip": "Text encoder for per-image captions."}),
+            "captions": ("STRING", {"multiline": True, "default": "", "tooltip": "One caption per line, in the same order as the latent batch. Needs clip. Empty = use positive for every image."}),
+        }}
+
+    RETURN_TYPES = ("ZLD_CFG_SCHEDULE", "FLOAT", "STRING")
+    RETURN_NAMES = ("schedule", "constant_cfg", "report")
+    FUNCTION = "calibrate"
+    CATEGORY = "ZLD/sampling/guiders"
+    DESCRIPTION = "Variance-Matched Guidance calibration (arXiv 2611.34801): noises real latents at each sampler level and solves for the cfg that makes the guided prediction as varied as the data. No sampling; 2 model calls per example per level."
+
+    def calibrate(self, model, positive, negative, latent, sigmas, seed, noise_draws, batch_size, max_examples, save_name,
+                  clip=None, captions=""):
+        import comfy.samplers, comfy.sample
+        from .vmg import VMGCalibrationSampler
+        per = None
+        lines = [l.strip() for l in (captions or "").splitlines() if l.strip()]
+        if lines:
+            if clip is None:
+                raise ValueError("[ZLD][VMG] captions need a clip input to encode them.")
+            per = [clip.encode_from_tokens_scheduled(clip.tokenize(l)) for l in lines]
+        g = comfy.samplers.CFGGuider(model)
+        g.set_conds(positive, negative)
+        g.set_cfg(2.0)
+        smp = VMGCalibrationSampler(noise_draws, batch_size, per, seed, max_examples)
+        lat = comfy.sample.fix_empty_latent_channels(model, latent["samples"], latent.get("downscale_ratio_spacial", None),
+                                                     latent.get("downscale_ratio_temporal", None))
+        if getattr(lat, "is_nested", False):
+            import comfy.nested_tensor
+            noise = comfy.nested_tensor.NestedTensor([torch.zeros_like(t) for t in lat.unbind()])
+        else:
+            noise = torch.zeros_like(lat)
+        g.sample(noise, lat, smp, sigmas, seed=seed, disable_pbar=True)
+        sched = smp.result
+        rep = sched.report()
+        if save_name.strip():
+            p = sched.save(save_name.strip())
+            rep += f"\nsaved to {p}"
+        print(rep)
+        return (sched, sched.w_const, rep)
+
+
+class LoadCFGSchedule:
+    @classmethod
+    def INPUT_TYPES(cls):
+        return {"required": {"name": ("STRING", {"default": "", "tooltip": "Name given to VMG Calibrate's save_name (output/zld_vmg/<name>.json)."})}}
+
+    RETURN_TYPES = ("ZLD_CFG_SCHEDULE", "FLOAT", "STRING")
+    RETURN_NAMES = ("schedule", "constant_cfg", "report")
+    FUNCTION = "load"
+    CATEGORY = "ZLD/sampling/guiders"
+    DESCRIPTION = "Loads a cfg schedule saved by VMG Calibrate."
+
+    def load(self, name):
+        from .vmg import CFGSchedule
+        s = CFGSchedule.load(name.strip())
+        return (s, s.w_const, s.report())
+
+
+class VMGGuider:
+    @classmethod
+    def INPUT_TYPES(cls):
+        d = {"model": ("MODEL",), "positive": ("CONDITIONING",), "negative": ("CONDITIONING",),
+             "schedule": ("ZLD_CFG_SCHEDULE",)}
+        d.update(_vmg_shape_inputs())
+        return {"required": d}
+
+    RETURN_TYPES = ("GUIDER",)
+    FUNCTION = "get_guider"
+    CATEGORY = "ZLD/sampling/guiders"
+    DESCRIPTION = "CFG with the variance-matched scale from VMG Calibrate, per noise level or constant. No tuning knob besides an optional multiplier."
+
+    def get_guider(self, model, positive, negative, schedule, mode, multiplier, cfg_min, cfg_max):
+        from .vmg import ScheduledCFGGuider, shaped
+        g = ScheduledCFGGuider(model, shaped(schedule, mode, multiplier, cfg_min, cfg_max))
+        g.set_conds(positive, negative)
+        g.set_cfg(schedule.w_const)
+        return (g,)
+
+
+class ApplyCFGSchedule:
+    @classmethod
+    def INPUT_TYPES(cls):
+        d = {"guider": ("GUIDER", {"tooltip": "Any CFG-based guider (EMAG, EMASync, TrajCFG, MotionCFG, plain CFG...). Its cfg value is replaced at every model call."}),
+             "schedule": ("ZLD_CFG_SCHEDULE",)}
+        d.update(_vmg_shape_inputs())
+        return {"required": d}
+
+    RETURN_TYPES = ("GUIDER",)
+    FUNCTION = "apply"
+    CATEGORY = "ZLD/sampling/guiders"
+    DESCRIPTION = "Drives another guider's cfg with a VMG schedule (e.g. EMAG with variance-matched cfg). Only the cfg term changes; the guider's own extra scales (EMAG scale etc.) stay as set."
+
+    def apply(self, guider, schedule, mode, multiplier, cfg_min, cfg_max):
+        from .vmg import apply_schedule, shaped
+        if not hasattr(guider, "cfg"):
+            raise ValueError("[ZLD][VMG] this guider has no cfg attribute to schedule.")
+        return (apply_schedule(guider, shaped(schedule, mode, multiplier, cfg_min, cfg_max)),)
+
+
+# :: ==========================================================================
+# :: ==========================================================================
+# ::
+# :: Late Activation Guider
+# ::
+# :: ==========================================================================
+# :: ==========================================================================
+
+class LateActivationGuider:
+    @classmethod
+    def INPUT_TYPES(cls):
+        return {"required": {
+            "model_tuned": ("MODEL", {"tooltip": "The tuned model: an RL-tuned checkpoint, or the base model with a LoRA applied (LoraLoader output)."}),
+            "model_base": ("MODEL", {"tooltip": "The same model without the tuning / LoRA. Must share the latent space."}),
+            "positive": ("CONDITIONING",), "negative": ("CONDITIONING",),
+            "cfg": ("FLOAT", {"default": 4.0, "min": 0.0, "max": 100.0, "step": 0.1, "round": 0.01, "tooltip": "CFG for the tuned model."}),
+            "cfg_base": ("FLOAT", {"default": -1.0, "min": -1.0, "max": 100.0, "step": 0.1, "round": 0.01,
+                "tooltip": "CFG for the base model's steps. -1 = same as cfg."}),
+            "tau": ("FLOAT", {"default": 0.96, "min": 0.0, "max": 1.0, "step": 0.005,
+                "tooltip": "Noise level (flow time t; sigma on flow models) at which the tuned model takes over. Paper on SD3.5-M, 40 steps: 0.96 (first 5 steps base) keeps 96% of the reward gain with 25% more diversity; 0.85 (first 14) keeps the base layout but about 21% of the gain. 1.0 = tuned model throughout."}),
+            "ramp": ("FLOAT", {"default": 0.0, "min": 0.0, "max": 0.5, "step": 0.005,
+                "tooltip": "Blend width above tau: the tuned weight goes from 0 at tau+ramp to 1 at tau. 0 = hard switch (paper default). Steps inside the ramp run both models."}),
+        }, "optional": {
+            "positive_base": ("CONDITIONING", {"tooltip": "Prompt for the base model if it needs a different one (e.g. no LoRA trigger word). Default: positive."}),
+            "negative_base": ("CONDITIONING", {"tooltip": "Default: negative."}),
+        }}
+
+    RETURN_TYPES = ("GUIDER",)
+    FUNCTION = "get_guider"
+    CATEGORY = "ZLD/sampling/guiders"
+    DESCRIPTION = "Late Activation (arXiv 2612.02142): the base model composes the image at high noise and the tuned model / LoRA takes over below tau. Restores the variety a reward-tuned or style LoRA collapses, at no extra cost."
+
+    def get_guider(self, model_tuned, model_base, positive, negative, cfg, cfg_base, tau, ramp,
+                   positive_base=None, negative_base=None):
+        from .multi_model import LateActivationGuider as Impl
+        g = Impl(model_tuned, tau, ramp)
+        g.set_conds(positive, negative)
+        g.set_cfg(cfg)
+        g.add_extra("base", model_base, positive_base, negative_base, cfg if cfg_base < 0 else cfg_base)
+        return (g,)
+
+
+# :: ==========================================================================
+# :: ==========================================================================
+# ::
+# :: LiveSeed Calibrate Sampler
+# ::
+# :: ==========================================================================
+# :: ==========================================================================
+
+class LiveSeedCalibrateSampler:
+    @classmethod
+    def INPUT_TYPES(cls):
+        from .seed_search import SCORERS
+        return {"required": {
+            "sampler": ("SAMPLER",),
+            "candidates": ("INT", {"default": 10, "min": 2, "max": 64, "tooltip": "Seeds per prompt, all run to the end (paper: 10)."}),
+            "max_step_fraction": ("FLOAT", {"default": 0.25, "min": 0.02, "max": 1.0, "step": 0.01,
+                "tooltip": "Record entropy up to this fraction of the steps. The Seed Pruning exits must fall inside it (paper reads steps 1-12 of 30-50)."}),
+            "judge": ([s for s in SCORERS if "LiveSeed" not in s], {"default": "decoded detail",
+                "tooltip": "What 'better' means for the calibration: the score of each finished candidate. The paper used HPSv2.1; these are the pack's local proxies."}),
+            "profile_name": ("STRING", {"default": "default", "tooltip": "Saved to output/zld_liveseed/<name>.json. Run many prompts into the same name (paper: 200 prompts)."}),
+            "reset_profile": ("BOOLEAN", {"default": False, "tooltip": "Start the profile over instead of adding this prompt's pool."}),
+            "query_rows": ("INT", {"default": 256, "min": 16, "max": 65536,
+                "tooltip": "Query rows per attention call used for the entropy (evenly spaced). More = closer to the full mean, slower."}),
+        }, "optional": {
+            "vae": ("VAE",), "clip_vision": ("CLIP_VISION",), "reference_image": ("IMAGE",),
+        }}
+
+    RETURN_TYPES = ("SAMPLER",)
+    FUNCTION = "get"
+    CATEGORY = "ZLD/sampling/samplers"
+    DESCRIPTION = "LiveSeed calibration (arXiv 2612.00114): runs N seeds to the end, records early attention entropy, rates the results with a judge and adds the pool to a profile. Returns the judge's best seed. The Seed Pruning Sampler's LiveSeed scorer fits its weights from this profile."
+
+    def get(self, sampler, candidates, max_step_fraction, judge, profile_name, reset_profile, query_rows,
+            vae=None, clip_vision=None, reference_image=None):
+        from .liveseed import LiveSeedCalibrationSampler as Impl
+        from .seed_search import Scorer
+        return (Impl(sampler, candidates, max_step_fraction, Scorer(judge, None, vae, clip_vision, reference_image),
+                     profile_name.strip() or "default", reset_profile, query_rows),)
+
 
 NODE_CLASS_MAPPINGS = {
     # Guiders (architecture-agnostic, now H3-aware)
@@ -3737,6 +3989,12 @@ NODE_CLASS_MAPPINGS = {
     "SamplerSecantTeleport": SamplerSecantTeleport,
     "SamplerCATFlow": SamplerCATFlow,
     "CheckerboardSplatSampler": CheckerboardSplatSampler,
+    "VMGCalibrate": VMGCalibrate,
+    "LoadCFGSchedule": LoadCFGSchedule,
+    "VMGGuider": VMGGuider,
+    "ApplyCFGSchedule": ApplyCFGSchedule,
+    "LateActivationGuider": LateActivationGuider,
+    "LiveSeedCalibrateSampler": LiveSeedCalibrateSampler,
 }
 
 NODE_DISPLAY_NAME_MAPPINGS = {
@@ -3813,4 +4071,10 @@ NODE_DISPLAY_NAME_MAPPINGS = {
     "SamplerSecantTeleport": "Sampler Secant Teleport",
     "SamplerCATFlow": "Sampler CAT-Flow (curvature-adaptive steps)",
     "CheckerboardSplatSampler": "Checkerboard Splat Sampler",
+    "VMGCalibrate": "VMG Calibrate (variance-matched cfg)",
+    "LoadCFGSchedule": "Load CFG Schedule",
+    "VMGGuider": "CFG Guider (Variance-Matched)",
+    "ApplyCFGSchedule": "Apply CFG Schedule to Guider",
+    "LateActivationGuider": "Late Activation Guider",
+    "LiveSeedCalibrateSampler": "LiveSeed Calibrate Sampler",
 }

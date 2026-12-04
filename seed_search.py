@@ -27,8 +27,8 @@ from .guidance_utils import split
 
 LOG = "[ZLD][SeedPruning]"
 
-SCHEDULES = ["PSP (25% / 50%)", "TTSnap (every 20%)", "Best-of-N (score at the end)"]
-SCORERS = ["latent detail", "decoded detail", "clip vision reference"]
+SCHEDULES = ["PSP (25% / 50%)", "TTSnap (every 20%)", "Best-of-N (score at the end)", "LiveSeed early exits (10% / 20%)"]
+SCORERS = ["latent detail", "decoded detail", "clip vision reference", "attention entropy (LiveSeed)"]
 
 
 def _laplacian_energy(t):
@@ -94,6 +94,8 @@ def _segments(total, schedule, n0, keep_ratio):
     pts = []
     if schedule.startswith("PSP"):
         fr = [0.25, 0.5]
+    elif schedule.startswith("LiveSeed"):
+        fr = [0.1, 0.2]
     elif schedule.startswith("Best-of-N"):
         fr = []
     else:
@@ -123,6 +125,9 @@ class SeedPruningSampler(WrappedSampler):
         self.tau = float(cache_threshold)
         self.commit = commit
         self.recycler = recycler
+        from .liveseed import LiveSeedScorer
+        self.liveseed = scorer if isinstance(scorer, LiveSeedScorer) else None
+        self._rec = None
 
     def _run(self, model_wrap, sig, extra_args, x_start, latent_image, denoise_mask, first, store, callback, offset,
              disable_pbar):
@@ -146,6 +151,11 @@ class SeedPruningSampler(WrappedSampler):
         g = ms.inverse_noise_scaling(sig[-1:].to(y.device), torch.ones_like(y))
         return y / g
 
+    def _score_pool(self, model_wrap, cands, end, sigmas, shapes):
+        if self.liveseed is not None:
+            return self.liveseed.score_pool(self._rec, [c["id"] for c in cands], end - 1 if end > 0 else 0, sigmas)
+        return [self._score(model_wrap, c["x0"], shapes) for c in cands]
+
     def _score(self, model_wrap, x0, shapes):
         if isinstance(self.scorer, Scorer):
             return self.scorer(x0, shapes, model_wrap.inner_model)
@@ -158,6 +168,8 @@ class SeedPruningSampler(WrappedSampler):
         ea["seed"] = seed + c["id"]
         store = {}
         mw = c["cache"] if cached and c.get("cache") is not None else model_wrap
+        if self._rec is not None:
+            self._rec.set_candidate(c["id"])
         with positive_as(model_wrap, c.get("cond")):
             x = self._run(mw, sigmas[start:end + 1], ea, c["x"], latent_image, denoise_mask, start == 0 and not c.get("restarted"),
                           store, callback, start, disable_pbar)
@@ -172,6 +184,12 @@ class SeedPruningSampler(WrappedSampler):
             # different prompts / skipped calls per candidate: Qwen-Image 2.1's prefix cache can't follow them
             extra_args = dict(extra_args, model_options=no_prefix_cache(extra_args.get("model_options", {})))
         total = len(sigmas) - 1
+        if self.liveseed is not None:
+            last_exit = max([e for e, _ in _segments(total, self.schedule, self.n0, self.keep_ratio)[:-1]] or [total])
+            self._rec = self.liveseed.recorder(max(0, last_exit - 1))
+            extra_args = dict(extra_args, model_options=self._rec.install(no_prefix_cache(extra_args.get("model_options", {}))))
+            if self.tau > 0:
+                print(f"{LOG} LiveSeed scorer with the draft cache: skipped calls record no readings")
         seed = int(extra_args.get("seed", 0) or 0)
         shapes = getattr(model_wrap.inner_model, "latent_shapes", None)
         ms = model_wrap.inner_model.model_sampling
@@ -195,8 +213,8 @@ class SeedPruningSampler(WrappedSampler):
                                                 denoise_mask, callback if c is cands[0] and not cached else None,
                                                 disable_pbar, seed, cached)
             if end < total or len(cands) > 1:
-                for c in cands:
-                    c["score"] = self._score(model_wrap, c["x0"], shapes)
+                for c, sc in zip(cands, self._score_pool(model_wrap, cands, end, sigmas, shapes)):
+                    c["score"] = sc
                 cands.sort(key=lambda c: -c["score"])
                 print(f"{LOG} step {end}/{total}: " + ", ".join(f"#{c['id']}={c['score']:.4f}" for c in cands)
                       + f" -> keep {keep}")
@@ -228,6 +246,7 @@ class SeedPruningSampler(WrappedSampler):
                                  disable_pbar, seed)
                 print(f"{LOG} committed: re-ran candidate #{best['id']} without the cache")
         print(f"{LOG} winner: candidate #{best['id']} (seed offset {best['id']})")
+        self._rec = None
         return ms.inverse_noise_scaling(sigmas[-1:].to(x.device), x)
 
     def _replay(self, model_wrap, best, sigmas, extra_args, latent_image, denoise_mask, callback, disable_pbar, seed):

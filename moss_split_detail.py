@@ -442,7 +442,7 @@ def moss_split_detail_sample(noise, moss_guider, klein_guider, sampler, sigmas, 
         crop_x0 = vae.encode(crop_img[..., :3]).to(inter, torch.float32)
     if crop_noise_mode == "splat":
         from .splat_resample import noise_from_state, splat_crop_noise
-        eps = noise_from_state(y.to(inter), x0_split.to(inter))
+        eps = noise_from_state(y.to(inter), x0_split.to(inter), sigma=s_split, model=moss_guider.model_patcher.model)
         gen = torch.Generator(device="cpu").manual_seed(int(seed) + 7)
         crop_noise = splat_crop_noise(eps, lbox, (lh0, lw0), noise_share, gen).to(crop_x0.dtype)
         print(f"{LOG} crop noise: splat-resampled from the full frame (share {noise_share:.2f})")

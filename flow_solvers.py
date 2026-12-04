@@ -91,27 +91,55 @@ def sample_lookahead_lookback(model, x, sigmas, extra_args=None, callback=None, 
 # rolled back, a plain Euler step is taken instead and the span is halved; otherwise the span grows.
 
 
-def _secant_fit(xs, ds, ts, x_k, d_k, t_k, max_rank, ridge, time_term=False):
+def _secant_fit(xs, ds, ts, x_k, d_k, t_k, max_rank, ridge, time_term=False, fit_mode=None, precision="fp64_svd"):
     """xs, ds: lists of flat float32 tensors (history, excluding the current point); ts: their tau = ln sigma.
-    Returns (U, G, c) or None. c (the denoiser's drift per unit tau) is None without the time term."""
+    fit_mode: "state" (D = D_k + G a), "state_time" (+ c dtau), "time_only" (D = D_k + c dtau); None = from
+    time_term. precision: "fp64_svd" (original: thin SVD of the full dX in float64) or "fp32_gram" (float32 for
+    every latent-sized product, float64 only for the p x p Gram matrix and the r x r solves).
+    Returns (U, G, c, info) or None; U / G are None in time_only, c is None without a time column."""
     if not xs:
         return None
+    if fit_mode is None:
+        fit_mode = "state_time" if time_term else "state"
+    big = torch.float64 if precision == "fp64_svd" else torch.float32
     dX = torch.stack([x - x_k for x in xs], 1)  # [N, p]
     dD = torch.stack([d - d_k for d in ds], 1)
     dT = torch.tensor([t - t_k for t in ts], dtype=torch.float64, device=dX.device)
     norms = dX.norm(dim=0)
     keep = norms > 1e-6 * max(1.0, float(x_k.norm()))
+    if fit_mode == "time_only":
+        keep = dT.abs() > 1e-9
     if int(keep.sum()) == 0:
         return None
     dX, dD, dT = dX[:, keep], dD[:, keep], dT[keep]
-    # orthonormal basis of the dx's (thin SVD keeps the best-conditioned directions)
-    U, S, _ = torch.linalg.svd(dX.double(), full_matrices=False)
-    r = int(min(max_rank, int((S > S[0] * 1e-4).sum())))
-    if r == 0:
-        return None
-    U = U[:, :r]
-    A = U.t() @ dX.double()                       # [r, p]
-    if time_term and dT.abs().max() > 1e-9:
+    info = {"p": int(dX.shape[1]), "max_dtau": float(dT.abs().max()) if dT.numel() else 0.0}
+    if fit_mode == "time_only":
+        # D(tau) ~ D_k + c (tau - tau_k): per-element least squares along the time column only
+        den = float((dT * dT).sum())
+        lam = ridge * den / max(1, dT.numel()) + 1e-12
+        c = (dD.to(big) @ dT.to(big)) / (den + lam)
+        info["cond"] = 1.0
+        return None, None, c, info
+    if precision == "fp64_svd":
+        # orthonormal basis of the dx's (thin SVD keeps the best-conditioned directions)
+        U, S, _ = torch.linalg.svd(dX.double(), full_matrices=False)
+        r = int(min(max_rank, int((S > S[0] * 1e-4).sum())))
+        if r == 0:
+            return None
+        U = U[:, :r]
+        A = U.t() @ dX.double()                       # [r, p]
+    else:
+        Gm = (dX.t() @ dX).double()                   # p x p Gram matrix (float32 product)
+        ev, V = torch.linalg.eigh(Gm)
+        ev, V = ev.flip(0), V.flip(1)
+        # float32 Gram entries are good to ~1e-7 of the largest: keep eigenvalues above 1e-6 of it
+        r = int(min(max_rank, int((ev > ev[0].clamp_min(1e-30) * 1e-6).sum())))
+        if r == 0 or float(ev[0]) <= 0:
+            return None
+        sq = ev[:r].clamp_min(1e-30).sqrt()
+        U = dX @ (V[:, :r] / sq.view(1, -1)).to(dX.dtype)   # [N, r] float32, orthonormal up to float32 rounding
+        A = sq.view(-1, 1) * V[:, :r].t()             # = U^T dX exactly, [r, p] float64
+    if fit_mode == "state_time" and dT.abs().max() > 1e-9:
         # D(x, tau) ~ D_k + G a + c (tau - tau_k): regress on [a; dtau] with rows scaled to unit RMS so the ridge
         # treats the time column like the state columns (along one trajectory they are nearly collinear)
         Aa = torch.cat([A, dT.view(1, -1)], 0)
@@ -119,53 +147,81 @@ def _secant_fit(xs, ds, ts, x_k, d_k, t_k, max_rank, ridge, time_term=False):
         An = Aa / rs.view(-1, 1)
         AAt = An @ An.t()
         lam = ridge * float(torch.trace(AAt)) / (r + 1) + 1e-12
-        Gn = dD.double() @ An.t() @ torch.linalg.inv(AAt + lam * torch.eye(r + 1, dtype=AAt.dtype, device=AAt.device))
-        Ga = Gn / rs.view(1, -1)
-        return U, Ga[:, :r], Ga[:, r]
+        Mreg = AAt + lam * torch.eye(r + 1, dtype=AAt.dtype, device=AAt.device)
+        info["cond"] = float(torch.linalg.cond(Mreg))
+        if precision == "fp64_svd":
+            Gn = dD.double() @ An.t() @ torch.linalg.inv(Mreg)
+        else:
+            Wt = torch.linalg.solve(Mreg, An).t()     # [p, r+1] = An^T Mreg^-1 (Mreg symmetric)
+            Gn = dD @ Wt.to(dD.dtype)
+        Ga = Gn / rs.view(1, -1).to(Gn.dtype)
+        return U, Ga[:, :r], Ga[:, r], info
     AAt = A @ A.t()
     lam = ridge * float(torch.trace(AAt)) / r + 1e-12
-    G = dD.double() @ A.t() @ torch.linalg.inv(AAt + lam * torch.eye(r, dtype=AAt.dtype, device=AAt.device))
-    return U, G, None                             # [N, r], [N, r] (float64)
+    Mreg = AAt + lam * torch.eye(r, dtype=AAt.dtype, device=AAt.device)
+    info["cond"] = float(torch.linalg.cond(Mreg))
+    if precision == "fp64_svd":
+        G = dD.double() @ A.t() @ torch.linalg.inv(Mreg)
+    else:
+        G = dD @ torch.linalg.solve(Mreg, A).t().to(dD.dtype)
+    return U, G, None, info                           # [N, r], [N, r]
 
 
 def _secant_jump(x_k, d_k, U, G, s_k, s_t, c=None):
     """Exact solution of the affine model from sigma s_k to s_t (both > 0). Returns x(s_t) (flat).
-    With c, the denoiser also drifts linearly in tau: D = D_k + G a + c (tau - tau_k)."""
+    With c, the denoiser also drifts linearly in tau: D = D_k + G a + c (tau - tau_k). U = None: time only.
+    Latent-sized products run in U's dtype (float64 for the original fit, float32 for fp32_gram); the small
+    (2r+2) x (2r+2) system is always float64."""
     dtau = math.log(s_t / s_k)
+    p_ = math.exp(dtau) - 1.0 - dtau                  # dp/ds = p + s
+    if U is None:
+        big = c.dtype if c is not None else torch.float32
+        xd = (x_k - d_k).to(big)
+        e = xd * (math.exp(dtau) - 1.0)
+        if c is not None:
+            e = e - c.to(big) * p_
+        if not bool(torch.isfinite(e).all()):
+            return None
+        return (x_k.to(big) + e).to(x_k.dtype)
+    big = U.dtype
     r = U.shape[1]
-    xd = (x_k - d_k).double()
-    g = U.t() @ xd                                # [r]
-    M = U.t() @ G                                 # [r, r]
+    xd = (x_k - d_k).to(big)
+    g = (U.t() @ xd).double()                         # [r]
+    M = (U.t() @ G.to(big)).double()                  # [r, r]
     I = torch.eye(r, dtype=torch.float64, device=U.device)
-    n = 2 * r + 2                                 # state [a, q, s, 1]
+    n = 2 * r + 2                                     # state [a, q, s, 1]
     Z = torch.zeros(n, n, dtype=torch.float64, device=U.device)
     Z[:r, :r] = I - M
     Z[:r, n - 1] = g
     Z[r:2 * r, :r] = I
     Z[r:2 * r, r:2 * r] = I
-    Z[2 * r, n - 1] = 1.0                         # ds/dtau = 1
+    Z[2 * r, n - 1] = 1.0                             # ds/dtau = 1
     if c is not None:
-        Z[:r, 2 * r] = -(U.t() @ c)
+        Z[:r, 2 * r] = -(U.t() @ c.to(big)).double()
     E = torch.linalg.matrix_exp(Z * dtau)
     z0 = torch.zeros(n, dtype=torch.float64, device=U.device)
     z0[n - 1] = 1.0
     z = E @ z0
-    a, q = z[:r], z[r:2 * r]
-    h = xd - U @ g                                # P_perp (x_k - D_k)
-    Kq = -(G @ q - U @ (U.t() @ (G @ q)))         # -P_perp G q
+    a, q = z[:r].to(big), z[r:2 * r].to(big)
+    h = xd - U @ g.to(big)                            # P_perp (x_k - D_k)
+    Gq = G.to(big) @ q
+    Kq = -(Gq - U @ (U.t() @ Gq))                     # -P_perp G q
     e = U @ a + h * (math.exp(dtau) - 1.0) + Kq
     if c is not None:
-        p_ = math.exp(dtau) - 1.0 - dtau          # dp/ds = p + s
-        e = e - (c - U @ (U.t() @ c)) * p_
+        cb = c.to(big)
+        e = e - (cb - U @ (U.t() @ cb)) * p_
     if not bool(torch.isfinite(e).all()):
         return None
-    return (x_k.double() + e).to(x_k.dtype)
+    return (x_k.to(big) + e).to(x_k.dtype)
 
 
 def _secant_predict(d_k, U, G, x_k, x, c=None, dtau=0.0):
-    pred = d_k.double() + G @ (U.t() @ (x - x_k).double())
+    big = U.dtype if U is not None else (c.dtype if c is not None else torch.float32)
+    pred = d_k.to(big)
+    if U is not None:
+        pred = pred + G.to(big) @ (U.t() @ (x - x_k).to(big))
     if c is not None:
-        pred = pred + c * dtau
+        pred = pred + c.to(big) * dtau
     return pred.to(d_k.dtype)
 
 
@@ -183,7 +239,12 @@ def _accept_report(log):
 @torch.no_grad()
 def sample_secant_teleport(model, x, sigmas, extra_args=None, callback=None, disable=None,
                            max_span=4, tolerance=0.05, warmup=3, final_real=2, end_percent=0.85,
-                           history=5, max_rank=4, ridge=1e-3, time_term=False):
+                           history=5, max_rank=4, ridge=1e-3, time_term=False, fit_mode="auto",
+                           precision="fp64_svd", rejected_in_fit=True):
+    """Callbacks fire only for real model evaluations (the steps a jump skips get none; the progress bar still
+    advances). The final log counts observations by kind: exact (real calls on the trajectory), rejected (real
+    calls at a landing that was rolled back) and skipped (schedule steps covered by an accepted jump)."""
+    fm = None if fit_mode in (None, "auto") else fit_mode
     extra_args = {} if extra_args is None else extra_args
     s_in = x.new_ones([x.shape[0]])
     n = len(sigmas) - 1
@@ -193,6 +254,7 @@ def sample_secant_teleport(model, x, sigmas, extra_args=None, callback=None, dis
     jlog = []        # (sigma at jump start, accepted)
     span = 2
     calls = accepted = rejected = skipped = 0
+    cond_max, extrap_max = 1.0, 0.0
     last_tp = min(int(round(end_percent * n)), n - final_real)
 
     def eval_at(xx, i):
@@ -221,7 +283,7 @@ def sample_secant_teleport(model, x, sigmas, extra_args=None, callback=None, dis
             lands, fits = [], []
             for b in range(B):
                 fit = _secant_fit([h[0][b] for h in hist], [h[1][b] for h in hist], [h[2] for h in hist],
-                                  xf[b], df[b], math.log(s), max_rank, ridge, time_term)
+                                  xf[b], df[b], math.log(s), max_rank, ridge, time_term, fm, precision)
                 if fit is None:
                     lands = None
                     break
@@ -229,6 +291,9 @@ def sample_secant_teleport(model, x, sigmas, extra_args=None, callback=None, dis
                 if xl is None:
                     lands = None
                     break
+                cond_max = max(cond_max, fit[3].get("cond", 1.0))
+                if fit[3].get("max_dtau", 0) > 0:
+                    extrap_max = max(extrap_max, abs(math.log(s_t / s)) / fit[3]["max_dtau"])
                 lands.append(xl)
                 fits.append(fit)
             if lands is not None:
@@ -244,10 +309,7 @@ def sample_secant_teleport(model, x, sigmas, extra_args=None, callback=None, dis
                 err = max(errs)
                 jlog.append((s, err <= tolerance))
                 if err <= tolerance:
-                    # report the skipped steps for progress / previews
-                    if callback is not None:
-                        for j in range(i + 1, tgt):
-                            callback({"x": x_land, "i": j, "sigma": sigmas[j], "sigma_hat": sigmas[j], "denoised": d_land})
+                    # no callbacks for the skipped steps: nothing was evaluated there
                     hist.append((xf, df, math.log(s)))
                     hist = hist[-history:]
                     x, d = x_land, d_land
@@ -260,9 +322,10 @@ def sample_secant_teleport(model, x, sigmas, extra_args=None, callback=None, dis
                 else:
                     rejected += 1
                     span = max(2, span // 2)
-                    # the rejected landing is still a true sample of the denoiser: keep it for the fit
-                    hist.append((x_land.reshape(B, -1).float(), dlf, math.log(s_t)))
-                    hist = hist[-history:]
+                    if rejected_in_fit:
+                        # the rejected landing is still a true sample of the denoiser: keep it for the fit
+                        hist.append((x_land.reshape(B, -1).float(), dlf, math.log(s_t)))
+                        hist = hist[-history:]
         if jumped:
             continue
         # plain Euler step
@@ -274,9 +337,13 @@ def sample_secant_teleport(model, x, sigmas, extra_args=None, callback=None, dis
         if i < n:
             d = eval_at(x, i)
     pbar.close()
+    mode_s = fm or ("state_time" if time_term else "state")
     print(f"[ZLD][SecantTeleport] {calls} model calls for {n} steps: {accepted} jumps accepted "
-          f"({skipped} steps skipped), {rejected} rejected" + (" [time term on]" if time_term else "")
-          + _accept_report(jlog))
+          f"({skipped} steps skipped), {rejected} rejected [fit {mode_s}, {precision}]" + _accept_report(jlog))
+    print(f"[ZLD][SecantTeleport] observations: {calls - rejected} exact, {rejected} rejected landings"
+          f"{' (used in the fit)' if rejected_in_fit else ''}, {skipped} skipped steps (no callback); "
+          f"max regression condition number {cond_max:.3g}, max extrapolation {extrap_max:.2f}x the fitted "
+          f"sigma range (log scale)")
     return x
 
 
@@ -290,29 +357,66 @@ def sample_secant_teleport(model, x, sigmas, extra_args=None, callback=None, dis
 #   dt <- clip(dt, dt_min, 1 - t);  x <- x + dt u     (explicit Euler, one model call per step)
 # The paper uses the full-latent L2 norm (no division by the dimension); norm="rms" divides by sqrt(dim) so one
 # lambda works across resolutions. The first `warmup` steps use dt_min (the paper's warm-up; we use it instead
-# of Alg. 2's t = 0 rescaling). Only sigmas[0] of the incoming schedule is used: the sampler picks its own steps.
+# of Alg. 2's t = 0 rescaling).
+#
+# Schedule: the sampler integrates from sigmas[0] to sigmas[-1] of the incoming SIGMAS and picks its own steps in
+# between (the intermediate values are ignored). A partial schedule (e.g. SplitSigmas high_sigmas) therefore stops
+# exactly at its last sigma, so the output chains with the next sampler; only a schedule that ends at 0 takes the
+# final x = x0 step. mode "paper_reference" fixes the paper's choices (full L2 norm, explicit Euler, clip to the
+# remaining interval) and ignores `norm`; mode "zld" honours `norm`. If max_steps runs out before the end, the last
+# allowed step jumps to the end and the log says so (budget_exhausted).
+
+
+def _model_sampling_of(model):
+    """The comfy model_sampling object behind a KSAMPLER's model argument, or None."""
+    m = model
+    for _ in range(4):
+        ms = getattr(m, "model_sampling", None)
+        if ms is not None:
+            return ms
+        m = getattr(m, "inner_model", None)
+        if m is None:
+            return None
+    return None
+
 
 @torch.no_grad()
 def sample_cat_flow(model, x, sigmas, extra_args=None, callback=None, disable=None,
-                    variant="OV", lam=1.75, beta=0.3, dt_min=0.01, warmup=2, max_steps=60, norm="paper"):
+                    variant="OV", lam=1.75, beta=0.3, dt_min=0.01, warmup=2, max_steps=60, norm="paper",
+                    mode="zld"):
     extra_args = {} if extra_args is None else extra_args
     s_in = x.new_ones([x.shape[0]])
-    s0 = float(sigmas[0])
+    s0, s_end = float(sigmas[0]), float(sigmas[-1])
+    ms = _model_sampling_of(model)
+    flow_ok = True
+    why = ""
+    if ms is not None:
+        import comfy.model_sampling as cms
+        if not isinstance(ms, cms.CONST):
+            flow_ok, why = False, f"model sampling is {type(ms).__name__}, not rectified flow (CONST)"
     if s0 > 1.0 + 1e-4:
-        print(f"[ZLD][CATFlow] sigma_max {s0:.3f} > 1: not a flow model schedule; running plain Euler on the given sigmas")
+        flow_ok, why = False, f"sigma_max {s0:.3f} > 1, not a flow schedule"
+    if s_end >= s0:
+        flow_ok, why = False, "the schedule does not decrease"
+    if not flow_ok:
+        print(f"[ZLD][CATFlow] {why}; running plain Euler on the given sigmas instead")
         for i in trange(len(sigmas) - 1, disable=disable):
             d = model(x, sigmas[i] * s_in, **extra_args)
             if callback is not None:
                 callback({"x": x, "i": i, "sigma": sigmas[i], "sigma_hat": sigmas[i], "denoised": d})
             x = d if float(sigmas[i + 1]) == 0 else x + (sigmas[i + 1] - sigmas[i]) * (x - d) / sigmas[i]
         return x
+    if mode == "paper_reference":
+        norm = "paper"
     nd = float(x[0].numel())
     nrm = (lambda v: float(v.float().norm()) / math.sqrt(nd)) if norm == "rms" else (lambda v: float(v.float().norm()))
     t = 1.0 - s0
+    t_end = 1.0 - s_end
     u_prev = None
     dt_prev = None
     m1 = m2 = None
     steps = []
+    exhausted = False
     pbar = trange(max_steps, disable=disable)
     for k in range(max_steps):
         sigma = 1.0 - t
@@ -331,18 +435,25 @@ def sample_cat_flow(model, x, sigmas, extra_args=None, callback=None, disable=No
             dt = lam / max(a, 1e-12)
         else:
             dt = lam / math.sqrt(max(nrm((m2 - m1 * m1).clamp_min(0)), 1e-24))
-        if k == max_steps - 1:
-            dt = 1.0 - t
-        dt = min(max(dt, dt_min), 1.0 - t)
+        dt = min(max(dt, dt_min), t_end - t)
+        if k == max_steps - 1 and t_end - (t + dt) > 1e-6:
+            exhausted = True
+            dt = t_end - t
         steps.append(dt)
         pbar.update(1)
-        if 1.0 - (t + dt) <= 1e-6:
-            x = d                                   # last step lands on sigma = 0: x = x0 estimate
+        if t_end - (t + dt) <= 1e-6:
+            if s_end <= 0.0:
+                x = d                               # lands on sigma = 0: x = x0 estimate (same as Euler)
+            else:
+                x = x + (t_end - t) * u             # stop exactly at the schedule's last sigma
+            t = t_end
             break
         x = x + dt * u
         u_prev, dt_prev = u, dt
         t += dt
     pbar.close()
-    print(f"[ZLD][CATFlow] CAT-{variant}: {len(steps)} model calls; sigma 1->0 in steps of "
-          f"{min(steps):.3f}..{max(steps):.3f}")
+    print(f"[ZLD][CATFlow] CAT-{variant} ({mode}, norm {norm}): {len(steps)} model calls; sigma {s0:.3f}->{s_end:.3f} "
+          f"in steps of {min(steps):.3f}..{max(steps):.3f}"
+          + (f"; budget_exhausted: max_steps {max_steps} ran out, the last step was forced to the end "
+             f"({steps[-1]:.3f})" if exhausted else ""))
     return x
