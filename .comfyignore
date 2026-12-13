@@ -1,0 +1,5 @@
+# Dev-only files kept out of the published archive (gitignore syntax)
+tests/
+tools/
+*.patch
+__pycache__/

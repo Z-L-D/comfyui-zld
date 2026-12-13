@@ -37,8 +37,9 @@ def _rel_l1(a, b):
 
 class RACFGCacheGuider(comfy.samplers.CFGGuider):
     def __init__(self, model_patcher, threshold=0.3, warmup_steps=2, final_full_steps=1, max_skips=4, ema=0.5,
-                 rho_init=0.5):
+                 rho_init=0.5, log_tag=""):
         super().__init__(model_patcher)
+        self.log_tag = str(log_tag or "")
         self.threshold = threshold
         self.warmup = warmup_steps
         self.final_full = final_full_steps
@@ -140,8 +141,16 @@ class RACFGCacheGuider(comfy.samplers.CFGGuider):
 
     def _summary(self):
         if self.calls:
-            print(f"{LOG} {self.full}/{self.calls} calls ran the model "
-                  f"(saved {100.0 * (1 - self.full / self.calls):.0f}% of model calls), rho={self.rho:.2f}")
+            msg = (f"{LOG} {self.full}/{self.calls} calls ran the model "
+                   f"(saved {100.0 * (1 - self.full / self.calls):.0f}% of model calls), rho={self.rho:.2f}")
+            print(msg)
+            if self.log_tag:
+                from .runlog import emit
+                emit(self.log_tag, "RACFGCacheGuider", msg, compute_fraction=self.full / self.calls,
+                     metrics={"calls": self.calls, "calls_full": self.full, "rho": self.rho,
+                              "err_scale_cond": self.a_c, "err_scale_uncond": self.a_u},
+                     settings={"threshold": self.threshold, "warmup_steps": self.warmup,
+                               "final_full_steps": self.final_full, "max_skips": self.max_skips, "cfg": self.cfg})
 
     def inner_sample(self, *args, **kwargs):
         self._reset()

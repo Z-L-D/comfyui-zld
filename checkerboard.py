@@ -211,7 +211,9 @@ def _extend_mask(mask, n_app, bias_row, dtype):
 class KVContext:
     """Per-stream record of each attention call's keys / values for the image / video tokens."""
 
-    def __init__(self, cells=False):
+    def __init__(self, cells=False, rank=0):
+        self.rank = int(rank) if not cells else 0
+        self.lr_err = []
         self.recs = {}      # stream key -> {call index: {"K", "V", "Lk", "dim"}}
         self.calls = 0      # running call counter inside one forward
         self.injected = 0
@@ -224,7 +226,8 @@ class KVContext:
         tot = 0
         for recs in self.recs.values():
             for r in recs.values():
-                tot += r["K"].numel() * r["K"].element_size() + r["V"].numel() * r["V"].element_size()
+                for t in (r["K"], r["V"]):
+                    tot += t.nbytes() if isinstance(t, LowRank) else t.numel() * t.element_size()
         return tot
 
     def _track(self):
@@ -256,6 +259,13 @@ class KVContext:
                     cell = cell.to(kk.device)
                     recs[c] = {"K": self._cell_mean(kk, dim, cell, nc), "V": self._cell_mean(vv, dim, cell, nc),
                                "Lk": Lk, "dim": dim, "cells": True}
+                elif self.rank > 0:
+                    # Checkerboard 2: keep the full-step keys / values as a rank-r factorisation (LiteCa's
+                    # observation that cached DiT features are low rank), rows rebuilt on demand
+                    K_lr, V_lr = LowRank(kk, self.rank), LowRank(vv, self.rank)
+                    if len(self.lr_err) < 64:
+                        self.lr_err.append(0.5 * (K_lr.rel_err + V_lr.rel_err))
+                    recs[c] = {"K": K_lr, "V": V_lr, "Lk": Lk, "dim": dim, "lowrank": True}
                 else:
                     recs[c] = {"K": kk.clone(), "V": vv.clone(), "Lk": Lk, "dim": dim}
                 self._track()
@@ -287,7 +297,12 @@ class KVContext:
             K, V = rec["K"], rec["V"]
             bias = None
             pool_ = pool
-            if rec.get("cells"):
+            if rec.get("lowrank"):
+                ii = inact.to(k.device)
+                k_in = K.rows(ii).to(k.dtype)
+                v_in = V.rows(ii).to(v.dtype)
+                # no partial refresh in low-rank mode: the cache is rebuilt on the next full step
+            elif rec.get("cells"):
                 # compressed cache: one mean key / value per cell that holds skipped tokens (from the last full step)
                 cell, n_cells, counts, uniq = pool_
                 uq = uniq.to(K.device)
@@ -305,12 +320,12 @@ class KVContext:
                 V.index_copy_(dim, gi, v.narrow(dim, Lk - n_sub, n_sub).detach().to(V.dtype))
             if pool_ is not None:
                 cell, n_cells, counts = pool_[:3]
-                cell = cell.to(K.device)
+                cell = cell.to(k_in.device)
                 shp_k = list(k_in.shape); shp_k[dim] = n_cells
                 shp_v = list(v_in.shape); shp_v[dim] = n_cells
                 idx_k = cell.view(*([1] * dim), -1, *([1] * (k_in.ndim - dim - 1))).expand_as(k_in)
                 idx_v = cell.view(*([1] * dim), -1, *([1] * (v_in.ndim - dim - 1))).expand_as(v_in)
-                cnt = counts.to(K.device, torch.float32)
+                cnt = counts.to(k_in.device, torch.float32)
                 cshape = [1] * k_in.ndim; cshape[dim] = n_cells
                 k_in = (torch.zeros(shp_k, device=k.device, dtype=torch.float32).scatter_add_(dim, idx_k, k_in.float())
                         / cnt.view(cshape)).to(k.dtype)
@@ -343,6 +358,115 @@ class KVContext:
         return override
 
 
+class LowRank:
+    """Rank-r factorisation of a key / value tensor [..., L, D] along D: X ~ U P^T + mu (PCA per leading index)."""
+
+    def __init__(self, X, rank):
+        Xf = X.float()
+        self.dtype = X.dtype
+        self.mu = Xf.mean(-2, keepdim=True)
+        Xc = Xf - self.mu
+        D = Xc.shape[-1]
+        r = int(min(rank, D))
+        G = Xc.transpose(-1, -2) @ Xc                                     # [..., D, D]
+        evals, evecs = torch.linalg.eigh(G)
+        self.P = evecs[..., -r:].contiguous()                              # top-r directions
+        self.U = (Xc @ self.P).to(X.dtype)                                 # [..., L, r]
+        self.P = self.P.to(X.dtype)
+        tot = float(evals.clamp_min(0).sum())
+        self.rel_err = math.sqrt(max(0.0, tot - float(evals[..., -r:].clamp_min(0).sum())) / max(tot, 1e-12))
+        self.shape = X.shape
+
+    def rows(self, idx):
+        u = self.U.index_select(-2, idx.to(self.U.device))
+        return (u.float() @ self.P.float().transpose(-1, -2) + self.mu).to(self.dtype)
+
+    def nbytes(self):
+        return sum(t.numel() * t.element_size() for t in (self.U, self.P, self.mu))
+
+
+class RefKV:
+    """Checkerboard 2, role-aware (DnA): keys / values of MiniMax H3 reference and keyframe rows, captured on
+    the steps that compute them and prepended to every attention call on the steps that leave them out."""
+
+    def __init__(self):
+        self.recs = {}
+        self.calls = 0
+        self.injected = 0
+
+    def capture_override(self, key, rows, prev):
+        recs = self.recs.setdefault(key, {})
+        self.calls = 0
+
+        def override(func, *args, **kwargs):
+            c = self.calls
+            self.calls += 1
+            q, k, v = args[0], args[1], args[2]
+            dim = 2 if kwargs.get("skip_reshape", False) else 1
+            if k.shape[dim] > int(rows.max()):
+                r = rows.to(k.device)
+                recs[c] = (k.index_select(dim, r).detach().clone(), v.index_select(dim, r).detach().clone(), dim)
+            return prev(func, *args, **kwargs) if prev is not None else func(*args, **kwargs)
+        return override
+
+    def inject_override(self, key, prev):
+        recs = self.recs.get(key, {})
+        self.calls = 0
+
+        def override(func, *args, **kwargs):
+            c = self.calls
+            self.calls += 1
+            rec = recs.get(c)
+            if rec is not None and kwargs.get("mask", args[4] if len(args) > 4 else None) is None:
+                K, V, dim = rec
+                if K.shape[0] == args[1].shape[0]:
+                    args = list(args)
+                    # prepended, so the target video stays the last rows of the key sequence
+                    args[1] = torch.cat([K.to(args[1].dtype), args[1]], dim)
+                    args[2] = torch.cat([V.to(args[2].dtype), args[2]], dim)
+                    self.injected += 1
+            return prev(func, *args, **kwargs) if prev is not None else func(*args, **kwargs)
+        return override
+
+
+COND_KINDS = ("cond", "cond_audio", "ref_img", "ref_audio")
+
+
+def h3_cond_rows(lay):
+    rows = [torch.arange(a, b) for a, b, kind in lay.segments if kind in COND_KINDS]
+    return torch.cat(rows) if rows else None
+
+
+def h3_drop_cond(lay):
+    """H3 PackedLayout without the reference / keyframe rows (their positions are not reused)."""
+    keep_rows = []
+    segs = []
+    off = 0
+    for a, b, kind in lay.segments:
+        if kind in COND_KINDS:
+            continue
+        keep_rows.append(torch.arange(a, b))
+        segs.append((off, off + (b - a), kind))
+        off += b - a
+    keep = torch.cat(keep_rows)
+    new = copy.copy(lay)
+    new.position_ids = lay.position_ids[keep]
+    va = next(s for s in segs if s[2] == "video")
+    vid_rows = torch.arange(va[0], va[1])
+    au = [s for s in segs if s[2] == "audio"]
+    new.img_pos = vid_rows
+    new.img_update = torch.ones(vid_rows.numel(), dtype=torch.bool)
+    if au:
+        new.audio_pos = torch.arange(au[0][0], au[0][1])
+        new.audio_update = torch.ones(au[0][1] - au[0][0], dtype=torch.bool)
+    else:
+        new.audio_pos = torch.zeros(0, dtype=torch.long)
+        new.audio_update = torch.zeros(0, dtype=torch.bool)
+    new.seq_len = off
+    new.segments = segs
+    return new
+
+
 # ----------------------------------------------------------------------------
 # per-run state
 # ----------------------------------------------------------------------------
@@ -351,6 +475,24 @@ class CheckerState:
     def __init__(self, opts):
         self.o = opts
         self.reset()
+        self.estra = None
+        if opts.get("key_density", 0.0) > 0:
+            from . import estra as _estra
+            self.estra = _estra.ESTRAState(density=opts["key_density"], min_tokens=opts.get("key_min_tokens", 4096))
+
+    def ref_compute(self, i, n):
+        """Checkerboard 2 role-aware: whether the reference / keyframe rows are run on step i (else their
+        cached keys / values stand in). Run on the first full steps, the last full steps and every
+        ref_refresh steps in between."""
+        if i in self.ref_steps:
+            return self.ref_steps[i]
+        k = max(1, int(self.o.get("ref_refresh", 0)))
+        last = max((s for s, c in self.ref_steps.items() if c and s < i), default=None)
+        c = (i < max(1, self.o["full_first"]) or i >= n - self.o["full_last"] or last is None or i - last >= k)
+        self.ref_steps[i] = c
+        if not c:
+            self.stats["ref_skipped"] += 1
+        return c
 
     def reset(self):
         self.sched = None
@@ -364,7 +506,10 @@ class CheckerState:
         self.last_step = -1
         self.stats = {"tokens": 0, "computed": 0, "steps": 0, "sparse": 0, "err": [], "printed": False, "wakes": 0}
         ctx = self.o.get("context", "drop")
-        self.kv = KVContext(cells=(ctx == "pooled_cells")) if ctx != "drop" else None
+        self.kv = KVContext(cells=(ctx == "pooled_cells"), rank=self.o.get("kv_rank", 0)) if ctx != "drop" else None
+        self.refkv = RefKV() if self.o.get("ref_refresh", 0) > 0 else None
+        self.ref_steps = {}      # step -> True (references computed) / False (left out)
+        self.stats["ref_skipped"] = 0
 
     # -- schedule ------------------------------------------------------------------
     def step_of(self, sigma, sample_sigmas):
@@ -644,13 +789,51 @@ def make_wrapper(state):
         kv = state.kv
         prev_ov = topts.get("optimized_attention_override")
         n_tok = T * h * w
+
+        # ---- Checkerboard 2, role-aware (H3): reference / keyframe rows run only on refresh steps ----
+        ref_mode, crow, lay_full = None, None, None
+        if fam == "h3":
+            import comfy.ldm.minimax.model as mm
+            payload0 = kwargs.get("minimax_payload") or {}
+            ctx0 = _arg(args, kwargs, 2, "context")
+            full_sig = (ctx0.shape[1], T, H, W, x[1].shape[-1])
+            lay_full = payload0.get("layout")
+            if lay_full is None or lay_full.signature != full_sig:
+                lay_full = mm.PackedLayout(ctx0.shape[1], T, H, W, x[1].shape[-1],
+                                           keyframes=payload0.get("keyframes"), refs=payload0.get("refs"))
+            if state.refkv is not None:
+                crow = h3_cond_rows(lay_full)
+                if crow is not None and crow.numel() > 0:
+                    ref_mode = "capture" if (state.ref_compute(step, n) or key not in state.refkv.recs) else "inject"
+            if ref_mode == "inject":
+                payload1 = dict(payload0)
+                payload1["cond_video_latents"] = []
+                payload1["cond_audio_latents"] = []
+                payload1["layout"] = h3_drop_cond(lay_full)
+                kwargs["minimax_payload"] = payload1
+
+        # attention override chain, innermost first: key-sparse (sparse steps) -> skipped-token context -> refs
+        ov = prev_ov
+        if pl is not None and state.estra is not None:
+            from . import estra as _estra
+            ov = _estra.make_override(state.estra, ov)
+
+        def _install(ov_):
+            if ref_mode == "capture":
+                ov_ = state.refkv.capture_override(key, crow, ov_)
+            elif ref_mode == "inject":
+                ov_ = state.refkv.inject_override(key, ov_)
+            if ov_ is not prev_ov:
+                t2 = dict(_arg(args, kwargs, to_idx, "transformer_options", {}) or {})
+                t2["optimized_attention_override"] = ov_
+                _set_arg(args, kwargs, to_idx, "transformer_options", t2)
+
         if pl is None:
             if kv is not None:
                 if kv.cells:
                     kv.cell_all = _cell_index(torch.arange(n_tok), h, w)
-                t2 = dict(topts)
-                t2["optimized_attention_override"] = kv.capture_override(key, n_tok, prev_ov)
-                _set_arg(args, kwargs, to_idx, "transformer_options", t2)
+                ov = kv.capture_override(key, n_tok, ov)
+            _install(ov)
             out = executor(*args, **kwargs)
             vout = out if fam == "qwen21" else out[0]
             vout5 = vout.unsqueeze(2) if fam == "qwen21" else vout
@@ -680,10 +863,8 @@ def make_wrapper(state):
                     pool = (cell, int(uniq.numel()), counts, uniq)
                 pl["inact"], pl["pool"] = inact, pool
             if pl["inact"].numel() > 0 and key in kv.recs:
-                t2 = dict(topts)
-                t2["optimized_attention_override"] = kv.inject_override(key, n_tok, int(gidx.numel()), gidx,
-                                                                        pl["inact"], pl["pool"], prev_ov)
-                _set_arg(args, kwargs, to_idx, "transformer_options", t2)
+                ov = kv.inject_override(key, n_tok, int(gidx.numel()), gidx, pl["inact"], pl["pool"], ov)
+        _install(ov)
 
         restore = []
         try:
@@ -727,15 +908,8 @@ def make_wrapper(state):
                 if torch.is_tensor(dm_) and dm_.ndim == 5 and tuple(dm_.shape[-3:]) == (T, H, W):
                     _set_arg(args, kwargs, 7, "denoise_mask", from_tokens(gather_tokens(to_tokens(dm_, 1), sel), 1, dm_.shape[1], hs, ws))
             else:
-                import comfy.ldm.minimax.model as mm
                 payload = dict(kwargs.get("minimax_payload") or {})
-                ctx = _arg(args, kwargs, 2, "context")
-                audio_t = x[1].shape[-1]
-                full_sig = (ctx.shape[1], T, H, W, audio_t)
-                lay = payload.get("layout")
-                if lay is None or lay.signature != full_sig:
-                    lay = mm.PackedLayout(ctx.shape[1], T, H, W, audio_t, keyframes=payload.get("keyframes"),
-                                          refs=payload.get("refs"))
+                lay = h3_drop_cond(lay_full) if ref_mode == "inject" else lay_full
                 payload["layout"] = _sub_layout(lay, gidx, T, hs * p, ws * p)
                 kwargs["minimax_payload"] = payload
                 kwargs.pop("denoise_mask", None)
@@ -832,20 +1006,62 @@ def _maybe_report(state, step, n):
                    + (f", {state.kv.missed} did not match and ran without it" if state.kv.missed else "")
                    + f"; KV cache peak {state.kv.peak_bytes / 2 ** 20:.1f} MiB")
         wk = f"; {st['wakes']} global wakes" if st.get("wakes") else ""
-        print(f"{LOG} {st['sparse']} of {st['steps']} steps sparse; computed {100 * frac:.0f}% of the image tokens{es}{kvs}{wk}")
+        if state.kv is not None and state.kv.lr_err:
+            le = state.kv.lr_err
+            kvs += f"; rank-{state.kv.rank} cache rel. error mean {sum(le) / len(le):.3f}"
+        rf = ""
+        if state.refkv is not None and state.ref_steps:
+            rf = (f"; references run on {sum(1 for c in state.ref_steps.values() if c)} of {len(state.ref_steps)} "
+                  f"steps ({state.refkv.injected} attention calls used their cached keys / values)")
+        ks = ""
+        if state.estra is not None:
+            es_ = state.estra.stats
+            ks = f"; key-sparse attention on {es_.get('sparse', 0)} calls"
+        print(f"{LOG} {st['sparse']} of {st['steps']} steps sparse; computed {100 * frac:.0f}% of the image tokens"
+              f"{es}{kvs}{wk}{rf}{ks}")
+
+
+def log_run(state):
+    """End of a sampling run (OUTER_SAMPLE wrapper): the run log for comfy-compare (see runlog.py)."""
+    st = state.stats
+    if not state.log_tag or not st.get("steps"):
+        return
+    from .runlog import emit
+    frac = st["computed"] / max(1, st["tokens"])
+    e = st["err"]
+    m = {"steps": st["steps"], "steps_sparse": st["sparse"], "tokens_computed_fraction": frac,
+         "wakes": st.get("wakes", 0)}
+    if e:
+        m["forecast_err_mean"], m["forecast_err_max"] = sum(e) / len(e), max(e)
+    if state.kv is not None:
+        m["kv_injected"], m["kv_missed"] = state.kv.injected, state.kv.missed
+        m["kv_peak_mib"] = state.kv.peak_bytes / 2 ** 20
+        if state.kv.lr_err:
+            m["kv_lowrank_err_mean"] = sum(state.kv.lr_err) / len(state.kv.lr_err)
+    if state.refkv is not None and state.ref_steps:
+        m["ref_steps_computed"] = sum(1 for c in state.ref_steps.values() if c)
+        m["ref_steps"] = len(state.ref_steps)
+    if state.estra is not None:
+        m["key_sparse_calls"] = state.estra.stats.get("sparse", 0)
+    msg = (f"{LOG} {st['sparse']} of {st['steps']} steps sparse; computed {100 * frac:.0f}% of the image tokens")
+    settings = {k: v for k, v in state.o.items() if isinstance(v, (int, float, str, bool))}
+    emit(state.log_tag, "CheckerboardSplatSampler", msg, metrics=m, compute_fraction=frac, settings=settings)
 
 
 def patch_model(model, pattern="checkerboard", full_first=2, full_last=2, refresh_every=4, forecast=0.5,
                 clamp_gamma=1.0, spatial_mix=0.5, sigma_r=0.5, radius=1, rescue_threshold=1.5,
                 rescue_budget=0.05, max_error=0.0, freeze_tol=0.0, freeze_sigma=0.3, max_fraction=0.9,
-                context="drop", pattern_lock=False, wake_factor=0.0, rescue_order="error", clamp=True):
+                context="drop", pattern_lock=False, wake_factor=0.0, rescue_order="error", clamp=True,
+                kv_rank=0, ref_refresh=0, key_density=0.0, key_min_tokens=4096, log_tag=""):
     opts = dict(pattern=pattern, full_first=int(full_first), full_last=int(full_last),
                 refresh_every=int(refresh_every), forecast=float(forecast), clamp_gamma=float(clamp_gamma),
                 spatial_mix=float(spatial_mix), sigma_r=float(sigma_r), sigma_s=1.0, radius=int(radius),
                 rescue_threshold=float(rescue_threshold), rescue_budget=float(rescue_budget),
                 max_error=float(max_error), freeze_tol=float(freeze_tol), freeze_sigma=float(freeze_sigma),
                 max_fraction=float(max_fraction), context=str(context), pattern_lock=bool(pattern_lock),
-                wake_factor=float(wake_factor), rescue_order=str(rescue_order), clamp=bool(clamp))
+                wake_factor=float(wake_factor), rescue_order=str(rescue_order), clamp=bool(clamp),
+                kv_rank=int(kv_rank), ref_refresh=int(ref_refresh), key_density=float(key_density),
+                key_min_tokens=int(key_min_tokens))
     fam = detect_family(model.model.diffusion_model)
     if fam is None:
         print(f"{LOG} {type(model.model.diffusion_model).__name__} is not supported (Qwen-Image 2.1, LTX-2, "
@@ -853,10 +1069,20 @@ def patch_model(model, pattern="checkerboard", full_first=2, full_last=2, refres
         return model
     m = model.clone()
     state = CheckerState(opts)
+    state.log_tag = str(log_tag or "")
     m.remove_wrappers_with_key(comfy.patcher_extension.WrappersMP.DIFFUSION_MODEL, WRAPPER_KEY) \
         if hasattr(m, "remove_wrappers_with_key") else None
     m.add_wrapper_with_key(comfy.patcher_extension.WrappersMP.DIFFUSION_MODEL, WRAPPER_KEY, make_wrapper(state))
+    if state.log_tag:
+        from .runlog import attach_flush
+        attach_flush(m, "zld_checkerboard", None, lambda: log_run(state))
     print(f"{LOG} {fam}: {pattern} pattern, full on the first {full_first} / last {full_last} steps"
           + (f" and every {refresh_every}" if refresh_every > 0 else "")
-          + f"; context {context}" + ("; pattern locked" if pattern_lock else ""))
+          + f"; context {context}" + ("; pattern locked" if pattern_lock else "")
+          + (f"; rank-{kv_rank} context cache" if kv_rank > 0 and context in ("cached_kv", "pooled_kv") else "")
+          + (f"; references every {ref_refresh} steps" if ref_refresh > 0 and fam == "h3" else "")
+          + (f"; key-sparse attention at {key_density:.2f} density on sparse steps" if key_density > 0 else ""))
+    if ref_refresh > 0 and fam != "h3":
+        print(f"{LOG} reference_refresh applies to MiniMax H3 only (Qwen-Image 2.1 already caches its reference "
+              f"tokens); ignored for {fam}.")
     return m

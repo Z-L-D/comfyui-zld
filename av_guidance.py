@@ -242,6 +242,22 @@ class CAVCState:
         self.last_sigma = None
         self.full_calls = 0
         self.cached_calls = 0
+        self.freezes = []     # (sigma, delta, branch) per freeze, for the run log
+
+    def log_run(self):
+        """End of a sampling run (OUTER_SAMPLE wrapper): the run log for comfy-compare (see runlog.py)."""
+        tot = self.full_calls + self.cached_calls
+        if getattr(self, "log_tag", "") and tot:
+            from .runlog import emit
+            msg = f"{LOG}[CAVC] audio stream skipped on {self.cached_calls}/{tot} model calls"
+            emit(self.log_tag, "LTX2AudioVisualCache", msg,
+                 metrics={"calls": tot, "calls_audio_skipped": self.cached_calls,
+                          "audio_skipped_fraction": self.cached_calls / tot, "freezes": len(self.freezes),
+                          "first_freeze_sigma": self.freezes[0][0] if self.freezes else None},
+                 settings={"threshold": self.theta, "window": self.window, "final_full_steps": self.t_ref,
+                           "start_percent": self.start},
+                 events=[{"sigma": a, "delta": b, "branch": str(c)} for a, b, c in self.freezes])
+        self.reset()
 
 
 def make_cavc_wrapper(state, prev_wrapper=None):
@@ -297,6 +313,7 @@ def make_cavc_wrapper(state, prev_wrapper=None):
             if state.below[key] >= state.window:
                 state.cache[key] = a
                 print(f"{LOG}[CAVC] audio frozen at sigma {s:.3f} (delta {delta:.3f}) for branch {key}")
+                state.freezes.append((s, delta, key))
         state.prev[key] = a
         return out
 

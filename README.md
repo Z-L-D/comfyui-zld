@@ -20,6 +20,7 @@ Guiders, samplers and helpers for LTX-2 and MiniMax H3 video generation, a MOSS-
 - Mixing models: [Heterogeneous Expert Guider (HDD)](#heterogeneous-expert-guider-hdd) · [Encapsulated Video Refine (EVS)](#encapsulated-video-refine-evs)
 - Quality patches: [Loop Blocks](#loop-blocks-hidden-state-refinement)
 - Music style transfer: [Audio to Mel Image / Mel Image to Audio](#audio-to-mel-image--mel-image-to-audio) · [Stylus Style Guider](#stylus-style-guider)
+- Music through image editors: [Spectrogram Image Bridge](#spectrogram-image-bridge-stem-separation-and-audio-editing-with-image-editors)
 - Search: [NR-SMC Sampler](#nr-smc-sampler) · [Search Recycler (GEARS)](#search-recycler-gears) · [Seed Pruning draft cache](#seed-pruning-draft-cache-and-commit-cachedsearch) · [LiveSeed Calibrate Sampler](#liveseed-calibrate-sampler)
 - Speculative drafting: [Speculative Draft Guider](#speculative-draft-guider)
 - Perturbation guidance: [SoftPAG Guider](#softpag-guider-headhunter) · [HeadHunter Search](#headhunter-search) · [ERG](#erg-text-encode--entropy-rectifying-guider-erg) · [Mixture of Guidance](#mixture-of-guidance-audiomog) · [ZeResFDG Guider](#zeresfdg-guider-cade-25)
@@ -28,6 +29,7 @@ Guiders, samplers and helpers for LTX-2 and MiniMax H3 video generation, a MOSS-
 - Audio: [Selective CFG Guider](#selective-cfg-guider) · [Noise Reference Audio / Image](#noise-reference-audio--noise-reference-image) · [Melodia Guider](#melodia-guider) · [Region Edit Guider (AST)](#region-edit-guider-ast) · [Timed Prompt Guider (FreeAudio)](#timed-prompt-guider-freeaudio)
 - Audio-video binding: [Interaction Sync Guider](#interaction-sync-guider)
 - Rendering-inspired: [Splat Resample Latent](#splat-resample-latent) · [Sampler Secant Teleport](#sampler-secant-teleport) · [Sampler CAT-Flow](#sampler-cat-flow) · [Checkerboard Splat Sampler](#checkerboard-splat-sampler)
+- Latent splatting: [Prompt Splat Guider](#prompt-splat--prompt-splat-guider--prompt-splats-preview) · [Flow Splat Consistency](#flow-splat-consistency) · [Uncertainty Splat Noise](#uncertainty-splat-noise) · [Splat Tokens](#splat-tokens) · Moment Splat Attention and the aniso lift ([notes](#latent-splatting))
 - Calibrated guidance and model switching: [VMG Calibrate / Variance-Matched Guider](#vmg-calibrate--load-cfg-schedule--cfg-guider-variance-matched) · [Apply CFG Schedule](#apply-cfg-schedule-to-guider) · [Ranged Guider](#ranged-guider) · [Sigmas Preview](#sigmas-preview) · [Late Activation Guider](#late-activation-guider)
 - [Notes on the new nodes](#notes-on-the-new-nodes)
 - [LTX Cinema workflows](#ltx-cinema-workflows) · [Papers referenced](#papers-referenced)
@@ -548,6 +550,8 @@ These four nodes take any SAMPLER (KSamplerSelect, SA-RF-Solver, ...) and return
 | commit | on/off (on) | With the cache on, re-run the winner at full compute. | Off returns the cached draft (faster, slightly different). |
 | recycler | optional ZLD_RECYCLER | GEARS recycling of pruned candidates (see [Search Recycler](#search-recycler-gears)). | — |
 | liveseed_profile, query_rows | optional (default, 256) | LiveSeed scorer only: the calibrated profile name and the query rows per attention call. | Use the same query_rows as the calibration. |
+| motion_gate | optional ZLD_MOTION_GATE | A [Motion Floor](#motion-floor): near-static candidates rank below every moving one. | — |
+| custom_scorer | optional ZLD_SCORER | A scorer from another node (for example [Event Order Verifier](#event-order-verifier)). Replaces `scorer`. | — |
 
 The scorers here are simple local stand-ins for the reward models used in the papers (ImageReward, HPS, PickScore), which are not part of ComfyUI. The sampler restarts at each prune point, so samplers that carry history between steps (ab2, DPM++ 2M) lose it there. The paper's TTSnap "Repel" component is not included.
 
@@ -568,6 +572,7 @@ The scorers here are simple local stand-ins for the reward models used in the pa
 | warmup_steps | 0–50 (2) | Model calls at the start that always run in full. | Higher protects the layout steps. |
 | final_full_steps | 0–50 (1) | Steps at the end that always run in full. | Higher protects fine detail. |
 | max_skips | 1–50 (4) | The most calls in a row that may reuse the cache. | Lower is safer. |
+| log_tag | text (empty, optional) | If set, each run appends a JSON summary of this node's own numbers to `output/zld_runs/<tag>.jsonl` for the comfy-compare runner ([run-log interface](RUNLOG.md)). | Empty = console only. |
 
 The console reports how many calls ran the model at the end of each run.
 
@@ -697,6 +702,7 @@ For an edit, pair it with a latent that fixes the modality you want to keep (for
 | window | 1–20 (3) | Settled steps in a row needed before audio is frozen. | Higher is safer and slower. |
 | final_full_steps | 0–50 (3) | Last steps that always run jointly. | Higher re-locks sync more firmly at the end. |
 | start_percent | 0–1 (0.0) | Never freeze before this fraction of the steps. | — |
+| log_tag | text (empty, optional) | If set, each run appends a JSON summary of this node's own numbers (calls with the audio stream skipped, freeze points) to `output/zld_runs/<tag>.jsonl` for the comfy-compare runner ([run-log interface](RUNLOG.md)). | Empty = console only. |
 
 Works with any guider and sampler. The paper reports 1.1–1.35× on LTX-2.3. The console reports how many calls skipped the audio stream.
 
@@ -967,6 +973,10 @@ These samplers spend extra model calls on trying more than one trajectory and ke
 | scorer | latent detail / decoded detail / clip vision reference (latent detail) | How particles are scored, as in Seed Pruning. | The decoded scorers need `vae` (and `clip_vision` + `reference_image`). |
 | output | best particle / all particles (batch) (best particle) | What is returned. | The batch option returns every particle, best first. |
 | recycler | optional ZLD_RECYCLER | GEARS recycling (next node): particles that resampling drops come back with a repaired prompt instead of being copied over. | — |
+| motion_gate | optional ZLD_MOTION_GATE | [Motion Floor](#motion-floor): gated particles get no weight at a check (their running score is kept). | — |
+| custom_scorer | optional ZLD_SCORER | A scorer from another node, e.g. [Event Order Verifier](#event-order-verifier). | — |
+| rejuvenate_steer_k | 1–256 (1, optional) | Zero-call steered noise for rejuvenation: copies of the same ancestor take noise draws that point away from each other (per site, best of K). | Higher spreads resampled duplicates further apart. 1 = plain draws. |
+| log_tag | text (empty, optional) | If set, each run appends a JSON summary of this node's own numbers (ESS and scores at every check) to `output/zld_runs/<tag>.jsonl` for the comfy-compare runner ([run-log interface](RUNLOG.md)). | Empty = console only. |
 
 The scorers are local stand-ins for the paper's reward models (ImageReward, aesthetic scores), which are not part of ComfyUI. The sampler always uses Euler steps; the sampler connected to the guider is ignored.
 
@@ -985,8 +995,67 @@ The scorers are local stand-ins for the paper's reward models (ImageReward, aest
 | sigma_split | 0–1 (0.5) | Above this noise level the repair focuses on layout and motion, below it on detail and artefacts. | GEARS uses a motion stage then a visual stage. |
 | repair_positive | optional CONDITIONING | The prompt for repair conditioning mode. | — |
 | clip, vae | optional | VLM repair: the model's own text encoder and the VAE to decode the loser. | Video losers are shown to the VLM as 4 keyframes side by side. |
+| steer_k | 1–256 (1, optional) | Seed Pruning only. A recycled loser's fresh noise is picked per latent site as the best of K draws toward the winners' mean x0 (zero-call steered noise). | Higher re-enters closer to what is working (less diversity). 1 = plain draw. |
+| event_repair | on / off (off, optional) | With an [Event Order Verifier](#event-order-verifier) as scorer and an Ordered Events / Timed Prompt Guider: a recycled candidate gets its own event windows, moved against the timing error the verifier measured on it (at most half a window per repair) and widened when its event barely showed. | Runs before any prompt repair; both can be on. |
+| log_tag | text (empty, optional) | If set, each run appends a JSON summary of this node's own numbers (every prompt repair; written when the host sampler finishes) to `output/zld_runs/<tag>.jsonl` for the comfy-compare runner ([run-log interface](RUNLOG.md)). | Empty = console only. |
 
 If the text encoder checkpoint can't generate text, VLM repair falls back to re-noising with the current prompt and says so in the console.
+
+### Motion Floor
+
+`ZLD/sampling/samplers`. A gate for the video search samplers, after [The Inactivity Shortcut](https://arxiv.org/abs/2612.04640). That paper shows that best-of-N with physics or consistency rewards quietly picks near-static video. A frozen clip is "consistent". The gate measures each candidate's x0 preview: motion is the mean temporal change over the clip's spread, and texture is the high-frequency share of that change (sliding a texture is not motion). A candidate whose energy (motion × texture^w) falls below `floor_ratio` × the median of the pool ranks below every moving candidate, whatever the scorer says. If every candidate is gated, the gate steps aside. Images pass untouched. No decode and no model calls.
+
+Connect it to Seed Pruning Sampler's or NR-SMC's `motion_gate` input.
+
+<img src="docs/diagrams/motion-floor.svg" alt="Motion Floor wiring diagram" width="100%">
+
+| Parameter | Range (default) | What it controls | Raising / lowering, on / off |
+|---|---|---|---|
+| floor_ratio | 0.0–1.0 (0.5) | A candidate is gated when its motion energy is below this fraction of the pool's median. 0 = only min_energy counts. | — |
+| texture_weight | 0.0–2.0 (0.5) | How much the texture of the motion counts: energy = motion x texture^w. Texture is the share of the frame-to-frame change that is spatial detail, not a global fade, brightness drift or smear. 0 = motion only. | — |
+| min_energy | 0.0–10.0 (0.0) | Absolute floor on the motion energy (the console prints each candidate's value). 0 = off. | — |
+| skip_first_frame | on / off (on) | Leave out the first latent frame (LTX-2 and H3 encode it as a single image frame, which adds a jump). | — |
+
+### Ordered Events Guider
+
+`ZLD/sampling/guiders`. The *construct* step of ordered events (digest synthesis S1, around [LogicDirector](https://arxiv.org/abs/2612.02684)). An ordered event list becomes [Timed Prompt Guider](#timed-prompt-guider-freeaudio) windows on the video stream: each event gets its share of the clip, in order, with soft edges, mixed with the global prompt. The order is built in instead of hoped for. One event per line, or "A then B then C"; a leading `2:` makes an event twice as long. 1 + events model calls per step (+ negative).
+
+<img src="docs/diagrams/ordered-events-guider.svg" alt="Ordered Events Guider wiring diagram" width="100%">
+
+| Parameter | Range (default) | What it controls | Raising / lowering, on / off |
+|---|---|---|---|
+| model | MODEL | The model to patch. | — |
+| clip | CLIP | Text encoder for the event captions. | — |
+| positive | CONDITIONING | The global prompt for the whole clip. | — |
+| negative | CONDITIONING | Negative prompt. | — |
+| events | text | The events in order, one per line (or 'A then B then C'). An optional leading 'weight:' sets an event's relative length, e.g. '2: he walks in'. Each caption should describe only its own event. | — |
+| cfg | 0.0–100.0 (4.0) | Guidance scale for the global and the event prompts. | As for CFGGuider. |
+| overlap | 0.0–1.0 (0.1) | How far neighbouring event windows overlap (fraction of the clip). | — |
+| soft | 0.0–1.0 (0.06) | Cross-fade width at window edges (fraction of the clip). | — |
+| global_weight | 0.0–1.0 (0.3) | Share of the global prompt's prediction mixed into every window. | — |
+
+### Event Order Verifier
+
+`ZLD/sampling/samplers`. The *verify* step: a search scorer (`custom_scorer` on Seed Pruning or NR-SMC). LogicDirector reads cross-attention maps, which needs per-model hooks. This verifier asks the model instead, as a per-frame diffusion classifier. The candidate's x0 is re-noised to `probe_sigma` with one fixed noise, shared by every event and candidate so the comparison is paired. The model then predicts x0 once with the global prompt and once per event prompt. An event's evidence on a frame is how much closer its prediction lands to the candidate than the global prompt's does. A softmax shares each frame between the events, which gives each event a centre in time. The score is the soft fraction of event pairs in the right order, plus how much of each event's own window it fills.
+
+It uses the guider's own event windows when the search runs an Ordered Events or Timed Prompt Guider. Otherwise give it `clip` and `events`. Cost: (events + 1) × probes model calls per candidate at each prune point or check.
+
+The *repair* step is Search Recycler's `event_repair`: a recycled candidate keeps its x0 and continues with its own windows, moved against the error measured on it.
+
+<img src="docs/diagrams/event-order-verifier.svg" alt="Event Order Verifier with Seed Pruning wiring diagram" width="100%">
+
+| Parameter | Range (default) | What it controls | Raising / lowering, on / off |
+|---|---|---|---|
+| probe_sigma | 0.05–1.0 (0.6) | Noise level the candidate is re-noised to before the event prompts are compared. Mid values judge layout and motion; lower values judge detail. | — |
+| probes | 1–4 (1) | Number of probe noise levels, spread from probe_sigma down to probe_sigma/2 and averaged. Each costs events + 1 model calls per candidate. | — |
+| order_weight | 0.0–10.0 (1.0) | Weight of the 'events in the right order' term (0..1). | — |
+| coverage_weight | 0.0–10.0 (0.5) | Weight of the 'each event fills its own window' term (0..1). | — |
+| sharpness | 0.1–50.0 (4.0) | How decisively each frame is assigned to the event that explains it best. | — |
+| seed | 0–∞ (0) | Seed of the shared probe noise. | — |
+| clip | optional CLIP | Only when the search's guider is not an Ordered Events / Timed Prompt Guider: encodes the events below. | — |
+| events | text (optional) | Only with clip: the events in order (same format as Ordered Events Guider). | — |
+
+Tested on tiny random models (mechanics, scoring on synthetic evidence, repair direction), not on real renders.
 
 ### Seed Pruning: draft cache and commit (CachedSearch)
 
@@ -1011,6 +1080,7 @@ Then set Seed Pruning Sampler's `scorer` to **attention entropy (LiveSeed)** and
 | reset_profile | on/off (off) | Start the profile over. | — |
 | query_rows | 16–65536 (256) | Query rows per attention call used for the entropy. | More is closer to the full mean and slower. Use the same value in Seed Pruning. |
 | vae, clip_vision, reference_image | optional | For the decoded judges. | — |
+| log_tag | text (empty, optional) | If set, each run appends a JSON summary of this node's own numbers (judge score per candidate) to `output/zld_runs/<tag>.jsonl` for the comfy-compare runner ([run-log interface](RUNLOG.md)). | Empty = console only. |
 
 Seed Pruning's two new optional inputs are `liveseed_profile` (default `default`) and `query_rows` (256). With fewer than three prompts in the profile the ridge strength is fixed at 10 instead of cross-validated. Recording does not change the model's output (checked bit for bit). The draft cache skips model calls, and skipped calls record nothing, so the sampler warns when both are on.
 
@@ -1175,6 +1245,80 @@ All gains at 1.0 equal the plain model exactly. The defaults are a mild starting
 
 ---------------------
 
+### ESTRA Sparse Attention
+
+`ZLD/model_patches`. Training-free sparse attention after [ESTRA](https://arxiv.org/abs/2611.10448). Queries are grouped with k-means and keys clustered. Each query group attends exactly to its top `density` share of the keys, and every other key cluster enters the same softmax through one representative: its mean key with a log(count) logit and the paper's variance correction (VCM), min(α·m², `delta_max`). On MiniMax H3 the text, reference and audio rows always stay exact for every query (merged through the two log-sum-exps), and their own queries run dense. Calls with a mask, fewer than `min_tokens` keys, or GQA run dense.
+
+This is a reference PyTorch implementation with no fused kernels. Quality should follow the paper, but the speed depends on your GPU and may be slower than dense SDPA at moderate lengths. Use `check_error_every` to log the error against dense attention. Checks: density 1 equals dense attention, one key per cluster equals dense, the error falls as density rises, and VCM beats plain means.
+
+<img src="docs/diagrams/estra-sparse-attention.svg" alt="ESTRA Sparse Attention wiring diagram" width="100%">
+
+| Parameter | Range (default) | What it controls | Raising / lowering, on / off |
+|---|---|---|---|
+| model | MODEL | The model to patch. | — |
+| density | 0.005–0.5 (0.05) | Fraction of keys each query group attends to exactly (paper: 5%, down to 1%). The rest enter through their cluster means. | — |
+| query_clusters | 4–1024 (64) | C_q, query groups per head (paper 300). More = finer key selection, more overhead. | — |
+| key_clusters | 8–4096 (256) | C_k, key clusters per head (paper 1000). More = better representatives for the unselected keys. | — |
+| kmeans_iters_first | 1–100 (8) | k-means iterations on the first call of a run (paper 50). | — |
+| kmeans_iters | 1–20 (2) | k-means iterations on later calls, warm-started from the previous centroids (paper 2). | — |
+| delta_max | 0.0–4.0 (1.0) | Cap on the variance correction (VCM) of a representative's logit (paper: 1, or 2 at density <= 3%). 0 = plain log-count means. | — |
+| min_tokens | 64–1048576 (4096) | Attention calls with fewer keys run dense. | — |
+| dense_first_percent | 0.0–1.0 (0.0) | Steps at the start that run dense (paper appendix: 10 of 50 = 0.2). | — |
+| dense_last_percent | 0.0–1.0 (0.0) | Steps at the end that run dense. | — |
+| check_error_every | 0–100000 (0) | Every n-th sparse call, also compute dense attention and log the relative error (slow; for tuning). 0 = off. | — |
+| moment_rank | 0–16 (0, optional) | Moment Splat representatives ([latent splatting](#latent-splatting)): each unselected key cluster enters as a Gaussian, with the per-query term ½s²·qᵀΣq along its top-r covariance directions (clipped at delta_max) and a value tilted toward the keys the query favours. | 0 = ESTRA's VCM. 2 is a good start; each rank costs a few passes over the keys per call. |
+| log_tag | text (empty, optional) | If set, each run appends a JSON summary of this node's own numbers to `output/zld_runs/<tag>.jsonl` for the comfy-compare runner ([run-log interface](RUNLOG.md)). | Empty = console only. |
+
+### QUASAR Sparse Attention
+
+`ZLD/model_patches`. Training-free block-sparse attention after [QUASAR](https://arxiv.org/abs/2612.14231). Queries and keys are cut into blocks (128 tokens), each block is mean-pooled, and every query block attends exactly to its top `keep_blocks` key blocks by q̄·k̄/√d. Every key block that was not kept still enters the same softmax through one summary token (its mean key with a log(token count) bias and its mean value), so the mass the sparse pattern would drop is approximated instead of lost. On MiniMax H3 the text, reference and audio rows stay exact keys for every video query and their own queries run dense; only the video segment is blocked. Calls with a mask, cross-attention, GQA or fewer than `min_tokens` tokens run dense.
+
+The reference backend (gathers + SDPA) is the correctness path and is usually slower than dense; the `flex` backend builds a FlexAttention block mask with the summaries appended to the key list and is the path that can be faster on CUDA (the first run of each setting pays the compile). Checks, tiny random models only: keeping every block matches dense attention to 1e-6 on Wan, LTX-2, H3 and MOSS; the reference matches a brute-force softmax with recovery on and off; flex matches the reference to 3e-7; recovery cut the error on structured synthetic data from 1.23 to 0.27; H3 text/audio rows stay exact. Real-checkpoint quality and GPU speed are still to be measured with the compare runner's `quasar` suite. LTX-2 does not tag block indices, so `dense_layers` counts attention calls per model forward there.
+
+<img src="docs/diagrams/quasar-sparse-attention.svg" alt="QUASAR Sparse Attention wiring diagram" width="100%">
+
+| Parameter | Range (default) | What it controls | Raising / lowering, on / off |
+|---|---|---|---|
+| model | MODEL | The model to patch: Wan 2.x, LTX-2, MiniMax H3 (any DiT whose video self-attention goes through ComfyUI's attention). | — |
+| keep_blocks | 1–4096 (52) | K: key blocks each query block attends to exactly (paper, Wan 480p has 256 blocks: 39 / 52 / 64 = 85% / 80% / 75% sparse; Wan 720p has 591 blocks: 39 = 93% sparse). Ignored when keep_fraction > 0. | Higher = more exact attention, less speed-up. Lower = faster, more error (recovery covers part of it). |
+| keep_fraction | 0.0–1.0 (0.0) | If > 0: keep this fraction of the key blocks instead of a fixed K, so one setting works across resolutions (0.2 = 80% sparse). | 0.07 ≈ the paper's 93% sparse 720p point; 0.15–0.25 ≈ its 480p points. |
+| block_q | 16–1024 (128) | Query block size in tokens (paper 128; 256 on B200). | — |
+| block_kv | 16–1024 (128) | Key/value block size in tokens (paper 128). Smaller blocks give finer selection and finer recovery summaries, more overhead. The flex backend needs block_q == block_kv. | — |
+| recovery | on/off (on) | QUASAR's recovery: every key block that was not kept still enters the softmax through its mean key, log token count and mean value. Off = plain block-sparse attention (paper: AVG5 0.7926 off vs 0.8270 on at 90% sparsity). | Off only to measure what recovery buys (probe reports both errors either way). |
+| force_local | on/off (off) | Always keep the key block that holds each query block's own tokens (not in the paper's Full-Domain rule; a safety net for fine detail). | — |
+| dense_first_percent | 0.0–1.0 (0.0) | Steps at the start that run dense (paper tests 0, 2 and 5 of 50 steps = 0, 0.04, 0.1; more dense steps = better quality, less speed-up). | Layout forms early; dense early steps are the cheapest quality fix. |
+| dense_last_percent | 0.0–1.0 (0.0) | Steps at the end that run dense. | — |
+| dense_layers | text (empty) | Transformer block indices that always run dense, e.g. 0 or 0,1,38-39. Empty = none. | — |
+| min_tokens | 16–4194304 (4096) | Self-attention over fewer video tokens than this runs dense (audio streams, small images). | — |
+| backend | auto / reference / flex (auto) | reference = gathers + SDPA (correct everywhere, usually slower than dense). flex = torch FlexAttention block-sparse kernel (the path that can be faster; needs torch.compile). auto = flex on CUDA, reference elsewhere; a failing flex falls back to reference. | reference is for checking quality; use flex (or auto on CUDA) for speed. |
+| probe_every | 0–100000 (0) | Every n-th sparse call, also compute 256 video rows densely and record the relative error (with and without recovery), the softmax mass in the kept blocks and the recovery estimate's accuracy. Printed and logged per run. 0 = off. | 25–100 is enough for a tuning run. Slows the run a little. |
+| log_tag | text (empty) | If set, each sampling run appends a JSON summary (settings, call counts, probe results by phase and worst layers, timing) to output/zld_runs/<tag>.jsonl. The compare runner reads these. | — |
+| timing | on/off (off) | Measure wall time spent in attention (sparse and dense calls). Adds a GPU sync per call. | On for speed comparisons inside one run; the batch runner times whole generations anyway. |
+| chunk_mb | 16–65536 (512, optional) | reference backend: memory budget per chunk of query blocks. | — |
+| fp32 | on/off (off, optional) | Compute the sparse attention in float32 (the paper merges in FP32). Slower; for checking. | — |
+
+### Grouped Residual Cache (LiteCa)
+
+`ZLD/model_patches`. A block cache that works on any model with a transformer block list, after [LiteCa](https://arxiv.org/abs/2612.06318). On *anchor* steps every block runs, and each group of blocks stores its residual (group output − group input). On the steps between, each group's first block adds a forecast residual and the rest of the group passes its input through. The forecast is the last residual (order 0) or a first-order extrapolation in sigma from the last two anchors, scaled by λ. With `calibrate` on, λ is refitted per group at every anchor: it is the value that would have made the previous forecast hit the real residual (LiteCa's test-time correction, fitted in hidden space rather than through the readout Jacobian), clipped to [0, `lambda_max`]. The embedder and the final layer always run, so the step's timestep and text still reach the output.
+
+LiteCa itself factorises the AdaLN gate trajectories with an SVD, which needs each model's gates. Here the low-rank components are replaced by contiguous block groups, so the node needs no model-specific code. Memory is two hidden states per group per stream, against one cache per module for TaylorSeer-style caches.
+
+It works through ComfyUI's block-replace patches (MOSS, Qwen-Image 2.1, FIBO 2, LTX-2, MiniMax H3, the Flux family), and through a forward patch on ACE-Step 1.5 and YuE 2. YuE 2 gets one history per chunk pass. Checks: every step an anchor equals the plain model. A skipped step at the same latent and sigma as the anchor matches it to 1e-7, while dropping the blocks there changes the result by 2e-3 to 6e-2. The fitted λ recovers a known extrapolation strength. On a tiny H3, the calibrated first-order forecast had a third of the order-0 error. Tiny random models only.
+
+<img src="docs/diagrams/grouped-residual-cache.svg" alt="Grouped Residual Cache wiring diagram" width="100%">
+
+| Parameter | Range (default) | What it controls | Raising / lowering, on / off |
+|---|---|---|---|
+| model | MODEL | Any model with a transformer block list: MOSS, Qwen-Image 2.1, FIBO 2, LTX-2, MiniMax H3, Flux family, ACE-Step 1.5, YuE 2. | — |
+| groups | 1–64 (4) | The block list is split into this many contiguous groups; each keeps one residual (group output - group input) per anchor and gets its own fitted lambda. 1 = one residual for the whole stack (cheapest memory, coarsest). More groups = finer forecast, more memory (2 hidden states per group per stream). | — |
+| interval | 1–20 (3) | An anchor (every block runs) every this many steps after the warm-up; the steps between skip the blocks and use the forecast. 1 = no skipping. 3 = roughly 2.5x fewer block evaluations in the middle of the schedule. | — |
+| warmup_steps | 1–100 (3) | First steps always run in full (layout forms here). | — |
+| final_full_steps | 0–100 (1) | Last steps always run in full (fine detail). | — |
+| order | 0–1 (1) | 0: reuse the last anchor's residual as is (residual caching). 1: extrapolate it in sigma from the last two anchors (TaylorSeer first order), scaled by lambda. | — |
+| calibrate | on / off (on) | Order 1: refit each group's lambda at every anchor so the previous forecast would have hit the real residual (LiteCa's test-time correction, fitted in hidden space). Off = lambda 1 (plain Taylor). | — |
+| lambda_max | 0.0–4.0 (1.5) | Upper clip of the fitted lambda (the lower clip is 0, plain residual caching). | — |
+| log_tag | text (empty, optional) | If set, each run appends a JSON summary of this node's own numbers to `output/zld_runs/<tag>.jsonl` for the comfy-compare runner ([run-log interface](RUNLOG.md)). | Empty = console only. |
+
 ## Retrieval
 
 ### ImageRAG Retrieve
@@ -1246,6 +1390,103 @@ The paper's version has no public code; this follows the paper's description.
 For audio-video latents only the video part is pulled.
 
 ---------------------
+
+### Revisit Memory Bank / Revisit Memory Guidance
+
+`ZLD/retrieval`. For long videos built from extensions, which tend to forget places they have already shown. [MemCWM](https://arxiv.org/abs/2612.06486) fixes this on LTX-2.3 by warping colour from earlier keyframes into the reference input when the camera comes back, which needs a reference input plus depth and pose. This version works on any video model, with no extra model calls (digest synthesis S4):
+
+- **Bank.** Picks the latent frames of earlier clips worth remembering with [CovRAG](https://arxiv.org/abs/2606.02479)'s residual coverage gain: greedily, the frame that covers most of what the chosen frames do not yet cover. A place seen once survives a long history. Banks chain across segments through `previous_memory`.
+- **Match.** Each pooled token of the current x0 finds its best memory token (cosine).
+- **Revisit gate.** A token is pulled only when it matches memory well *and* does not already match the clip's own first `context_frames` (the overlap the model already sees). The surface left the context and came back.
+- **Pull.** Only the low band (the pooled grid) is pulled: x0 += strength · σ² · gate · up(match − pool(x0)), as in [Retrieval Guidance](#retrieval-guidance). Colour and layout of the remembered surface return; motion and fine detail stay the model's.
+- **Motion floor.** If the pull lowers the clip's motion energy below `motion_floor` of what it was, it is halved until it doesn't, so memory can't freeze the scene.
+
+<img src="docs/diagrams/revisit-memory.svg" alt="Revisit Memory wiring diagram" width="100%">
+
+**Revisit Memory Bank**
+
+| Parameter | Range (default) | What it controls | Raising / lowering, on / off |
+|---|---|---|---|
+| latent | LATENT | Earlier clip(s): the latent of the previous segment(s) of a long video (video part is used). | — |
+| max_frames | 1–256 (8) | Latent frames kept in the memory. | — |
+| selection | coverage gain (CovRAG) / evenly spaced / most recent (coverage gain (CovRAG)) | coverage gain: greedily the frame that covers most of what the chosen frames do not yet show (CovRAG's residual coverage gain), so a place seen once is kept even in a long history. | — |
+| previous_memory | optional ZLD_MEMORY | Chain banks across segments: the new frames are selected together with this memory's. | — |
+
+**Revisit Memory Guidance**
+
+| Parameter | Range (default) | What it controls | Raising / lowering, on / off |
+|---|---|---|---|
+| model | MODEL | The model to patch. | — |
+| memory | ZLD_MEMORY | From Revisit Memory Bank. | — |
+| strength | 0.0–3.0 (0.6) | Pull toward the remembered surface, applied as strength x sigma^2 (strong early, fading out). | — |
+| match_threshold | 0.0–1.0 (0.6) | Cosine match (pooled latent tokens) above which a token counts as a revisit; the gate ramps from here to 1. | — |
+| context_frames | 0–64 (2) | First latent frames of this clip that are the recent context (an extension's overlap or first frame). They are never pulled, and tokens that already match them are not pulled either. | — |
+| pool | 1–16 (2) | Matching and pulling happen on a grid pooled by this factor (the pull is low-band only: colour and layout, not fine detail). | — |
+| sigma_min | 0.0–1.0 (0.2) | Off below this noise level. | — |
+| sigma_max | 0.0–1.0 (1.0) | Off above this noise level. | — |
+| motion_floor | 0.0–1.0 (0.8) | If the pull lowers the clip's motion energy below this share, it is scaled down (memory must not freeze the scene). 0 = off. | — |
+
+Checks: coverage selection skips duplicate frames; on a synthetic clip, only the revisited frames are pulled (the context frames and unrelated frames stay unchanged); the motion floor keeps motion at the set share. Tested on tiny models, not on a real long video.
+
+## Spectrogram Image Bridge (stem separation and audio editing with image editors)
+
+`ZLD/audio`. Run music through an **image editing model** (Qwen-Image-Edit, FLUX.2 Klein, Kontext) to separate stems, remove a part, denoise or add a sound, by editing a spectrogram picture. The pattern and its settings come from [Banana Audio](https://github.com/Anionex/banana-audio) (MIT), which ran it with a closed image model:
+
+1. **Audio to Spectrogram Image** draws the mix as a grayscale picture: linear frequency 0–5502 Hz (low at the bottom), −88 to −21 dB as black to white, 3456 × 1152.
+2. **Stage 1:** the editor paints each source a translucent colour (Spectrogram Edit Prompt, task `stage1_color`).
+3. **Stage 2:** once per stem, the editor gets **two images**, the original picture and the colour map, and extracts that stem in grayscale on black (task `stage2_isolate`). Hard overlaps can get one extra pass (`bleed_removal`).
+4. **Spectrogram Stems to Audio** rebuilds every stem from the original mix (its phase and stereo) with a generalized Wiener mask, so the stems add up to the mix and a transient shared by two stem pictures is split between them, not duplicated.
+
+**Spectrogram Image to Audio** handles single edits: denoise, erase an instrument, or (with `magnitude = image`) paint in a new sound.
+
+<img src="docs/diagrams/spectrogram-bridge.svg" alt="Spectrogram Image Bridge wiring diagram" width="100%">
+
+Differences from the reference scripts: the STFT runs at the clip's own sample rate (the window and hop are scaled from 2048 / 204 at 22.05 kHz, so the bins keep their frequencies), stems keep the mix's stereo image, frames are centred (the reference's uncentred frames make masked stems blow up at the clip edges; centring raised the oracle-stem SNR in the tests from about 15 dB to about 30 dB), a white pixel is read as "at least −21 dB" (otherwise every loud cell is cut to the ceiling), and the `direct` and `cap1` modes compare the picture and the mix on the same scale (the reference script shrinks their gains about 500×). The reference does not say what to do above f_max beyond dropping it: `high_band` lets you drop it, send it to the residual, or extend each stem's top-row share. Local editors may change the picture size. The picture is resized back to the STFT grid, as the reference does.
+
+### Audio to Spectrogram Image
+
+| Parameter | Range (default) | What it controls | Raising / lowering, on / off |
+|---|---|---|---|
+| audio | AUDIO | The mix (or any clip). | — |
+| start_seconds, seconds | (0.0, 0.0) | The part of the clip to use. seconds 0 = to the end. | The reference cases are 9–20 s. Longer clips squeeze more time into each pixel column. |
+| f_max | 500–24000 (5502) | Top of the linear frequency axis. | The reference found that raising it to 11 or 22 kHz squeezes the musical core into a quarter to half of the picture and loses kick drums (4–23 dB). Lower it to give the editor more pixels per note. |
+| width, height | (3456, 1152) | Picture size. 0 = one pixel per frame / bin. | Local editors work best at about 1–2 MP: try 2048 × 683 or 1536 × 512. The aspect ratio does not have to stay 3:1. |
+| db_min, db_max | (−88, −21, optional) | Levels drawn as black and white. | Raise db_max for loud masters that clip to white. Lower db_min to show quieter detail, at the cost of more noise floor. |
+| n_fft_22k, hop_22k | (2048, 204, optional) | STFT window and hop at 22.05 kHz, scaled to the clip's rate. | A longer window sharpens pitch and blurs drums. |
+| **outputs** | image, spectrogram, axes_text | The picture, the clip plus its settings (for the other three nodes), and a one-line axis description. | — |
+
+### Spectrogram Edit Prompt
+
+| Parameter | Range (default) | What it controls | Raising / lowering, on / off |
+|---|---|---|---|
+| spectrogram | input | Supplies the duration and frequency axis for the text. | — |
+| task | stage1_color / stage2_isolate / bleed_removal / pitch_readout / chord_readout / blind_discovery / custom_edit (stage1_color) | Which of Banana Audio's prompts to fill in. | stage2 and bleed_removal expect two input images in the editor: the original picture first. |
+| stems | text ("Vocals: gold / Piano: blue / Drums & Percussion: cyan") | One `Name: colour` per line. | Telling the model the ensemble matters: in the reference's blind runs, 4 of 5 split the piano attacks into a drum stem. |
+| target_stem, bleed_stem, instruction | text (optional) | The stem to keep, the stem to erase, and a free edit instruction. | — |
+
+### Spectrogram Stems to Audio
+
+| Parameter | Range (default) | What it controls | Raising / lowering, on / off |
+|---|---|---|---|
+| spectrogram | input | The mix, from Audio to Spectrogram Image. | — |
+| stem_images | IMAGE batch | One stem picture per batch item (join them with Image Batch). Colour pictures are converted to luminance. | — |
+| mode | wiener2 / norm / wiener4 / direct / cap1 (wiener2) | How stem pictures share each time-frequency cell. wiener2 (the reference default): share ∝ gain². | wiener4 gives each cell to its loudest stem more decisively (less bleed, more artefacts). norm (p = 1) is softer. direct uses each picture alone, so stems can overlap or leave gaps. cap1 only rescales cells where the gains add up to more than 1. |
+| high_band | drop / residual / extend (drop) | What happens above f_max. | drop is the reference (stems lose the top end). residual puts it in the residual output. extend lets each stem keep its top-row share, which restores some air but can put cymbal hiss in the vocal. |
+| gain_max | 0.1–10 (1.5, optional) | Cap on each picture/mix gain. | — |
+| black_floor | 0–0.2 (0.008, optional) | Pixels darker than this count as silent (reference 2/255). | Raise it if the editor leaves a grey haze in the background. |
+| **outputs** | stems, residual, stem_1–stem_4 | All stems as one batch (Save Audio writes one file each), what no stem took, and the first four stems one by one. | — |
+
+### Spectrogram Image to Audio
+
+| Parameter | Range (default) | What it controls | Raising / lowering, on / off |
+|---|---|---|---|
+| spectrogram | input | The original clip. | — |
+| image | IMAGE | The edited picture. | — |
+| magnitude | mask / image (mask) | **mask** scales the original by picture/original, so a removal or denoise stays clean and unedited cells pass unchanged. **image** uses the picture's levels as drawn, which an added sound needs. | — |
+| phase | mix / griffin-lim (mix) | Phase source. | griffin-lim estimates a phase from the picture (the reference uses it for inserted sounds). It sounds softer and smears transients. |
+| high_band | drop / residual / extend (extend) | Above f_max: extend keeps the original (scaled by the top-row gain in mask mode). drop removes it. residual behaves like extend here. | — |
+| gain_max | 0.1–10 (1.0, optional) | mask: cap on the gain. | Above 1, the edit can make cells louder. |
+| griffin_lim_iters | 1–500 (32, optional) | Griffin-Lim iterations. | More iterations give a cleaner phase and take longer. |
 
 ## Audio
 
@@ -1385,7 +1626,7 @@ Three ideas borrowed from real-time graphics and neural rendering: resampling wi
 | crop_x, crop_y, crop_w, crop_h | 0–1 (0, 0, 1, 1) | Crop box as fractions of the latent. | The full box with scale 1 returns the input unchanged. |
 | scale | 0.1–8 (2.0) | Output size = crop size × scale. | Above 1 zooms in (new sub-cell noise is added, the source noise is kept on average). Below 1 shrinks. |
 | noise_mode | splat / fresh / naive (splat) | How the noise part is resampled. | fresh: new noise at the same strength (loses the link to the source). naive: plain bilinear resize of the noisy latent, for comparison. The noise is about 0.7× too weak and strongly correlated. |
-| clean_filter | ewa / bicubic / bilinear (ewa) | Filter for x0. | ewa never aliases but is soft when zooming. bicubic is sharper. |
+| clean_filter | ewa / bicubic / bilinear / aniso (ewa) | Filter for x0. | ewa never aliases but is soft when zooming. bicubic is sharper. aniso splats edge-aligned ellipses (structure tensor): sharp edges without ringing, best on content with clear edges. |
 | seed | int (0) | Seed for the new sub-cell detail. | — |
 | leak_lowfreq | 0–1 (0.0, optional) | Fraction of the noise part's excess low-frequency energy moved into the clean part before resampling. | 0 = off (the original behaviour). Raise it for late handoffs, where the log reports non-white noise. y itself is unchanged; only the split between image and noise moves. |
 | sigmas | SIGMAS (optional) | The schedule that produced `noisy` (e.g. SplitSigmas `high_sigmas`); its last value is the handoff σ. | Needed for `theoretical` and for the match check. |
@@ -1395,6 +1636,108 @@ Three ideas borrowed from real-time graphics and neural rendering: resampling wi
 **Is the noise really noise?** The noise part is only white if the clean estimate is good. Errors in x0 enter it scaled by roughly (1 − σ)/σ: about 0.2 at σ 0.83 (MOSS's crop step), about 2.3 at σ 0.3. The node therefore measures the noise part's spectral flatness relative to white noise (1.0 = white) and its neighbour correlation, and prints both. Below 0.8 of white it says so. The low-pass of white noise has a known variance; `leak_lowfreq` treats whatever the low-pass carries beyond that, per channel, as missed image structure and moves it into x0, then re-standardises the white remainder. In the test, a smooth blob hidden in the noise brought flatness down to 0.77; with the leak at 1.0 it went back to 0.96, while a white input moved by only 0.01. The MOSS and H3 split-detail samplers print the same whiteness warning when their latent crop sees non-white noise. They also print the exact-scale noise std at the split; on the test models it was 1.003–1.004. The log also prints vertical, temporal and cross-channel correlations and the correlation with x0. A rising x0 correlation means a mismatched or poor x0. Statistics are never pooled across the batch. A crop smaller than half a latent cell is rejected.
 
 Continue from `noisy` with **DisableNoise** and the low part of the schedule. The MOSS and H3 split-detail samplers have the same option built in (`crop_noise`, `noise_share`, `crop_source`, all off by default). A note on the premise: those samplers already decode, crop, re-encode and draw *fresh* noise, so their noise strength was not wrong. What the option adds is a crop whose noise matches the full frame's noise in that region, plus a latent-only crop that skips the VAE round trip.
+
+### Steered Noise Sampler
+
+`ZLD/sampling/samplers`. A flow sampler whose fresh noise is steered, after DDCM / [Foresight-DDCM](https://arxiv.org/abs/2612.01787). Each step splits the state into x0 and the noise it carries, keeps √(1−η²) of that noise, and adds η of fresh noise. The fresh noise is chosen **per latent site** as the best of K draws toward the target (the input latent or a reference latent), then rescaled to unit spread. A whole-tensor best-of-K barely moves in high dimensions; per site it does. η = 0 is plain Euler. img2img and reference runs stay closer to their source with no extra model calls. The same picker is used by Search Recycler's `steer_k` and NR-SMC's `rejuvenate_steer_k`.
+
+<img src="docs/diagrams/steered-noise-sampler.svg" alt="Steered Noise Sampler wiring diagram" width="100%">
+
+| Parameter | Range (default) | What it controls | Raising / lowering, on / off |
+|---|---|---|---|
+| eta | 0.0–1.0 (0.5) | Share of fresh noise injected per step (eps' = sqrt(1-eta^2) eps_hat + eta z). 0 = deterministic flow step (Euler). | — |
+| k | 1–1024 (16) | Noise draws per latent site; the one that points most toward the target is kept. 1 = plain ancestral sampling. Cost is memory and a dot product, no model calls. | — |
+| target | input latent / reference latent / none (input latent) | What the injected noise leans toward. input latent: the sampler's input (img2img / V2V fidelity). reference latent: the reference input (same size as the latent). | — |
+| start_percent | 0.0–1.0 (0.0) | First step (fraction of the run) that steers. | — |
+| end_percent | 0.0–1.0 (0.8) | Last step that steers; later steps use plain draws. | — |
+| reference | optional LATENT | reference latent target: a latent of the same size as the one being sampled (video part for AV). | — |
+| audio | steer / plain (steer, optional) | Audio-video latents: steer the audio noise too, or keep plain draws there. | — |
+
+### X0 Lift Sampler
+
+`ZLD/sampling/samplers`. Two-stage high resolution, after [H3 SelfLift](https://github.com/Rinclewoo/ComfyUI-H3-SelfLift-DualStage). The run starts on the low-resolution latent. At `split_step`, the predicted x0 is enlarged and re-noised to the split sigma, and the run finishes at full resolution. SelfLift re-noises with fresh noise. Here the default `splat` mode enlarges the run's **own** noise with [Splat Resample](#splat-resample-latent)'s integral noise, so it stays white and the trajectory continues instead of restarting. x0 is enlarged with the EWA filter, a latent upscale model (H3, LTX-2) or an image upscale model through the VAE. Replaces SamplerCustomAdvanced; outputs the final and the low-resolution latent. Check: at scale 1 the lift reproduces the state exactly.
+
+<img src="docs/diagrams/x0-lift-sampler.svg" alt="X0 Lift Sampler wiring diagram" width="100%">
+
+| Parameter | Range (default) | What it controls | Raising / lowering, on / off |
+|---|---|---|---|
+| noise | NOISE | The run's noise. | — |
+| guider | GUIDER | Any guider (CFGGuider, EMAG, Ordered Events, ...). | — |
+| sampler | SAMPLER | The sampler for the steps (euler, SA-RF-Solver, ...). | — |
+| sigmas | SIGMAS | The full schedule. | — |
+| latent_image | LATENT | The LOW-resolution latent (image, video, or H3 / LTX-2 audio-video). | — |
+| split_step | 1–1000 (8) | Steps run at low resolution; the rest run at full resolution from the lifted state. | — |
+| scale | 1.0–8.0 (2.0) | Size of the full-resolution latent relative to the input (rounded to even latent cells). Ignored when an upscale model sets the size. | — |
+| x0_filter | ewa / bicubic / bilinear / aniso (ewa) | How the clean estimate is enlarged when no upscale model is given. | aniso: edge-aligned splats ([latent splatting](#latent-splatting)). |
+| noise_mode | splat / fresh / splat + fresh (splat) | splat: the run's own noise, enlarged with integral noise (stays white, keeps the trajectory). fresh: new noise at full size (SelfLift's behaviour). splat + fresh: a mix (fresh_share). | — |
+| fresh_share | 0.0–1.0 (0.3, optional) | splat + fresh: share of the noise variance that is fresh. | — |
+| high_sampler | optional SAMPLER | Sampler for the full-resolution steps (default: the same sampler). | — |
+| latent_upscale_model | optional LATENT_UPSCALE_MODEL | Lift x0 with a latent upscale model (MiniMax H3's takes any size; LTX-2's is a fixed 2x and needs the vae). | — |
+| upscale_model | optional UPSCALE_MODEL | Lift x0 in pixel space with an image upscale model (image latents; needs the vae). | — |
+| vae | optional VAE | VAE (needed by the upscale-model paths). | — |
+
+### Progressive Canvas Sampler
+
+`ZLD/sampling/samplers`. Grows the canvas during one run (1× → 2× → 4×) at the steps given by `plan`. Each lift is an x0 lift as above. Each larger stage is **anchored** to its parent: where its low band drifts from the parent's enlarged x0 by more than `anchor_tolerance` (in channel spread), the excess is pulled back. That is CanvasDrift's parent check done in latent space, so composition set at low resolution survives the high-resolution steps. An optional `top_guider` runs the largest stage, for example with lower cfg. Image and video latents.
+
+<img src="docs/diagrams/progressive-canvas-sampler.svg" alt="Progressive Canvas Sampler wiring diagram" width="100%">
+
+| Parameter | Range (default) | What it controls | Raising / lowering, on / off |
+|---|---|---|---|
+| noise | NOISE | The run's noise. | — |
+| guider | GUIDER | Any guider (CFGGuider, EMAG, Ordered Events, ...). | — |
+| sampler | SAMPLER | The sampler for the steps (euler, SA-RF-Solver, ...). | — |
+| sigmas | SIGMAS | The full schedule. | — |
+| latent_image | LATENT | The BASE-resolution latent (the size the model is happiest at). | — |
+| plan | text | scale@where: the canvas becomes `scale` x the base size at that point of the run (a fraction of the steps, or a step number). '2@0.35, 4@0.6' = 1x, then 2x from 35%, then 4x from 60%. | — |
+| x0_filter | ewa / bicubic / bilinear / aniso (ewa) | How the clean estimate is enlarged at each lift. | ewa is the anti-aliased splat filter of Splat Resample. aniso splats edge-aligned ellipses. |
+| noise_mode | splat / fresh (splat) | splat: keep the run's own noise through each lift (integral noise). fresh: new noise at each size. | — |
+| anchor | on / off (on) | Parent anchor: in each lifted stage, where the low frequencies of x0 drift from the parent stage's x0, pull them back to the parent's. | — |
+| anchor_tolerance | 0.0–5.0 (0.35) | Low-band drift (in channel std units) that is allowed before the anchor starts pulling; full pull at twice this. | — |
+| anchor_strength | 0.0–1.0 (1.0) | How much of the drift beyond the tolerance is pulled back to the parent stage. | 1 = fully back to the tolerance band; lower lets the larger stage re-compose more. |
+| anchor_until_sigma | 0.0–1.0 (0.0) | Stop anchoring below this sigma (0 = anchor to the end of each stage). | — |
+| top_guider | optional GUIDER | Guider for the last (largest) stage, for example one built on a Checkerboard-patched model or with a different cfg. | — |
+
+### CanvasDrift Sampler
+
+`ZLD/sampling/samplers`. High resolution for image models, after [CanvasDrift](https://arxiv.org/abs/2612.06508): meant for Qwen-Image 2.1, MOSS and FIBO 2 (also FLUX.2 Klein and Z-Image). Each step makes:
+
+1. a **coarse proposal**: the whole canvas, down-sampled to the base size, in one guided call;
+2. **fine proposals**: base-size tiles over the canvas, sine-window blended;
+3. a **coarse check** per tile: the cosine between the tile's low band and the coarse proposal's. A tile below `accept` keeps only its detail, laid on the coarse structure;
+4. a **drift merge**: part of the remaining low-band disagreement with the coarse proposal is corrected each step.
+
+The canvas grows by the plan. The paper checks with early-block features; this version checks the latent's low band, so it needs no model hooks. Euler steps; cost per step is 1 + tiles guided calls.
+
+<img src="docs/diagrams/canvas-drift-sampler.svg" alt="CanvasDrift Sampler wiring diagram" width="100%">
+
+| Parameter | Range (default) | What it controls | Raising / lowering, on / off |
+|---|---|---|---|
+| noise | NOISE | The run's noise. | — |
+| guider | GUIDER | Any guider (CFGGuider, EMAG, Ordered Events, ...). | — |
+| sigmas | SIGMAS | The full schedule. | — |
+| latent_image | LATENT | The BASE-resolution image latent; tiles are this size. | — |
+| plan | text | Canvas scale per step ('1, 2, 4, 4' = the paper's 1K -> 2K -> 4K -> 4K over 4 steps; the last value repeats), or scale@where change points like Progressive Canvas ('2@0.3, 4@0.6'). | — |
+| tile_overlap | 0.0–0.75 (0.25) | Overlap between neighbouring fine tiles (fraction of a tile), blended with a sine window. | More overlap hides seams better and costs more tiles. |
+| accept | -1.0–1.0 (0.6) | A fine tile is kept when the cosine between its low band and the coarse proposal's is at least this; below it the tile keeps only its detail on the coarse structure. | — |
+| detail_keep | 0.0–1.0 (1.0) | Rejected tiles: how much of the fine tile's detail stays on the coarse structure. | — |
+| drift | 0.0–1.0 (0.5) | Consistency drift: how much of the low-band disagreement left between the merged canvas and the coarse proposal is corrected each step. | — |
+| noise_mode | splat / fresh (splat) | Noise when the canvas grows: the run's own (integral noise) or fresh. | — |
+
+### Splat VAE Decode
+
+`ZLD/latent`. Decodes at `scale` × the normal size by treating the decoder's conv kernels the way Splat Resample treats the latent. The latent is EWA-resampled. Every decoder conv kernel is then **splatted** onto the finer grid: each tap K_i at offset i becomes a tent of width s centred on s·i, keeping its mass. That is the adjoint of the resample, so a kernel gives the same response on the finer grid (a 3×3 kernel at 2× becomes 7×7). The result is the same picture with every nonlinearity (GroupNorm, SiLU, attention, the upsamplers' convs) run at the target size: edges are drawn there instead of interpolated afterwards. It adds no new detail; that is what a refine pass is for.
+
+Spatial only. Convs with stride 1 and "same" padding are splatted (every k > 1 conv of the SD, Flux, Qwen and Wan-style decoders); others are left as they are and counted in the log. Frame-rate stretching of video VAEs is not done: their causal temporal convs and chunk caches need per-VAE handling. Check on a small random-weight decoder: a 2× splat decode matches an upscaled normal decode with cosine 0.86, against 0.65 for decoding the resampled latent with the original kernels. The weights are restored after the decode.
+
+<img src="docs/diagrams/splat-vae-decode.svg" alt="Splat VAE Decode wiring diagram" width="100%">
+
+| Parameter | Range (default) | What it controls | Raising / lowering, on / off |
+|---|---|---|---|
+| samples | LATENT | The finished latent. | — |
+| vae | VAE | VAE (needed by the upscale-model paths). | — |
+| scale | 0.5–4.0 (2.0) | Output size relative to a normal decode. The latent is EWA-resampled and every decoder conv kernel is splatted to match, so the same picture is rendered with its nonlinearities at the new size. | — |
+| footprint | 0.1–2.0 (0.5) | EWA reconstruction width of the latent resample (cells). Lower = crisper, higher = smoother. | — |
 
 ### Sampler Secant Teleport
 
@@ -1478,14 +1821,140 @@ It is a model patch, so any sampler and guider work with it. The first and last 
 | rescue_order | error / raster (error, optional) | Which flagged tokens are kept when more are flagged than the 5% rescue budget allows. | error keeps those the TAA clamp moved most. raster keeps the first in raster order (the original behaviour, biased toward the top of the frame). |
 | clamp | on / off (on, optional) | TAA neighbourhood clamp of the history. | Off reuses the history forecast unclamped, as a baseline for what the clamp does. Rescue then never triggers. |
 | wake_factor | 0–20 (0.0, optional) | Freezing only: wake every frozen token when the computed tokens' mean x0 change jumps above this many times its running average. | Catches a late global change (a semantic correction) that frozen tokens would otherwise miss. 0 = off; 3–5 is a reasonable start. |
+| kv_rank | 0–256 (0, optional) | Checkerboard 2, compressed context: with `cached_kv` or `pooled_kv`, the full-step keys / values are kept as a rank-r factorisation per head (PCA along the head dimension) and the skipped rows are rebuilt on demand. | Memory falls to about r / head_dim of cached_kv. The cache is then refreshed on full steps only. The report prints its relative error. 0 = full copy. |
+| reference_refresh | 0–100 (0, optional) | Checkerboard 2, role-aware (MiniMax H3 only): reference image and keyframe rows run only on the first and last full steps and every Nth step; on the other steps they leave the sequence and every attention call gets their cached keys / values instead. | Saves their share of the compute on long reference sets. 0 = off. Qwen-Image 2.1 already caches its references natively. |
+| key_density | 0–1 (0.0, optional) | Checkerboard 2, key-sparse: on sparse steps, attention is also sparse over the keys ([ESTRA](#estra-sparse-attention) at this density). | Full steps stay exact. Only calls with 4096+ keys. 0 = off. |
+| log_tag | text (empty, optional) | If set, each run appends a JSON summary of this node's own numbers to `output/zld_runs/<tag>.jsonl` for the comfy-compare runner ([run-log interface](RUNLOG.md)). | Empty = console only. |
 
 **Attention context (`context`).** Leaving tokens out of the sequence changes what the computed tokens see: they attend to a thinned-out image, so even the "fresh" tokens are not what the full model would give. [RAS](https://arxiv.org/abs/2502.10389) keeps the skipped tokens' keys and values from the last step and reports that dropping them clearly hurts. `cached_kv` does the same. On every full step it records the image/video tokens' keys and values in each attention call. On a sparse step it appends the skipped tokens' cached K/V to the keys, and refreshes the cache with the computed tokens' new K/V. It works through `optimized_attention_override` (chained onto any existing override) and matches calls by order and length, so text, audio and cross-attention calls are left alone; LTX-2's video→audio cross-attention also gets the full video context. Check: with the cache taken at the same latent, the computed tokens match the full model to 1e-7 relative on Qwen-Image 2.1, LTX-2 and H3, while `drop` is off by 1–2e-3 (tiny random models, scaled up so attention matters). **Memory:** one K and V copy per attention layer for the whole image or video. That is small for images but roughly 10 GB at bf16 for a 5-second 720p LTX-2 clip (an estimate). `pooled_kv` keeps that same dense per-token cache. At attention time it averages the skipped tokens' keys and values per 2×2 cell and gives each pooled key a +log(count) logit bias, so its share of attention matches the cell it stands for. That makes fewer keys per call, not less memory (an earlier version of this README said otherwise; that was wrong). Those calls go through PyTorch SDPA because they need an additive mask. In the same check it was off by 1e-5 to 1e-7. `pooled_cells` is the low-memory mode. It stores only the cell means, measured at exactly 1/4 of cached_kv's cache on all three test models. Because a cell mixes computed and skipped tokens, it is refreshed on full steps only, and a skipped token is represented by its whole cell's mean. In the same check it was off by 2e-5 to 1e-3, between `pooled_kv` and `drop`. The end-of-run report prints the cache's peak size.
+
+**Checkerboard 2 (`kv_rank`, `reference_refresh`, `key_density`).** Three additions from the 2026-12-08 digest. **Compressed context**: [LiteCa](https://arxiv.org/abs/2612.06318) finds cached DiT features are low rank, so `kv_rank` stores the `cached_kv` cache as a rank-r factorisation. At full rank it matches `cached_kv` to 1e-6 on the three test models. **Role-aware references**: [DnA](https://arxiv.org/abs/2612.06310) finds reference and source tokens are the most redundant, so on H3 `reference_refresh` drops the reference and keyframe rows from the sequence between refresh steps. Their keys and values from the last refresh step are prepended to every attention call (the target video stays last, so the other context modes still line up). Check: with the cache taken at the same latent and sigma, the result matches the plain model to 1e-7, while removing the references changes it by 0.19. **Key-sparse**: `key_density` stacks ESTRA's key sparsity on top of the token sparsity of the sparse steps. All three are tested on tiny random models only.
 
 **Limits of the KV modes.** Calls are matched to the cache by their order inside one model call, plus key length and batch size, not by layer name. They therefore assume every model call runs the same attention calls in the same order: one evaluation per sampler step, and the same cond / uncond batching on every step. Multi-evaluation samplers (Heun, dpmpp_sde) or guiders that change batching between steps can mismatch. Mismatched calls run without the extra context and are counted in the report. Masks are extended over the appended keys (a [B, Q, K] mask becomes [B, 1, Q, K + n]). Cached keys keep the positional embedding they had when captured. Only queries get cheaper with either mode: the attention saving is linear in the computed fraction, not quadratic as with `drop`.
 
 With every step full (for example `full_first` above the step count) it is the plain model exactly. Every sparse step also passes a direct check. The positional tables the model sees equal the full-grid tables gathered at the computed tokens, exactly, on all three models. Computing all tokens in a scrambled order through the sparse path reproduces the plain result to float precision. Not supported, so these run in full: LTX-2 keyframe guides (`keyframe_idxs`), H3 spatial denoise masks, and any attention patch that assumes a dense grid (sliding or tiled attention). The speed gain depends on how much of the cost is in image tokens. With the defaults on 20 steps, about 60% of the steps are sparse at half the tokens.
 
 ---------------------
+
+## Latent splatting
+
+Six ideas that carry what a Gaussian splat does in a renderer (a primitive with a footprint, a covariance, an opacity and a depth order, composited front to back and resampled with the right filter) into the latent space of a diffusion model. The design notes and the reasoning behind each are in `research/Latent splatting concepts.md` of the project files. Two of them are options on existing nodes: **Moment Splat Attention** is `moment_rank` on [ESTRA Sparse Attention](#estra-sparse-attention), and the **Structure-Tensor Splat Lift** is the `aniso` filter of [Splat Resample Latent](#splat-resample-latent), [X0 Lift](#x0-lift-sampler) and [Progressive Canvas](#progressive-canvas-sampler). The other four are new nodes, below. All of them are tested on tiny random models only: the checks are exactness against the plain path, shapes, finite outputs and synthetic cases. Quality needs real renders.
+
+**Moment Splat Attention (ESTRA `moment_rank`).** ESTRA represents every unselected key cluster by its mean key plus a scalar variance correction. With `moment_rank` > 0 each cluster is a Gaussian: its top-r covariance directions are found by power iteration, its logit for query q gets the second cumulant ½s²·qᵀΣq along those directions (clipped at `delta_max`), and its value is tilted toward the keys that query favours, μ_v + s·Σ_vk·q. So the representative is query-dependent, the way a splat's footprint depends on the view. On synthetic anisotropic clusters at density 0.02 the attention error fell from 0.309 (VCM) to 0.193, and from 0.366 to 0.209 with stronger anisotropy. Keep `delta_max` at 1: unclipped (4) the moments were worse than VCM.
+
+**Structure-Tensor Splat Lift (`aniso` filter).** x0 is enlarged by splatting every source cell as an ellipse aligned with the local edge (from the structure tensor): long along the edge, narrow across it, and normalised by the summed weights. Edges stay sharp without bicubic's ringing. On edge scenes at 2× its error was 0.0275 against 0.0326 for bicubic and 0.0395 for EWA. On smooth random fields bicubic is still best (0.277 vs 0.321), so use `aniso` for content with clear edges.
+
+### Prompt Splat / Prompt Splat Guider / Prompt Splats Preview
+
+`ZLD/conditioning` and `ZLD/sampling/guiders`. Regional prompting as splat compositing. Each **Prompt Splat** is a subject: a prompt with a soft elliptical footprint (centre, width and height at half strength, rotation), a peak opacity and a depth rank, chained into a list. In video an optional `path` keyframes the centre, size and angle over the clip (`t: cx, cy[, width, height, angle]`, t from 0 to 1), so the ellipse moves. Every step the **Prompt Splat Guider** runs each subject's prompt with CFG and composites the predictions front to back with transmittance, x0 = Σ T_k·α_k·G_k·x0_k + T_end·x0_global, with T_k = Π_(j<k)(1 − α_j·G_j). Where two subjects overlap, the front one occludes the back one; plain regional prompting averages them, which is where two-headed hybrids and swapped attributes come from. The global prompt fills whatever transmittance is left.
+
+`adaptive` makes the ellipse a prior rather than a mask. Per token, the evidence is where the subject's prediction differs from the global one (the DiffEdit localisation cue), standardised over the footprint and smoothed over steps. It moves the footprint's logit, so the opacity grows over the subject's real silhouette and fades over the rest of the ellipse. The footprint applies to the image or video stream. On audio-only latents (ACE-Step, YuE 2) it is 1D along time, and the audio stream of an AV model takes the global prompt. **Prompt Splats Preview** draws the splats as coloured ellipses with the same compositing, frame by frame, to check a layout or a path before sampling. Cost: 1 + subjects model calls per step, plus the negative.
+
+Checks: the footprint is 0.5 at the stated size for any hardness, and a 90° rotation swaps width and height. The compositing occludes in depth order. Opacity 0, or a full-cover splat with the global prompt, equals CFGGuider to 1e-6. On a synthetic subject the adaptive opacity rose by 0.13 over the subject and fell by 0.32 on the rest of its ellipse. Runs on MOSS, Qwen-Image 2.1, H3, LTX-2 and ACE-Step.
+
+<img src="docs/diagrams/prompt-splat-guider.svg" alt="Prompt Splat Guider wiring diagram" width="100%">
+
+**Prompt Splat**
+
+| Parameter | Range (default) | What it controls | Raising / lowering, on / off |
+|---|---|---|---|
+| conditioning | CONDITIONING | The subject's prompt (its 'colour'). | — |
+| cx | 0–1 (0.5) | Footprint centre, x (fraction of the width; for audio latents, of the length). | — |
+| cy | 0–1 (0.5) | Footprint centre, y (fraction of the height). Ignored on audio latents. | — |
+| width | 0.01–2 (0.4) | Footprint width where it falls to half strength (fraction of the canvas width). | — |
+| height | 0.01–2 (0.6) | Footprint height where it falls to half strength (fraction of the canvas height). | — |
+| angle | -180–180 (0.0) | Rotation of the ellipse in degrees (clockwise on screen). | — |
+| opacity | 0–1 (1.0) | Peak opacity. 1 = fully covers what is behind it at its centre; lower lets the subjects behind and the global prompt show through. | Below 1 lets what is behind show through even at the centre. |
+| depth | 0–99 (0) | Depth rank: lower is in front. Where two subjects overlap, the front one occludes the back one instead of averaging. | Lower = in front. |
+| splats | ZLD_PROMPT_SPLATS (optional) | Chain earlier Prompt Splat nodes here. | — |
+| path | text (optional) | Video only, optional motion path: one key per line, 't: cx, cy[, width, height, angle]' with t the fraction of the clip (0..1). Missing values keep the widget values; keys are linearly interpolated. | Empty = static footprint. |
+
+**Prompt Splat Guider**
+
+| Parameter | Range (default) | What it controls | Raising / lowering, on / off |
+|---|---|---|---|
+| model | MODEL | The model to patch. | — |
+| positive | CONDITIONING | Global / background prompt: whatever the splats leave uncovered (the transmittance that reaches the back). | — |
+| negative | CONDITIONING | Negative prompt. | — |
+| splats | ZLD_PROMPT_SPLATS | The chained Prompt Splat list. | — |
+| cfg | 0–100 (4.0) | Guidance scale for every prompt (global and subjects). | — |
+| hardness | 0.5–8 (1.0) | Footprint profile. 1 = Gaussian; higher = flatter top and sharper rim (same half-strength size). | Higher = flatter top, sharper rim. |
+| adaptive | 0–4 (0.0) | Adaptive opacity: 0 = plain ellipses. Higher lets per-token evidence (where the subject's prediction differs most from the global one, DiffEdit-style) reshape each footprint toward the subject's real silhouette: the ellipse is the prior. | 0 = plain ellipses. 1 is a moderate reshaping; higher follows the evidence more and the ellipse less. |
+
+**Prompt Splats Preview**
+
+| Parameter | Range (default) | What it controls | Raising / lowering, on / off |
+|---|---|---|---|
+| splats | ZLD_PROMPT_SPLATS | The chained Prompt Splat list. | — |
+| width | 16–4096 (512) | Preview width in pixels. | — |
+| height | 16–4096 (512) | Preview height in pixels. | — |
+| frames | 1–1024 (1) | Frames to draw (>1 shows the motion paths). | — |
+| hardness | 0.5–8 (1.0) | Footprint profile, as in the guider. | — |
+
+### Flow Splat Consistency
+
+`ZLD/model_patches`. Temporal consistency for video by forward splatting x0 between frames. Each step, on the denoised video latent: latent motion between neighbouring frames is estimated by block matching (normalised 3×3 patch correlation within `search_radius`, with parabolic sub-cell refinement), forward and backward. Every cell of frame t is then splatted into frame t+1, and every cell of t+1 back into t. Each splat is an EWA footprint transported by the local Jacobian of the motion field, so a stretching or rotating surface keeps its shape. Where splats collide, a soft z-buffer puts the faster one in front (foreground usually moves more). A forward-backward check (t → t+1 → t must land home) and the splat coverage gate the result, so disoccluded or mismatched cells are left alone. Each frame's low band is then pulled toward the gated average of its two splatted neighbours. No model calls. A motion floor halves the pull until the clip's motion energy stays above `motion_floor` × what it was, and turns it off if that is not enough.
+
+Checks: block matching recovers integer and sub-cell shifts to within 0.02 cells. The splat of a moved frame reproduces the next frame with error 0.092 against 0.564 with no warp. The forward-backward confidence is 0.17 on background uncovered by a moving square, against 0.59 on static background. On a panning clip with per-frame colour flicker, four steps cut the flicker error from 0.555 to 0.337. Strength 0 is exact. Runs on H3 and LTX-2; image latents pass through unchanged.
+
+<img src="docs/diagrams/flow-splat-consistency.svg" alt="Flow Splat Consistency wiring diagram" width="100%">
+
+| Parameter | Range (default) | What it controls | Raising / lowering, on / off |
+|---|---|---|---|
+| model | MODEL | The model to patch. | — |
+| strength | 0–1 (0.5) | How far each frame's low band moves toward its motion-compensated neighbours (per step, gated by confidence). | Higher = steadier, but can damp motion (the floor guards it). |
+| search_radius | 1–8 (3) | Largest motion between neighbouring latent frames that block matching looks for, in latent cells. Raise for fast motion (costs (2R+1)^2 correlations). | Too small for the motion = the check fails and nothing is pulled. |
+| footprint | 0.1–2 (0.5) | Splat footprint (cells) before it is stretched by the motion field's Jacobian. Larger = smoother, fills small holes. | — |
+| band | 0–4 (1.0) | Gaussian blur (cells) defining the low band that is pulled. 0 = the full latent (strong, can smear detail); 1-2 = colour and shading only. | Higher = only colour and shading are stabilised; 0 also pulls texture. |
+| fb_tolerance | 0.05–4 (0.5) | Forward-backward check: how far (cells) t -> t+1 -> t may miss home before a cell counts as occluded and is left alone. | — |
+| speed_depth | 0–8 (1.0) | Soft z-buffer: where splats collide, faster-moving ones are in front (foreground). 0 = plain average. | — |
+| sigma_min | 0–1 (0.1) | Off below this noise level. | — |
+| sigma_max | 0–1 (0.9) | Off above this noise level. | — |
+| motion_floor | 0–1 (0.8) | If the pull lowers the clip's motion energy below this share, it is halved until it does not. 0 = off. | — |
+
+### Uncertainty Splat Noise
+
+`ZLD/sampling/samplers`. SAMPLER → SAMPLER. Every token gets an uncertainty, used as the footprint of the noise the sampler injects. Tweedie's second-order identity puts the posterior covariance of x0 at σ² times the denoiser's Jacobian. Two estimates: `history` takes the variance of each token's x0 prediction over the last few steps (free), and `probe` measures the change of x0 under a small random nudge, a finite-difference Jacobian-vector product (1 extra model call per step). The estimate is blurred by `footprint` and turned into a per-token gain (u / mean u)^(contrast/2), clipped to [`min_gain`, `max_gain`] and renormalised so the mean squared gain is 1 for each stream. The injected noise energy, and so the noise level, is unchanged on average. Confident tokens get less fresh noise and keep their detail; uncertain ones get more and can still change.
+
+It works with any k-diffusion sampler that takes a noise sampler: euler_ancestral, dpmpp_2m_sde, dpmpp_sde, er_sde and the other ancestral / SDE samplers. Deterministic samplers inject no noise, so they pass through unchanged and the log says so. The pack's own re-noise points (X0 Lift, Split Detail, the Recycler) are not wired to it yet. Checks: contrast 0 reproduces euler_ancestral exactly. On a synthetic model with a stable half and a jittery half, the gains were 0.31 and 1.36. Runs on MOSS, H3, LTX-2, ACE-Step and YuE 2 with both estimates.
+
+<img src="docs/diagrams/uncertainty-splat-noise.svg" alt="Uncertainty Splat Noise wiring diagram" width="100%">
+
+| Parameter | Range (default) | What it controls | Raising / lowering, on / off |
+|---|---|---|---|
+| sampler | SAMPLER | A stochastic sampler (euler_ancestral, dpmpp_2m_sde, er_sde, ...). Deterministic samplers inject no noise and pass through unchanged. | — |
+| estimate | history / probe (history) | history: variance of each token's x0 prediction over the last steps (free). probe: change of x0 under a small random nudge, a finite-difference Jacobian (Tweedie covariance), 1 extra model call per step. | — |
+| history | 2–8 (3) | Steps in the history estimate. | — |
+| probe_size | 0.01–0.5 (0.1) | Probe nudge as a fraction of sigma. | — |
+| contrast | 0–3 (1.0) | How strongly uncertainty shapes the noise: gain = (u / mean u)^(contrast/2). 0 = plain noise. | Higher = more noise moved from settled to unsettled tokens. |
+| footprint | 0–8 (1.0) | Gaussian splat (latent cells) applied to the uncertainty map before it becomes a gain, so the gain is smooth. | Higher = smoother, region-level gains; 0 = per token. |
+| min_gain | 0–1 (0.25) | Lowest per-token noise gain (confident tokens). | — |
+| max_gain | 1–8 (2.5) | Highest per-token noise gain (uncertain tokens). | — |
+
+### Splat Tokens
+
+`ZLD/model_patches`. Adaptive-footprint tokens. On merge steps, the calmest 2×2 token cells (lowest x0 change over the last step plus in-cell detail, ranked per frame) are each replaced by **one** token, so the model runs on fewer tokens:
+
+- **Input:** the cell's mean, made variance-preserving: x_m = mean(x) + σ·mean(ε̂) with ε̂ = (x − (1 − σ)·x0_hist)/σ. A plain mean would carry half the noise and look less noisy than its σ.
+- **Position:** the mean of its members' RoPE positions, a fractional position at the cell centre (the Qwen-Image 2.1 id table, LTX-2's patchifier coordinates and H3's layout positions are all float).
+- **Output:** the merged token's x0 is splatted back over the cell field with a tent footprint. Each member adds its own deviation from the cell mean, carried from history, and its velocity is rebuilt from its own x, so its noise stays exactly its own.
+
+Unlike the [Checkerboard Splat Sampler](#checkerboard-splat-sampler), every region is computed every step, only at a coarser footprint where that is enough, so nothing goes stale. A cell splits again as soon as it moves or gains detail, because the ranking is redone each step. Merging runs only between `sigma_max` and `sigma_min` and outside the first and last full steps (layout must be settled first; merged tokens are out of distribution for the patch embedding). A DIFFUSION_MODEL wrapper, so any sampler and guider keep working. Families: Qwen-Image 2.1, LTX-2 (patch size 1, no keyframes) and MiniMax H3 (batch 1); others are returned unchanged.
+
+Checks: the planner merges only calm cells. The merged noise variance is 0.81 with the correction against 0.20 for a plain mean (1 is the target). Consistent inputs splat back to the history exactly. Merged tokens reach the model at x.5 positions. With `merge_ratio` 0 the output is bit-identical to the plain model. At 0.5 the tiny models computed 78% of the video tokens over the run, with an 11–13% relative difference from the full run; on tiny random models that number says nothing about quality.
+
+<img src="docs/diagrams/splat-tokens.svg" alt="Splat Tokens wiring diagram" width="100%">
+
+| Parameter | Range (default) | What it controls | Raising / lowering, on / off |
+|---|---|---|---|
+| model | MODEL | The model to patch. | — |
+| merge_ratio | 0–1 (0.5) | Share of 2x2 token cells merged into one token on merge steps (the calmest ones). 0.5 = about 37% fewer video tokens. | Higher = fewer tokens, more approximation. 0 = off (exact). |
+| sigma_max | 0–1 (0.6) | Merging starts below this noise level (layout must be settled first). | Lower = merge later, safer. |
+| sigma_min | 0–1 (0.05) | Merging stops below this noise level (the last steps run at full resolution). | — |
+| full_first | 1–50 (2) | First steps always run at full token count (they also build the history). | — |
+| full_last | 0–50 (1) | Last steps always run at full token count. | — |
+| detail_weight | 0–5 (1.0) | Weight of in-cell detail against x0 change when ranking cells. Higher keeps textured cells split. | — |
+| log_tag | text (empty, optional) | If set, each run appends a JSON summary of this node's own numbers to `output/zld_runs/<tag>.jsonl` for the comfy-compare runner ([run-log interface](RUNLOG.md)). | Empty = console only. |
 
 ## Calibrated guidance and model switching
 
@@ -1516,6 +1985,7 @@ VMG Calibrate:
 | max_examples | 0–100000 (0) | Use only the first N images. 0 = all. | — |
 | save_name | text (empty) | Save the fit for Load CFG Schedule. | Empty = not saved. |
 | clip, captions | optional | One caption per line, in batch order, encoded with `clip`. | The paper conditions each image on its own caption, which is better than one shared prompt. |
+| log_tag | text (empty, optional) | If set, each run appends a JSON summary of this node's own numbers (VMG Calibrate only: the fitted cfg per level) to `output/zld_runs/<tag>.jsonl` for the comfy-compare runner ([run-log interface](RUNLOG.md)). | Empty = console only. |
 
 CFG Guider (Variance-Matched) and Apply CFG Schedule to Guider share these options:
 
@@ -1596,6 +2066,144 @@ The console says how many steps run on each model. When base and tuned share wei
 
 ---------------------
 
+## Code as Pixels, Noise Bank and MIDS
+
+Added 2026-12-12 from the 11 Dec scan. Before building Code as Pixels the ComfyUI repository, the Comfy registry and GitHub were checked: there is no native or incoming ComfyUI implementation and no port of it (the official code, [Hongyang-Du/code_as_pixels](https://github.com/Hongyang-Du/code_as_pixels), MIT, runs on diffusers only). The generic FlowEdit ports that exist (`raindrop313/ComfyUI_SD3_Flowedit`, `davidledo/ComfyUI_Generalized-FlowEdit`) do plain FlowEdit, not CaP's draft-initialised, masked, λ-blended render.
+
+### CaP Pause Sampler / CaP Re-entry Sampler
+
+`ZLD/sampling/samplers`. Code as Pixels generation mode ([arXiv 2612.17346](https://arxiv.org/abs/2612.17346)), following the official `t2i/engine.py`. The Pause Sampler runs the schedule to `pause_step` and hands out the one-step clean estimate x̂₀ there (decode it and edit it any way you like: ComfyUI image nodes, a paint-over, a script, an LLM code node; the paper uses a coding agent writing PIL / OpenCV). The Re-entry Sampler encodes the edited x̂₀, finds what changed (channel-mean pixel difference over 2/255, dilated by round(16·W/1024) px, max-pooled to the latent grid) and resumes: inside the mask x = (1−s) x₀_edit + s ε (fresh or reused noise), outside x = (1−s) x̂₀ + s ε̂, which is exactly the paused state when re-entering at the pause step. Optional ancestral steps right after re-entry (official human-edit default 2 steps, η 0.4) help a hard paste blend in. Paper steps: 15 / 25 / 34 / 42 of 50, steps 2–5 of 6 on MiniMax-H3-Image. Image models (FLUX.2 Klein, Qwen-Image, MOSS, FIBO 2, H3 image); audio-video latents are refused.
+
+<img src="docs/diagrams/cap-pause-reentry.svg" alt="CaP Pause / Re-entry wiring diagram" width="100%">
+
+**CaP Pause Sampler**
+
+| Parameter | Range (default) | What it controls | Raising / lowering, on / off |
+|---|---|---|---|
+| pause_step | 0–1000 (15) | Step whose clean estimate is handed out for editing. Paper: 15, 25, 34 or 42 of 50 (scale for other step counts); steps 2-5 of 6 on MiniMax H3 image. | Later = the layout is settled and edits are small corrections; earlier = the model re-renders more around the edit. |
+
+**CaP Re-entry Sampler**
+
+| Parameter | Range (default) | What it controls | Raising / lowering, on / off |
+|---|---|---|---|
+| noise | NOISE | Seed for the fresh noise put into the edited region (eps_mode fresh). Use a RandomNoise node. | — |
+| state | LATENT | state output of CaP Pause Sampler. | — |
+| edited_image | IMAGE | The decoded x0 after your edit (same size as the decode, or resized to it). | — |
+| reentry_step | -1–1000 (-1) | Step to resume from. -1 = the pause step (untouched latents stay exactly as they were). Earlier steps give the model more room to blend the edit; the paper's anchors are 10, 15, 20, 26, 31, 38 of 50. | Earlier than the pause step lets the edit blend in more (and changes the rest slightly, since it is re-noised from x0); -1 keeps everything outside the mask exact. |
+| eps_mode | fresh / reuse (fresh) | Noise inside the edited region: fresh = new noise (lets the model re-render the edit), reuse = the run's own noise estimate (sticks closer to the pasted pixels). | fresh re-renders the edited area; reuse keeps closer to the pasted pixels. |
+| threshold | 0.0–255.0 (2.0) | Pixel change (0-255 scale, channel mean) that counts as edited. Paper: 2. | Higher ignores small changes (resampling noise, JPEG); lower catches faint edits. |
+| dilate_px | -1–256 (-1) | Grow the edit mask by this many pixels. -1 = paper rule, round(16 * width / 1024). | Larger gives the model a wider seam to blend; smaller keeps the edit tight. |
+| sde_steps | 0–5 (0) | Ancestral (SDE) steps right after re-entry, which help the edit blend in (official code: 2 for human edits). Above 0 the run uses CaP's own Euler instead of the sampler input. | More = smoother blending of a hard paste, at the cost of a little drift in the edit. |
+| eta | 0.0–0.8 (0.4) | SDE noise share (official code: 0.4). | Higher = more fresh noise in the SDE steps. |
+| sde_region | mask / global (mask) | Where the SDE steps add noise. | — |
+| mask | MASK (optional) | Use this pixel mask instead of the pixel difference. | — |
+
+### CaP Edit Latent / CaP Edit Sampler / CaP Composite
+
+Code as Pixels editing mode, following the official `ti2i/renderer.py` (`unified_lambda`). CaP Edit Latent builds the start latent m((1−β) z_src + β z_draft) + (1−m) z_src from a source image and its pixel draft, with CaP's adaptive mask (16 px buffer for local edits, a 3 px seam and majority pooling when over half the image changed). The mask rides along as the latent's `noise_mask`, so ComfyUI resets everything outside it to the noised source on every step, which is the paper's per-step reset. CaP Edit Sampler denoises from `start_step` with x̂₀ = x̂₀_target + λ (z_src − x̂₀_source(x_src)), x_src = (1−s) z_src + s ε. That is CaP's v_eff = v_tar − λ (v_src − (ε − z_src)) written for x̂₀, so it works with any sampler: λ 0 is SDEdit from the draft, λ 1 is shared-noise FlowEdit. CaP Composite pastes the decoded edit over the source with an inward smoothstep feather (3 or 6 px), so untouched pixels stay bit-identical. Paper settings: FLUX.1 28 steps, source cfg 1.5, target 2–10; Qwen-Image 40 steps, source cfg 1.0, target 2.5–6; MiniMax-H3-Image 6 steps, cfg 1, λ 0 with the source and draft also given as native image conditioning. Not ported: the agent loop, GrabCut person / head regions, the face-preserving λ map and the official renderer's mid-run draft pull (an add-on in the code, not in the paper).
+
+<img src="docs/diagrams/cap-edit.svg" alt="CaP edit wiring diagram" width="100%">
+
+**CaP Edit Latent**
+
+| Parameter | Range (default) | What it controls | Raising / lowering, on / off |
+|---|---|---|---|
+| source_image | IMAGE | The image being edited. | — |
+| draft_image | IMAGE | The pixel draft: the source after your edit (code, paint-over, compositing...). | — |
+| beta | 0.0–1.0 (0.8) | How much of the draft the start latent takes inside the mask: (1-beta) source + beta draft. Official code default 0.8. | Higher starts closer to the draft (keeps more of the edit); lower lets the source show through. |
+| region | draft diff / global / mask input (draft diff) | draft diff: only what the draft changed is re-rendered (the rest is reset to the source every step). global: the whole image. mask input: the mask input. | global re-renders the whole image (no reset outside). |
+| threshold | 0.0–255.0 (2.0) | Pixel change (0-255, channel mean) that counts as edited. Paper: 2. | Higher ignores small changes (resampling noise, JPEG); lower catches faint edits. |
+| dilate_px | -1–256 (-1) | -1 = CaP's adaptive rule (16 px for local edits, 3 px when over half the image changed). | Larger gives the model a wider seam to blend; smaller keeps the edit tight. |
+| mask | MASK (optional) | — | — |
+
+**CaP Edit Sampler**
+
+| Parameter | Range (default) | What it controls | Raising / lowering, on / off |
+|---|---|---|---|
+| guider | GUIDER | Target guider (the edit prompt, target cfg). Paper: FLUX.1 2.0-10.0, Qwen-Image 2.5-6.0, H3 1.0. | — |
+| sigmas | SIGMAS | The full schedule; start_step picks where the edit begins. | — |
+| edit_latent | LATENT | edit_latent from CaP Edit Latent (start latent + mask). | — |
+| source_latent | LATENT | source_latent from CaP Edit Latent. | — |
+| start_step | 0–1000 (8) | Steps skipped at the start (higher = closer to the draft, lower = more freedom). | Higher keeps more of the draft and source; lower gives the model more freedom. |
+| lam | 0.0–1.0 (0.3) | lambda: 0 = SDEdit from the draft (one model call per step), 1 = shared-noise FlowEdit anchored to the source trajectory (two calls). Official default 0.3; the paper fixes 0 on MiniMax H3. | Higher stays closer to the source structure (FlowEdit, 2 calls/step); 0 is plain SDEdit from the draft (1 call/step). |
+| source_cfg | 0.0–30.0 (1.5) | cfg of the source pass (CFG-style guiders). Paper: 1.5 FLUX, 1.0 Qwen-Image. | Should match how the source would be generated; too high pushes the correction off. |
+| source_positive | CONDITIONING (optional) | Prompt that describes the source image, for the lambda pass. Empty = the guider's own positive. | — |
+
+**CaP Composite**
+
+| Parameter | Range (default) | What it controls | Raising / lowering, on / off |
+|---|---|---|---|
+| feather_px | -1.0–64.0 (-1.0) | Inner-rim smoothstep width. -1 = CaP's rule (3 px when the mask covers over half the image, else 6 px). | Wider hides the seam; narrower keeps more of the original pixels next to the edit. |
+
+### Noise Bank Noise / Noise Bank Store
+
+`ZLD/sampling`. A memory of good starting noises, after the RANP half of MIDS ([arXiv 2612.14244](https://arxiv.org/abs/2612.14244)). The bank keeps, per stored prompt, its L best (noise, reward) pairs, keyed by the prompt's text embedding (the pooled embedding when the model has one, else the mean token embedding; cosine similarity). For a new prompt the most similar stored prompts are retrieved and every stored noise becomes a mixture component: a_k = similarity × min-max-normalised reward, weight w_k = a_k / Σa, spread σ_k = σ_min + (σ_max − σ_min)(1 − ā_k), z ~ Σ w_k N(z_k, σ_k² I). With no match the draw is plain fresh noise, so an empty bank behaves like RandomNoise. Noise Bank Store regenerates the run's noise, scores the images (decoded detail, CLIP-vision similarity to a reference, or your own rating) and stores the best (or all) under the prompt: it joins the closest entry when similarity > τ_m, else starts a new one. A stored noise of another resolution is resampled with the pack's integral (splat) noise, so it stays unit white noise. Files: `output/zld_noisebank/<name>/` (index.json + safetensors; nothing is unpickled). Keep one bank per model family. The paper does not give the embedding, retrieval size, L, τ_m or σ range (they are in an unpublished supplement); the defaults here are this pack's choices.
+
+<img src="docs/diagrams/noise-bank.svg" alt="Noise Bank wiring diagram" width="100%">
+
+**Noise Bank Noise**
+
+| Parameter | Range (default) | What it controls | Raising / lowering, on / off |
+|---|---|---|---|
+| positive | CONDITIONING | The prompt the noise is for (its text embedding is the bank key). | — |
+| noise_seed | 0–18446744073709551615 (0) | — | — |
+| bank_name | text (default) | Bank folder: output/zld_noisebank/<name>/ (letters, digits, . _ -). One bank per model family (noise shapes and prompt embeddings must match). | — |
+| retrieve | 1–64 (4) | Stored prompts retrieved (their noises all join the mixture). Not given in the paper. | More prompts = a broader mixture (more variety, less targeted). |
+| min_similarity | -1.0–1.0 (0.5) | Prompts less similar than this (cosine of the text embedding) are ignored; with no match the draw is fresh noise. | Higher only reuses noises from closely matching prompts. |
+| sigma_min | 0.0–2.0 (0.2) | Spread around the most trusted stored noise (highest relevance x reward). | Lower = draws stick closer to trusted stored noises. |
+| sigma_max | 0.0–2.0 (0.6) | Spread around the least trusted one. | Higher = more exploration around weak matches. |
+| scale_mode | paper / variance preserving (paper) | paper: z = z_k + sigma n (as in the paper; norm grows by sqrt(1+sigma^2)). variance preserving: divides by sqrt(1+sigma^2) so it stays unit noise. | variance preserving keeps the noise norm right for large sigma. |
+| explore | 0.0–1.0 (0.0) | Share of batch draws that ignore the bank (fresh noise), so new winners can be found. Not in the paper. | Higher finds new winners; 0 always exploits the bank when it matches. |
+
+**Noise Bank Store**
+
+| Parameter | Range (default) | What it controls | Raising / lowering, on / off |
+|---|---|---|---|
+| images | IMAGE | The finished images of this run (one per batch item). | — |
+| noise | NOISE | The same NOISE node the run used (its noise is regenerated, so it must be deterministic). | — |
+| latent | LATENT | The run's input latent (gives the noise its shape). | — |
+| bank_name | text (default) | — | — |
+| judge | decoded detail / clip vision reference / rating (decoded detail) | How the batch is scored. rating: use the rating value (your own judgement) for every image. | — |
+| rating | -100.0–100.0 (1.0) | — | — |
+| store | best of batch / all (best of batch) | — | all also stores losers (with their lower reward); best of batch keeps the bank lean. |
+| top_l | 1–64 (4) | Noises kept per stored prompt (the L best by reward). | More noises per prompt = more mixture components. |
+| match_threshold | 0.0–1.0 (0.9) | tau_m: a prompt this similar to a stored one joins its entry; otherwise it starts a new entry. | Higher splits near-identical prompts into separate entries; lower merges loosely related prompts. |
+| clip_vision | CLIP_VISION (optional) | — | — |
+| reference_image | IMAGE (optional) | — | — |
+
+### MIDS Sampler
+
+`ZLD/sampling/samplers`. The whole MIDS method as one sampler: N starting noises (the run's own plus N−1 drawn from the Noise Bank, or fresh), each denoised with Euler steps and Detail-Sensitive Reward Evaluation (DSRE) in the early-middle window t ∈ [0.15, 0.5]. At a DSRE step the detail map D = mean_c |x̂₀_t − x̂₀_prev| + λ_e mean_c(|∂_h x̂₀| + |∂_w x̂₀|) picks the high-response region, softened into a mask M. Each of K branches refreshes the noise residual (ε̃ = √(1−η²) ε + η z), builds z̃ = (1−s) x̂₀ + s ε̃ and z_mix = (1−M) z_t + M z̃, and is scored S = (1−λ_s) R(x̂₀(z̃)) + λ_s R(x̂₀(z_mix)). The best branch replaces the state when it beats the base score R(x̂₀_t). The best final candidate is returned and its noise stored in the bank (online memory update). Cost per candidate: the normal steps + 2K calls per DSRE step. The reward is one of the pack's local proxies (the paper uses ImageReward). Paper: FLUX.1-dev GenEval 0.652 → 0.764 at 800 NFE (FK steering 0.721 at the same budget). Works on image, video and audio-video latents (DSRE acts on the first part). `log_tag` writes a run-log row.
+
+<img src="docs/diagrams/mids-sampler.svg" alt="MIDS Sampler wiring diagram" width="100%">
+
+| Parameter | Range (default) | What it controls | Raising / lowering, on / off |
+|---|---|---|---|
+| candidates | 1–64 (4) | Starting noises tried (N). The first is the run's own noise; the others come from the bank (or fresh). | More = better best-of-N, linear cost. |
+| branches | 0–32 (4) | DSRE branches per selection step (K; paper default 4, gains flatten after 4). 0 = no DSRE. | More branches per DSRE step = more chances to fix detail; 2K extra calls per step. |
+| dsre_start | 0.0–1.0 (0.15) | DSRE window start (fraction of the run). Paper: 0.15. | Earlier works on layout-level detail. |
+| dsre_end | 0.0–1.0 (0.5) | DSRE window end. Paper: 0.5. | Later reaches finer texture but swaps matter less. |
+| every | 1–50 (1) | Run DSRE every n steps inside the window (each costs 2K model calls). | Higher = cheaper, fewer swaps. |
+| lambda_e | 0.0–10.0 (1.0) | Weight of the spatial-edge term against the step-to-step x0 change in the detail map. | Higher weighs edges over step-to-step change in where branches refresh. |
+| lambda_s | 0.0–1.0 (0.5) | Weight of the region-mixed prediction's reward against the fully refreshed one. | Higher trusts the region-mixed prediction more. |
+| region_keep | 0.01–1.0 (0.3) | Share of latent sites with the highest detail response that get refreshed. | Larger refreshes more of the image per branch. |
+| smooth_kernel | 1–15 (3) | Local-average kernel that softens the region mask. | — |
+| refresh | 0.0–1.0 (0.5) | eta: share of new noise in the refreshed residual (1 = all new). | Higher = branches differ more from the base. |
+| judge | latent detail / decoded detail / clip vision reference (decoded detail) | Reward (the paper uses ImageReward; these are the pack's local proxies). | — |
+| bank_name | text (empty) | Noise Bank to draw candidates from and store the winner in. Empty = no memory (DSRE + best-of-N only). | — |
+| retrieve | 1–64 (4) | Stored prompts retrieved (their noises all join the mixture). Not given in the paper. | More prompts = a broader mixture (more variety, less targeted). |
+| min_similarity | -1.0–1.0 (0.5) | Prompts less similar than this (cosine of the text embedding) are ignored; with no match the draw is fresh noise. | Higher only reuses noises from closely matching prompts. |
+| sigma_min | 0.0–2.0 (0.2) | Spread around the most trusted stored noise (highest relevance x reward). | Lower = draws stick closer to trusted stored noises. |
+| sigma_max | 0.0–2.0 (0.6) | Spread around the least trusted one. | Higher = more exploration around weak matches. |
+| scale_mode | paper / variance preserving (paper) | paper: z = z_k + sigma n (as in the paper; norm grows by sqrt(1+sigma^2)). variance preserving: divides by sqrt(1+sigma^2) so it stays unit noise. | variance preserving keeps the noise norm right for large sigma. |
+| store_winner | on/off (on) | — | — |
+| top_l | 1–64 (4) | — | More noises per prompt = more mixture components. |
+| match_threshold | 0.0–1.0 (0.9) | — | Higher splits near-identical prompts into separate entries; lower merges loosely related prompts. |
+| vae | VAE (optional) | — | — |
+| clip_vision | CLIP_VISION (optional) | — | — |
+| reference_image | IMAGE (optional) | — | — |
+| log_tag | text (empty) | If set, each sampling run appends a JSON summary of this node's own numbers to output/zld_runs/<tag>.jsonl (letters, digits, . _ - only). The comfy-compare runner fills this in and reads it back. Empty = console only. | — |
+
 ## Notes on the new nodes
 
 - **Defaults keep old workflows unchanged.** Nothing in the existing nodes changes unless you pick the new JRR mode.
@@ -1624,6 +2232,10 @@ The console says how many steps run on each model. When base and tuned share wei
 ¹ These workflows were saved before `fix_schedule` existed, so EMAG actually runs on every step in them. Switch `fix_schedule` on to get the end=0.2 window.
 
 ---------------------
+
+## Run logs (external interface)
+
+Twelve nodes take an optional `log_tag`: MIDS Sampler, QUASAR, ESTRA, Grouped Residual Cache, Checkerboard Splat, Splat Tokens, LTX-2 Audio-Visual Cache, RA-CFG Cache Guider, NR-SMC, Search Recycler, VMG Calibrate and LiveSeed Calibrate. With a tag set, each sampling run appends one JSON line with the node's own numbers to `output/zld_runs/<tag>.jsonl`: share of the work computed, call counts, errors and per-step decisions. The comfy-compare runner fills in the tags and reads the logs back through ComfyUI's `/view`, so those numbers appear next to speed and PSNR/SSIM in its sweep reports. The format, the tag rules and how to add it to another node are in [RUNLOG.md](RUNLOG.md). Empty tag = nothing is written.
 
 ## Papers Referenced
 
@@ -1697,3 +2309,6 @@ The console says how many steps run on each model. When base and tuned share wei
 | Guidance as Variance Matching (VMG) | Backour, Lukoianov, Permenter, Jaakkola, Solomon, Sitzmann, 2026 | [2611.34801](https://arxiv.org/abs/2611.34801) |
 | Late Activation: reward–diversity trade-off for RL-tuned flow models | Li et al., 2026 | [2612.02142](https://arxiv.org/abs/2612.02142) |
 | LiveSeed: Attention Entropy Knows Which Seeds to Keep | McDermott, Sreelatha, Dutta, Song, 2026 | [2612.00114](https://arxiv.org/abs/2612.00114) |
+| QUASAR | 2026 | [2612.14231](https://arxiv.org/abs/2612.14231) |
+| Code as Pixels (CaP) | Du et al., 2026 | [2612.17346](https://arxiv.org/abs/2612.17346) · [code](https://github.com/Hongyang-Du/code_as_pixels) |
+| MIDS: Memory-Induced Sampling and Detail-Sensitive Reward | Huang, Liang, Yin, Huang, AAAI 2027 | [2612.14244](https://arxiv.org/abs/2612.14244) |

@@ -373,8 +373,9 @@ class LiveSeedCalibrationSampler(WrappedSampler):
     """
 
     def __init__(self, inner, candidates, max_step_fraction, judge, profile_name, reset, query_rows=256,
-                 self_only=True):
+                 self_only=True, log_tag=""):
         super().__init__(inner)
+        self.log_tag = str(log_tag or "")
         self.n = int(candidates)
         self.max_frac = float(max_step_fraction)
         self.judge = judge
@@ -433,4 +434,17 @@ class LiveSeedCalibrationSampler(WrappedSampler):
         best = max(range(self.n), key=lambda j: scores[j] if math.isfinite(scores[j]) else -1e30)
         print(f"{LOG}[calibrate] profile '{self.profile_name}' now has {n_pools} pools "
               f"({rec.n_blocks} attention calls per forward, readings to step {max_step}); returning candidate {best}")
+        if self.log_tag:
+            from .runlog import emit
+            fin = [v for v in scores if math.isfinite(v)]
+            emit(self.log_tag, "LiveSeedCalibrateSampler",
+                 f"{LOG}[calibrate] {self.n} candidates, best {best}; profile '{self.profile_name}' has {n_pools} pools",
+                 metrics={"candidates": self.n, "best_candidate": best,
+                          "best_score": scores[best] if math.isfinite(scores[best]) else None,
+                          "mean_score": sum(fin) / len(fin) if fin else None, "pools_in_profile": n_pools,
+                          "attention_calls_per_forward": rec.n_blocks, "max_step": max_step,
+                          "readings_per_candidate": sum(len(r) for r in pool["readings"]) / max(1, self.n)},
+                 settings={"max_step_fraction": self.max_frac, "profile": self.profile_name, "reset": self.reset,
+                           "query_rows": self.rows, "self_only": self.self_only, "judge": pool["judge"]},
+                 events=[{"candidate": i, "score": v} for i, v in enumerate(scores)])
         return outs[best]

@@ -6,6 +6,7 @@ import comfy.samplers
 import comfy.utils
 
 from .emag import EMAGGuiderImpl
+from .runlog import tag_input as _log_tag_input
 from .emasync import EMASyncGuiderImpl
 from .sa_rf_solver import sa_rf_sample
 from .h3 import (
@@ -1822,6 +1823,8 @@ class SeedPruningSampler:
             "recycler": ("ZLD_RECYCLER", {"tooltip": "GEARS recycling: pruned candidates are re-noised (and optionally given a repaired prompt) and put back in the pool instead of being dropped."}),
             "liveseed_profile": ("STRING", {"default": "default", "tooltip": "attention entropy (LiveSeed) scorer only: the profile written by LiveSeed Calibrate Sampler on this model."}),
             "query_rows": ("INT", {"default": 256, "min": 16, "max": 65536, "tooltip": "LiveSeed scorer only: query rows per attention call used for the entropy. Keep it equal to the calibration's."}),
+            "motion_gate": ("ZLD_MOTION_GATE", {"tooltip": "Motion Floor: video candidates whose x0 barely moves are ranked below every moving one before pruning, whatever the scorer says (The Inactivity Shortcut)."}),
+            "custom_scorer": ("ZLD_SCORER", {"tooltip": "A scorer from another node (for example Event Order Verifier). Replaces the scorer chosen above."}),
         }}
 
     RETURN_TYPES = ("SAMPLER",)
@@ -1830,15 +1833,18 @@ class SeedPruningSampler:
     DESCRIPTION = "Test-time seed search with early pruning (Progressive Seed Pruning / TTSnap), with optional cached drafts (CachedSearch) and candidate recycling (GEARS). Cost is about candidates x the first segment, shrinking at each prune."
 
     def get(self, sampler, candidates, schedule, keep_ratio, scorer, vae=None, clip_vision=None, reference_image=None,
-            cache_threshold=0.0, commit=True, recycler=None, liveseed_profile="default", query_rows=256):
+            cache_threshold=0.0, commit=True, recycler=None, liveseed_profile="default", query_rows=256,
+            motion_gate=None, custom_scorer=None):
         from .seed_search import SeedPruningSampler as Impl, Scorer
-        if "LiveSeed" in scorer:
+        if custom_scorer is not None:
+            sc = custom_scorer
+        elif "LiveSeed" in scorer:
             from .liveseed import LiveSeedScorer
             sc = LiveSeedScorer(liveseed_profile.strip() or "default", query_rows)
         else:
             sc = Scorer(scorer, None, vae, clip_vision, reference_image)
         return (Impl(sampler, candidates, schedule, keep_ratio, sc,
-                     cache_threshold=cache_threshold, commit=commit, recycler=recycler),)
+                     cache_threshold=cache_threshold, commit=commit, recycler=recycler, motion_gate=motion_gate),)
 
 
 # :: ==========================================================================
@@ -1860,6 +1866,8 @@ class RACFGCacheGuider:
             "warmup_steps": ("INT", {"default": 2, "min": 0, "max": 50, "tooltip": "Model calls that always run in full at the start (layout is decided there)."}),
             "final_full_steps": ("INT", {"default": 1, "min": 0, "max": 50, "tooltip": "Steps at the end that always run in full."}),
             "max_skips": ("INT", {"default": 4, "min": 1, "max": 50, "tooltip": "Never reuse the cache more than this many calls in a row."}),
+        }, "optional": {
+            "log_tag": _log_tag_input(),
         }}
 
     RETURN_TYPES = ("GUIDER",)
@@ -1867,9 +1875,10 @@ class RACFGCacheGuider:
     CATEGORY = "ZLD/sampling/guiders"
     DESCRIPTION = "CFG that reuses both branches across steps when the estimated error of the guided output (with cond/uncond error correlation) stays small."
 
-    def get_guider(self, model, positive, negative, cfg, threshold, warmup_steps, final_full_steps, max_skips):
+    def get_guider(self, model, positive, negative, cfg, threshold, warmup_steps, final_full_steps, max_skips,
+                   log_tag=""):
         from .cfg_cache import RACFGCacheGuider as Impl
-        g = Impl(model, threshold, warmup_steps, final_full_steps, max_skips)
+        g = Impl(model, threshold, warmup_steps, final_full_steps, max_skips, log_tag=log_tag)
         g.set_conds(positive, negative)
         g.set_cfg(cfg)
         return (g,)
@@ -2138,6 +2147,8 @@ class LTX2AudioVisualCache:
             "window": ("INT", {"default": 3, "min": 1, "max": 20, "tooltip": "W: consecutive settled steps needed before audio is frozen (paper 3)."}),
             "final_full_steps": ("INT", {"default": 3, "min": 0, "max": 50, "tooltip": "t_ref: last steps always run jointly so audio and video re-lock (paper 3)."}),
             "start_percent": _pct(0.0, "Never freeze before this fraction of the steps."),
+        }, "optional": {
+            "log_tag": _log_tag_input(),
         }}
 
     RETURN_TYPES = ("MODEL",)
@@ -2145,15 +2156,19 @@ class LTX2AudioVisualCache:
     CATEGORY = "ZLD/model_patches"
     DESCRIPTION = "CAVC: once LTX-2's audio prediction stops changing, freeze it and run only the video stream (audio stream and both cross-modal attentions skipped) until the last steps."
 
-    def patch(self, model, threshold, window, final_full_steps, start_percent):
+    def patch(self, model, threshold, window, final_full_steps, start_percent, log_tag=""):
         from .av_guidance import CAVCState, make_cavc_wrapper, model_kind
         if model_kind(model) != "ltxav":
             print("[ZLD][CAVC] not an LTX-2 audio-video model; returned unchanged.")
             return (model,)
         m = model.clone()
         st = CAVCState(threshold, window, final_full_steps, start_percent)
+        st.log_tag = log_tag
         prev = m.model_options.get("model_function_wrapper", None)
         m.set_model_unet_function_wrapper(make_cavc_wrapper(st, prev))
+        if log_tag:
+            from .runlog import attach_flush
+            attach_flush(m, "zld_cavc", st.reset, st.log_run)
         return (m,)
 
 
@@ -2569,6 +2584,142 @@ class MelImageToAudio:
         return (mel_image_to_audio(mel_image[:1], phase_audio, start_seconds, seconds, phase),)
 
 
+class AudioToSpectrogramImage:
+    @classmethod
+    def INPUT_TYPES(cls):
+        return {"required": {
+            "audio": ("AUDIO",),
+            "start_seconds": ("FLOAT", {"default": 0.0, "min": 0.0, "max": 36000.0, "step": 0.1}),
+            "seconds": ("FLOAT", {"default": 0.0, "min": 0.0, "max": 3600.0, "step": 0.1,
+                "tooltip": "Clip length. 0 = to the end. Banana Audio's cases are 9-20 s."}),
+            "f_max": ("FLOAT", {"default": 5502.0, "min": 500.0, "max": 24000.0, "step": 1.0,
+                "tooltip": "Top of the linear frequency axis (reference 5502 Hz = 512 bins of a 2048 STFT at 22.05 kHz). The reference found 11 or 22 kHz squeezes the musical core and loses drums."}),
+            "width": ("INT", {"default": 3456, "min": 0, "max": 8192, "step": 8,
+                "tooltip": "Picture width (reference 3456). 0 = one pixel per STFT frame. Local editors usually want about 1-2 MP, e.g. 2048 x 683 or 1536 x 512."}),
+            "height": ("INT", {"default": 1152, "min": 0, "max": 4096, "step": 8,
+                "tooltip": "Picture height (reference 1152, a 3:1 canvas). 0 = one pixel per frequency bin."}),
+        }, "optional": {
+            "db_min": ("FLOAT", {"default": -88.0, "min": -160.0, "max": 0.0, "step": 1.0, "tooltip": "Level drawn as black."}),
+            "db_max": ("FLOAT", {"default": -21.0, "min": -100.0, "max": 20.0, "step": 1.0, "tooltip": "Level drawn as white (louder cells clip)."}),
+            "n_fft_22k": ("INT", {"default": 2048, "min": 256, "max": 16384, "step": 2,
+                "tooltip": "STFT window at 22.05 kHz; scaled to the clip's own rate so each bin keeps its frequency."}),
+            "hop_22k": ("INT", {"default": 204, "min": 16, "max": 4096,
+                "tooltip": "STFT hop at 22.05 kHz (reference 204 = 9.25 ms), scaled to the clip's rate."}),
+        }}
+
+    RETURN_TYPES = ("IMAGE", "ZLD_SPECTROGRAM", "STRING")
+    RETURN_NAMES = ("image", "spectrogram", "axes_text")
+    FUNCTION = "convert"
+    CATEGORY = "ZLD/audio"
+    DESCRIPTION = ("Spectrogram Image Bridge, step 1: a linear-frequency grayscale spectrogram picture (Banana Audio settings: "
+                   "0-5502 Hz, -88..-21 dB, low frequencies at the bottom, 3456 x 1152) for an image editing model. "
+                   "The spectrogram output carries the clip and settings to the reconstruct nodes.")
+
+    def convert(self, audio, start_seconds, seconds, f_max, width, height, db_min=-88.0, db_max=-21.0,
+                n_fft_22k=2048, hop_22k=204):
+        from .spectro_bridge import audio_to_spectrogram_image, _axes
+        img, spec = audio_to_spectrogram_image(audio, start_seconds=start_seconds, seconds=seconds, f_max=f_max,
+                                               n_fft_ref=n_fft_22k, hop_ref=hop_22k, db_min=db_min, db_max=db_max,
+                                               width=width, height=height)
+        spec["width"], spec["height"] = img.shape[2], img.shape[1]
+        print(f"[SpectroBridge] {spec['duration']:.2f}s @ {spec['sample_rate']} Hz, {spec['n_bins']} bins to "
+              f"{spec['f_max']:.0f} Hz x {spec['frames']} frames -> {img.shape[2]}x{img.shape[1]}")
+        return (img, spec, f"{spec['duration']:.2f}-second spectrogram: {_axes(spec)}")
+
+
+class SpectrogramEditPrompt:
+    @classmethod
+    def INPUT_TYPES(cls):
+        from .spectro_bridge import PROMPT_TASKS
+        return {"required": {
+            "spectrogram": ("ZLD_SPECTROGRAM",),
+            "task": (PROMPT_TASKS, {"default": "stage1_color",
+                "tooltip": "stage1_color: paint each source a colour. stage2_isolate: extract one stem (images: original + colour map). bleed_removal: erase another stem's bleed. pitch/chord_readout: annotate notes. blind_discovery: let the model find the sources. custom_edit: your instruction."}),
+            "stems": ("STRING", {"multiline": True, "default": "Vocals: gold\nPiano: blue\nDrums & Percussion: cyan",
+                "tooltip": "One 'Name: colour' per line (reference colours: gold vocals, blue piano, cyan drums)."}),
+        }, "optional": {
+            "target_stem": ("STRING", {"default": "", "tooltip": "stage2 / bleed / readout: the stem to keep (default: first line)."}),
+            "bleed_stem": ("STRING", {"default": "", "tooltip": "bleed_removal: the stem whose bleed to erase."}),
+            "instruction": ("STRING", {"multiline": True, "default": "", "tooltip": "custom_edit: what to change, e.g. 'Erase the broadband noise floor between the notes.'"}),
+        }}
+
+    RETURN_TYPES = ("STRING",)
+    RETURN_NAMES = ("prompt",)
+    FUNCTION = "build"
+    CATEGORY = "ZLD/audio"
+    DESCRIPTION = "Fills in Banana Audio's editing prompts (MIT) with the clip's length and frequency axis, for the image editor's text input."
+
+    def build(self, spectrogram, task, stems, target_stem="", bleed_stem="", instruction=""):
+        from .spectro_bridge import build_prompt
+        return (build_prompt(spectrogram, task, stems, target_stem, bleed_stem, instruction),)
+
+
+class SpectrogramStemsToAudio:
+    @classmethod
+    def INPUT_TYPES(cls):
+        from .spectro_bridge import WIENER_MODES, HIGH_BAND_MODES
+        return {"required": {
+            "spectrogram": ("ZLD_SPECTROGRAM", {"tooltip": "From Audio to Spectrogram Image (the mix)."}),
+            "stem_images": ("IMAGE", {"tooltip": "One grayscale stem picture per batch item (join them with Image Batch), in stem order. Any size: resized back to the STFT grid."}),
+            "mode": (WIENER_MODES, {"default": "wiener2",
+                "tooltip": "wiener2: generalized Wiener mask p=2 (reference default; stems sum to the mix, no duplicated transients). norm: p=1. wiener4: stronger stem dominance. direct: each picture's own gain, no sharing. cap1: rescale only where gains sum above 1."}),
+            "high_band": (HIGH_BAND_MODES, {"default": "drop",
+                "tooltip": "Above f_max. drop: stems lose it (reference). residual: it goes to the residual output. extend: each stem keeps its top-row share."}),
+        }, "optional": {
+            "gain_max": ("FLOAT", {"default": 1.5, "min": 0.1, "max": 10.0, "step": 0.05, "tooltip": "Clip on picture/mix gain (reference 1.5)."}),
+            "black_floor": ("FLOAT", {"default": 0.008, "min": 0.0, "max": 0.2, "step": 0.001, "tooltip": "Pixels darker than this are silent (reference 2/255)."}),
+        }}
+
+    RETURN_TYPES = ("AUDIO", "AUDIO", "AUDIO", "AUDIO", "AUDIO", "AUDIO")
+    RETURN_NAMES = ("stems", "residual", "stem_1", "stem_2", "stem_3", "stem_4")
+    FUNCTION = "convert"
+    CATEGORY = "ZLD/audio"
+    DESCRIPTION = ("Spectrogram Image Bridge, last step: rebuild stems from edited stem pictures with the mix's own STFT "
+                   "(phase, stereo) and a generalized Wiener mask. 'stems' is a batch (Save Audio writes one file per stem); "
+                   "residual = whatever no stem took.")
+
+    def convert(self, spectrogram, stem_images, mode, high_band, gain_max=1.5, black_floor=2.0 / 255.0):
+        from .spectro_bridge import stems_to_audio, to_audio_dict
+        stems, residual, masks = stems_to_audio(stem_images, spectrogram, mode, high_band, gain_max, black_floor)
+        sr = spectrogram["sample_rate"]
+        mix_e = float((spectrogram["waveform"] ** 2).sum()) + 1e-12
+        share = ", ".join(f"{100 * float((s ** 2).sum()) / mix_e:.1f}%" for s in stems)
+        print(f"[SpectroBridge] {stems.shape[0]} stems ({mode}, high band {high_band}); energy share {share}; "
+              f"residual {100 * float((residual ** 2).sum()) / mix_e:.1f}%")
+        silent = stems[0] * 0
+        singles = [to_audio_dict(stems[i] if i < stems.shape[0] else silent, sr) for i in range(4)]
+        return (to_audio_dict(stems, sr), to_audio_dict(residual, sr), *singles)
+
+
+class SpectrogramImageToAudio:
+    @classmethod
+    def INPUT_TYPES(cls):
+        from .spectro_bridge import HIGH_BAND_MODES
+        return {"required": {
+            "spectrogram": ("ZLD_SPECTROGRAM", {"tooltip": "From Audio to Spectrogram Image (the original clip)."}),
+            "image": ("IMAGE", {"tooltip": "The edited spectrogram picture (first batch item is used)."}),
+            "magnitude": (["mask", "image"], {"default": "mask",
+                "tooltip": "mask: scale the original STFT by picture/original (clean for removals: denoise, erase a part). image: use the picture's magnitude as is (needed when the edit ADDS sound)."}),
+            "phase": (["mix", "griffin-lim"], {"default": "mix",
+                "tooltip": "mix: the clip's own phase (keeps timing and transients). griffin-lim: estimate a phase from the magnitude (the reference uses it for inserted sounds)."}),
+            "high_band": (HIGH_BAND_MODES, {"default": "extend",
+                "tooltip": "Above f_max. extend: keep the original scaled by the top-row gain (mask) or unchanged (image). drop: remove it. residual: same as extend here."}),
+        }, "optional": {
+            "gain_max": ("FLOAT", {"default": 1.0, "min": 0.1, "max": 10.0, "step": 0.05, "tooltip": "mask: clip on picture/original gain. Above 1 lets an edit make cells louder."}),
+            "griffin_lim_iters": ("INT", {"default": 32, "min": 1, "max": 500}),
+        }}
+
+    RETURN_TYPES = ("AUDIO",)
+    FUNCTION = "convert"
+    CATEGORY = "ZLD/audio"
+    DESCRIPTION = "Spectrogram Image Bridge: one edited spectrogram picture back to audio (denoise, remove a part, insert a sound)."
+
+    def convert(self, spectrogram, image, magnitude, phase, high_band, gain_max=1.0, griffin_lim_iters=32):
+        from .spectro_bridge import image_to_audio, to_audio_dict
+        y = image_to_audio(image[0], spectrogram, magnitude, phase, high_band, gain_max, griffin_lim_iters)
+        return (to_audio_dict(y, spectrogram["sample_rate"]),)
+
+
 class StylusGuider:
     @classmethod
     def INPUT_TYPES(cls):
@@ -2772,6 +2923,11 @@ class NRSMCSampler:
         }, "optional": {
             "vae": ("VAE",), "clip_vision": ("CLIP_VISION",), "reference_image": ("IMAGE",),
             "recycler": ("ZLD_RECYCLER", {"tooltip": "GEARS recycling: particles resampling would drop come back with a repaired prompt instead."}),
+            "motion_gate": ("ZLD_MOTION_GATE", {"tooltip": "Motion Floor: video particles whose x0 barely moves get no resampling weight (The Inactivity Shortcut)."}),
+            "custom_scorer": ("ZLD_SCORER", {"tooltip": "A scorer from another node (for example Event Order Verifier). Replaces the scorer chosen above."}),
+            "rejuvenate_steer_k": ("INT", {"default": 1, "min": 1, "max": 256,
+                "tooltip": "Zero-call steered noise for rejuvenation: copies of one ancestor pick, per latent site, the noise draw (best of K) least aligned with the noise its siblings got, so duplicates spread out. 1 = plain draws."}),
+            "log_tag": _log_tag_input(),
         }}
 
     RETURN_TYPES = ("SAMPLER",)
@@ -2780,11 +2936,13 @@ class NRSMCSampler:
     DESCRIPTION = "Noise-Rejuvenated SMC: N particles with reward-tilted resampling and fresh noise at every check. Euler steps; works with any guider."
 
     def get(self, particles, lam, check_every, start_percent, end_percent, ess_threshold, rejuvenate, scorer, output,
-            vae=None, clip_vision=None, reference_image=None, recycler=None):
+            vae=None, clip_vision=None, reference_image=None, recycler=None, motion_gate=None, custom_scorer=None,
+            rejuvenate_steer_k=1, log_tag=""):
         from .search import NRSMCSampler as Impl
         from .seed_search import Scorer
+        sc = custom_scorer if custom_scorer is not None else Scorer(scorer, None, vae, clip_vision, reference_image)
         return (Impl(particles, lam, check_every, start_percent, end_percent, ess_threshold, rejuvenate,
-                     Scorer(scorer, None, vae, clip_vision, reference_image), output, recycler),)
+                     sc, output, recycler, motion_gate=motion_gate, steer_k=rejuvenate_steer_k, log_tag=log_tag),)
 
 
 class SearchRecycler:
@@ -2802,6 +2960,11 @@ class SearchRecycler:
             "repair_positive": ("CONDITIONING", {"tooltip": "repair conditioning mode: the prompt recycled candidates continue with."}),
             "clip": ("CLIP", {"tooltip": "VLM repair: a text encoder that can look at images and generate (Qwen3.5 for MOSS, Gemma 3 for LTX-2, Qwen3-VL for Qwen-Image 2.1 / H3)."}),
             "vae": ("VAE", {"tooltip": "VLM repair: decodes the loser for the VLM."}),
+            "steer_k": ("INT", {"default": 1, "min": 1, "max": 256,
+                "tooltip": "Seed Pruning only. Zero-call steered noise: a recycled loser's fresh noise is picked, per latent site, as the best of K draws toward the winners' mean x0. 1 = plain draw."}),
+            "event_repair": ("BOOLEAN", {"default": False,
+                "tooltip": "With an Event Order Verifier as the search scorer and a Timed Prompt Guider: a recycled candidate gets its event windows moved to fix the order the verifier saw, instead of (or before) a prompt repair."}),
+            "log_tag": _log_tag_input(),
         }}
 
     RETURN_TYPES = ("ZLD_RECYCLER",)
@@ -2809,11 +2972,15 @@ class SearchRecycler:
     CATEGORY = "ZLD/sampling/samplers"
     DESCRIPTION = "GEARS candidate recycling for the search samplers (Seed Pruning, NR-SMC): losing candidates are re-noised and continued with a repaired prompt instead of being thrown away."
 
-    def get(self, count, mode, prompt, max_tokens, sigma_split, repair_positive=None, clip=None, vae=None):
+    def get(self, count, mode, prompt, max_tokens, sigma_split, repair_positive=None, clip=None, vae=None, steer_k=1,
+            event_repair=False, log_tag=""):
         from .search import Recycler
         if mode == "repair conditioning" and repair_positive is None:
             raise ValueError("Search Recycler: 'repair conditioning' needs repair_positive.")
-        return (Recycler(count, mode, repair_positive, clip, vae, prompt, max_tokens, sigma_split),)
+        r = Recycler(count, mode, repair_positive, clip, vae, prompt, max_tokens, sigma_split, steer_k=steer_k,
+                     log_tag=log_tag)
+        r.event_repair = bool(event_repair)
+        return (r,)
 
 
 # :: ==========================================================================
@@ -3521,8 +3688,8 @@ class SplatResampleLatent:
                 "tooltip": "Output size = crop size x scale. Above 1 zooms in, below 1 shrinks."}),
             "noise_mode": (["splat", "fresh", "naive"], {"default": "splat",
                 "tooltip": "splat: integral-noise resampling of the latent's own noise; stays white at the same strength and matches the source when integrated back. fresh: new random noise at the same strength. naive: plain bilinear resize of the noisy latent (for comparison; weakens and smooths the noise)."}),
-            "clean_filter": (["ewa", "bicubic", "bilinear"], {"default": "ewa",
-                "tooltip": "Filter for the clean estimate. ewa: Gaussian footprint that widens when shrinking (no aliasing), soft when zooming. bicubic: sharper zoom."}),
+            "clean_filter": (["ewa", "bicubic", "bilinear", "aniso"], {"default": "ewa",
+                "tooltip": "Filter for the clean estimate. ewa: Gaussian footprint that widens when shrinking (no aliasing), soft when zooming. bicubic: sharper zoom. aniso: structure-tensor splats (long along edges, thin across), for zooming in: thinner, continuous edges."}),
             "seed": ("INT", {"default": 0, "min": 0, "max": 0xffffffffffffffff, "tooltip": "Seed for the new sub-cell noise detail."}),
         }, "optional": {
             "leak_lowfreq": ("FLOAT", {"default": 0.0, "min": 0.0, "max": 1.0, "step": 0.05,
@@ -3673,6 +3840,13 @@ class CheckerboardSplatSampler:
                 "tooltip": "When more tokens are flagged for rescue than the budget allows: error keeps the ones the TAA clamp moved most; raster keeps the first in raster order (the original behaviour, biased toward the top of the frame)."}),
             "clamp": ("BOOLEAN", {"default": True,
                 "tooltip": "TAA neighbourhood clamp of the history. Off = reuse the history forecast unclamped (a baseline for measuring what the clamp does; rescue then never triggers)."}),
+            "kv_rank": ("INT", {"default": 0, "min": 0, "max": 256,
+                "tooltip": "Checkerboard 2, compressed context: with context cached_kv or pooled_kv, keep the full-step keys / values as a rank-r factorisation (per head) instead of a full copy, and rebuild the skipped rows on demand. Memory falls to about r / head_dim of cached_kv. The cache is then refreshed on full steps only, and the report prints its relative error. 0 = full copy."}),
+            "reference_refresh": ("INT", {"default": 0, "min": 0, "max": 100,
+                "tooltip": "Checkerboard 2, role-aware (MiniMax H3 only): run the reference image / keyframe rows only on the first and last full steps and every Nth step between; on the other steps they are left out of the sequence and every attention call gets their cached keys / values instead. Saves their share of the compute on long reference sets. 0 = off (references always run)."}),
+            "key_density": ("FLOAT", {"default": 0.0, "min": 0.0, "max": 1.0, "step": 0.01,
+                "tooltip": "Checkerboard 2, key-sparse: on sparse steps, also make attention sparse over the keys (ESTRA: each query group attends exactly to this fraction of the keys, the rest through variance-corrected cluster means). Full steps stay exact. Only sequences of 4096+ keys. 0 = off."}),
+            "log_tag": _log_tag_input(),
         }}
 
     RETURN_TYPES = ("MODEL",)
@@ -3686,14 +3860,16 @@ class CheckerboardSplatSampler:
 
     def patch(self, model, pattern, full_first, full_last, refresh_every, forecast, clamp_gamma, spatial_mix,
               edge_sigma, rescue_threshold, max_error, freeze_tolerance, freeze_below_sigma,
-              context="drop", pattern_lock=False, wake_factor=0.0, rescue_order="error", clamp=True):
+              context="drop", pattern_lock=False, wake_factor=0.0, rescue_order="error", clamp=True,
+              kv_rank=0, reference_refresh=0, key_density=0.0, log_tag=""):
         from .checkerboard import patch_model
         return (patch_model(model, pattern=pattern, full_first=full_first, full_last=full_last,
                             refresh_every=refresh_every, forecast=forecast, clamp_gamma=clamp_gamma,
                             spatial_mix=spatial_mix, sigma_r=edge_sigma, rescue_threshold=rescue_threshold,
                             max_error=max_error, freeze_tol=freeze_tolerance, freeze_sigma=freeze_below_sigma,
                             context=context, pattern_lock=pattern_lock, wake_factor=wake_factor,
-                            rescue_order=rescue_order, clamp=clamp),)
+                            rescue_order=rescue_order, clamp=clamp, kv_rank=kv_rank,
+                            ref_refresh=reference_refresh, key_density=key_density, log_tag=log_tag),)
 
 
 
@@ -3743,6 +3919,7 @@ class VMGCalibrate:
         }, "optional": {
             "clip": ("CLIP", {"tooltip": "Text encoder for per-image captions."}),
             "captions": ("STRING", {"multiline": True, "default": "", "tooltip": "One caption per line, in the same order as the latent batch. Needs clip. Empty = use positive for every image."}),
+            "log_tag": _log_tag_input(),
         }}
 
     RETURN_TYPES = ("ZLD_CFG_SCHEDULE", "FLOAT", "STRING")
@@ -3752,7 +3929,7 @@ class VMGCalibrate:
     DESCRIPTION = "Variance-Matched Guidance calibration (arXiv 2611.34801): noises real latents at each sampler level and solves for the cfg that makes the guided prediction as varied as the data. No sampling; 2 model calls per example per level."
 
     def calibrate(self, model, positive, negative, latent, sigmas, seed, noise_draws, batch_size, max_examples, save_name,
-                  clip=None, captions=""):
+                  clip=None, captions="", log_tag=""):
         import comfy.samplers, comfy.sample
         from .vmg import VMGCalibrationSampler
         per = None
@@ -3779,6 +3956,16 @@ class VMGCalibrate:
             p = sched.save(save_name.strip())
             rep += f"\nsaved to {p}"
         print(rep)
+        if log_tag:
+            from .runlog import emit
+            ws = sched.ws
+            emit(log_tag, "VMGCalibrate", rep.splitlines()[0] if rep else "",
+                 metrics={"w_const": sched.w_const, "levels": len(ws), "w_min": min(ws) if ws else None,
+                          "w_max": max(ws) if ws else None,
+                          "unreliable": "WARNING" in rep},
+                 settings={"noise_draws": noise_draws, "batch_size": batch_size, "max_examples": max_examples,
+                           "seed": seed, "captions": len(lines), "save_name": save_name.strip()},
+                 events=[{"sigma": a, "w": b} for a, b in zip(sched.sigmas, ws)], meta=sched.meta)
         return (sched, sched.w_const, rep)
 
 
@@ -3907,6 +4094,7 @@ class LiveSeedCalibrateSampler:
                 "tooltip": "Query rows per attention call used for the entropy (evenly spaced). More = closer to the full mean, slower."}),
         }, "optional": {
             "vae": ("VAE",), "clip_vision": ("CLIP_VISION",), "reference_image": ("IMAGE",),
+            "log_tag": _log_tag_input(),
         }}
 
     RETURN_TYPES = ("SAMPLER",)
@@ -3915,11 +4103,11 @@ class LiveSeedCalibrateSampler:
     DESCRIPTION = "LiveSeed calibration (arXiv 2612.00114): runs N seeds to the end, records early attention entropy, rates the results with a judge and adds the pool to a profile. Returns the judge's best seed. The Seed Pruning Sampler's LiveSeed scorer fits its weights from this profile."
 
     def get(self, sampler, candidates, max_step_fraction, judge, profile_name, reset_profile, query_rows,
-            vae=None, clip_vision=None, reference_image=None):
+            vae=None, clip_vision=None, reference_image=None, log_tag=""):
         from .liveseed import LiveSeedCalibrationSampler as Impl
         from .seed_search import Scorer
         return (Impl(sampler, candidates, max_step_fraction, Scorer(judge, None, vae, clip_vision, reference_image),
-                     profile_name.strip() or "default", reset_profile, query_rows),)
+                     profile_name.strip() or "default", reset_profile, query_rows, log_tag=log_tag),)
 
 
 NODE_CLASS_MAPPINGS = {
@@ -3971,6 +4159,10 @@ NODE_CLASS_MAPPINGS = {
     "HeterogeneousExpertGuider": HeterogeneousExpertGuider,
     "AudioToMelImage": AudioToMelImage,
     "MelImageToAudio": MelImageToAudio,
+    "AudioToSpectrogramImage": AudioToSpectrogramImage,
+    "SpectrogramEditPrompt": SpectrogramEditPrompt,
+    "SpectrogramStemsToAudio": SpectrogramStemsToAudio,
+    "SpectrogramImageToAudio": SpectrogramImageToAudio,
     "StylusGuider": StylusGuider,
     "LoopBlocks": LoopBlocks,
     "RefAMSegment": RefAMSegment,
@@ -4054,6 +4246,10 @@ NODE_DISPLAY_NAME_MAPPINGS = {
     "HeterogeneousExpertGuider": "Heterogeneous Expert Guider (HDD)",
     "AudioToMelImage": "Audio to Mel Image",
     "MelImageToAudio": "Mel Image to Audio",
+    "AudioToSpectrogramImage": "Audio to Spectrogram Image",
+    "SpectrogramEditPrompt": "Spectrogram Edit Prompt",
+    "SpectrogramStemsToAudio": "Spectrogram Stems to Audio",
+    "SpectrogramImageToAudio": "Spectrogram Image to Audio",
     "StylusGuider": "Stylus Style Guider",
     "LoopBlocks": "Loop Blocks (Hidden-State Refinement)",
     "RefAMSegment": "RefAM Segment (Attention Magnets)",
@@ -4176,3 +4372,1170 @@ def _ranged_nodes():
 _rn, _rd = _ranged_nodes()
 NODE_CLASS_MAPPINGS.update(_rn)
 NODE_DISPLAY_NAME_MAPPINGS.update(_rd)
+
+
+# :: ==========================================================================
+# :: ==========================================================================
+# ::
+# :: Batch 5 (2026-12-08): daily-scan syntheses
+# ::
+# :: ==========================================================================
+# :: ==========================================================================
+
+def _latent_in(model_patcher, latent):
+    import comfy.sample
+    lat = comfy.sample.fix_empty_latent_channels(model_patcher, latent["samples"], latent.get("downscale_ratio_spacial", None),
+                                                 latent.get("downscale_ratio_temporal", None))
+    return lat
+
+
+def _latent_out(latent, samples):
+    import comfy.model_management
+    out = latent.copy()
+    out.pop("downscale_ratio_spacial", None)
+    out.pop("downscale_ratio_temporal", None)
+    out.pop("noise_mask", None)
+    out["samples"] = samples.to(comfy.model_management.intermediate_device())
+    return out
+
+
+def _preview_cb(guider, sigmas):
+    import latent_preview
+    return latent_preview.prepare_callback(guider.model_patcher, sigmas.shape[-1] - 1, {})
+
+
+# :: Motion Floor -----------------------------------------------------------
+
+class MotionFloor:
+    @classmethod
+    def INPUT_TYPES(cls):
+        return {"required": {
+            "floor_ratio": ("FLOAT", {"default": 0.5, "min": 0.0, "max": 1.0, "step": 0.05,
+                "tooltip": "A candidate is gated when its motion energy is below this fraction of the pool's median. 0 = only min_energy counts."}),
+            "texture_weight": ("FLOAT", {"default": 0.5, "min": 0.0, "max": 2.0, "step": 0.05,
+                "tooltip": "How much the texture of the motion counts: energy = motion x texture^w. Texture is the share of the frame-to-frame change that is spatial detail, not a global fade, brightness drift or smear. 0 = motion only."}),
+            "min_energy": ("FLOAT", {"default": 0.0, "min": 0.0, "max": 10.0, "step": 0.001,
+                "tooltip": "Absolute floor on the motion energy (the console prints each candidate's value). 0 = off."}),
+            "skip_first_frame": ("BOOLEAN", {"default": True,
+                "tooltip": "Leave out the first latent frame (LTX-2 and H3 encode it as a single image frame, which adds a jump)."}),
+        }}
+
+    RETURN_TYPES = ("ZLD_MOTION_GATE",)
+    FUNCTION = "get"
+    CATEGORY = "ZLD/sampling/samplers"
+    DESCRIPTION = "Motion floor for the video search samplers (The Inactivity Shortcut): candidates whose x0 barely moves are ranked below every moving one, whatever the scorer says. No decode, no model calls. Images pass untouched."
+
+    def get(self, floor_ratio, texture_weight, min_energy, skip_first_frame):
+        from .motion_gate import MotionGate
+        return (MotionGate(floor_ratio, texture_weight, min_energy, skip_first_frame),)
+
+
+# :: Steered Noise Sampler --------------------------------------------------
+
+class SteeredNoiseSampler:
+    @classmethod
+    def INPUT_TYPES(cls):
+        return {"required": {
+            "eta": ("FLOAT", {"default": 0.5, "min": 0.0, "max": 1.0, "step": 0.05,
+                "tooltip": "Share of fresh noise injected per step (eps' = sqrt(1-eta^2) eps_hat + eta z). 0 = deterministic flow step (Euler)."}),
+            "k": ("INT", {"default": 16, "min": 1, "max": 1024,
+                "tooltip": "Noise draws per latent site; the one that points most toward the target is kept. 1 = plain ancestral sampling. Cost is memory and a dot product, no model calls."}),
+            "target": (["input latent", "reference latent", "none"], {"default": "input latent",
+                "tooltip": "What the injected noise leans toward. input latent: the sampler's input (img2img / V2V fidelity). reference latent: the reference input (same size as the latent)."}),
+            "start_percent": _pct(0.0, "First step (fraction of the run) that steers."),
+            "end_percent": _pct(0.8, "Last step that steers; later steps use plain draws."),
+        }, "optional": {
+            "reference": ("LATENT", {"tooltip": "reference latent target: a latent of the same size as the one being sampled (video part for AV)."}),
+            "audio": (["steer", "plain"], {"default": "steer", "tooltip": "Audio-video latents: steer the audio noise too, or keep plain draws there."}),
+        }}
+
+    RETURN_TYPES = ("SAMPLER",)
+    FUNCTION = "get"
+    CATEGORY = "ZLD/sampling/samplers"
+    DESCRIPTION = "Flow sampler with steered noise injection (DDCM / Foresight-DDCM idea): each step's fresh noise is the per-site best of K draws toward the target, so img2img and reference runs keep closer to their source with no extra model calls."
+
+    def get(self, eta, k, target, start_percent, end_percent, reference=None, audio="steer"):
+        from .steered_noise import SteeredNoiseSampler as Impl
+        ref = reference["samples"] if reference is not None else None
+        if ref is not None and getattr(ref, "is_nested", False):
+            ref = ref.tensors[0]
+        return (Impl(eta, k, target, ref, start_percent, end_percent, audio),)
+
+
+# :: X0 Lift Sampler ----------------------------------------------------------
+
+class X0LiftSampler:
+    @classmethod
+    def INPUT_TYPES(cls):
+        return {"required": {
+            "noise": ("NOISE",), "guider": ("GUIDER",), "sampler": ("SAMPLER",), "sigmas": ("SIGMAS",),
+            "latent_image": ("LATENT", {"tooltip": "The LOW-resolution latent (image, video, or H3 / LTX-2 audio-video)."}),
+            "split_step": ("INT", {"default": 8, "min": 1, "max": 1000,
+                "tooltip": "Steps run at low resolution; the rest run at full resolution from the lifted state."}),
+            "scale": ("FLOAT", {"default": 2.0, "min": 1.0, "max": 8.0, "step": 0.05,
+                "tooltip": "Size of the full-resolution latent relative to the input (rounded to even latent cells). Ignored when an upscale model sets the size."}),
+            "x0_filter": (["ewa", "bicubic", "bilinear", "aniso"], {"default": "ewa", "tooltip": "How the clean estimate is enlarged when no upscale model is given. aniso: structure-tensor splats aligned with edges (latent-splat concept C4)."}),
+            "noise_mode": (["splat", "fresh", "splat + fresh"], {"default": "splat",
+                "tooltip": "splat: the run's own noise, enlarged with integral noise (stays white, keeps the trajectory). fresh: new noise at full size (SelfLift's behaviour). splat + fresh: a mix (fresh_share)."}),
+        }, "optional": {
+            "fresh_share": ("FLOAT", {"default": 0.3, "min": 0.0, "max": 1.0, "step": 0.05, "tooltip": "splat + fresh: share of the noise variance that is fresh."}),
+            "high_sampler": ("SAMPLER", {"tooltip": "Sampler for the full-resolution steps (default: the same sampler)."}),
+            "latent_upscale_model": ("LATENT_UPSCALE_MODEL", {"tooltip": "Lift x0 with a latent upscale model (MiniMax H3's takes any size; LTX-2's is a fixed 2x and needs the vae)."}),
+            "upscale_model": ("UPSCALE_MODEL", {"tooltip": "Lift x0 in pixel space with an image upscale model (image latents; needs the vae)."}),
+            "vae": ("VAE",),
+        }}
+
+    RETURN_TYPES = ("LATENT", "LATENT")
+    RETURN_NAMES = ("output", "low_res")
+    FUNCTION = "sample"
+    CATEGORY = "ZLD/sampling/samplers"
+    DESCRIPTION = "Two-stage x0 lift (after H3 SelfLift): low-resolution steps, then the predicted x0 is enlarged (latent filter or an upscale model), re-noised to the split sigma with the run's own noise, and finished at full resolution. Replaces SamplerCustomAdvanced."
+
+    def sample(self, noise, guider, sampler, sigmas, latent_image, split_step, scale, x0_filter, noise_mode="splat",
+               fresh_share=0.3, high_sampler=None, latent_upscale_model=None, upscale_model=None, vae=None):
+        from .canvas import x0_lift
+        lat = _latent_in(guider.model_patcher, latent_image)
+        lat_d = dict(latent_image, samples=lat)
+        nz = noise.generate_noise(lat_d)
+        cb = _preview_cb(guider, sigmas)
+        out, low = x0_lift(guider, sampler, sigmas, nz, lat, noise.seed, split_step, scale, x0_filter, noise_mode,
+                           fresh_share, high_sampler, latent_upscale_model, upscale_model, vae, cb,
+                           not comfy.utils.PROGRESS_BAR_ENABLED)
+        return (_latent_out(latent_image, out), _latent_out(latent_image, low))
+
+
+# :: Progressive Canvas -------------------------------------------------------
+
+class ProgressiveCanvasSampler:
+    @classmethod
+    def INPUT_TYPES(cls):
+        return {"required": {
+            "noise": ("NOISE",), "guider": ("GUIDER",), "sampler": ("SAMPLER",), "sigmas": ("SIGMAS",),
+            "latent_image": ("LATENT", {"tooltip": "The BASE-resolution latent (the size the model is happiest at)."}),
+            "plan": ("STRING", {"default": "2@0.35, 4@0.6",
+                "tooltip": "scale@where: the canvas becomes `scale` x the base size at that point of the run (a fraction of the steps, or a step number). '2@0.35, 4@0.6' = 1x, then 2x from 35%, then 4x from 60%."}),
+            "x0_filter": (["ewa", "bicubic", "bilinear", "aniso"], {"default": "ewa", "tooltip": "How the clean estimate is enlarged at each lift. ewa: anti-aliased round footprints. aniso: structure-tensor splats aligned with edges (latent-splat concept C4)."}),
+            "noise_mode": (["splat", "fresh"], {"default": "splat", "tooltip": "splat: keep the run's own noise through each lift (integral noise). fresh: new noise at each size."}),
+            "anchor": ("BOOLEAN", {"default": True,
+                "tooltip": "Parent anchor: in each lifted stage, where the low frequencies of x0 drift from the parent stage's x0, pull them back to the parent's."}),
+            "anchor_tolerance": ("FLOAT", {"default": 0.35, "min": 0.0, "max": 5.0, "step": 0.01,
+                "tooltip": "Low-band drift (in channel std units) that is allowed before the anchor starts pulling; full pull at twice this."}),
+            "anchor_strength": ("FLOAT", {"default": 1.0, "min": 0.0, "max": 1.0, "step": 0.05}),
+            "anchor_until_sigma": ("FLOAT", {"default": 0.0, "min": 0.0, "max": 1.0, "step": 0.01,
+                "tooltip": "Stop anchoring below this sigma (0 = anchor to the end of each stage)."}),
+        }, "optional": {
+            "top_guider": ("GUIDER", {"tooltip": "Guider for the last (largest) stage, for example one built on a Checkerboard-patched model or with a different cfg."}),
+        }}
+
+    RETURN_TYPES = ("LATENT",)
+    FUNCTION = "sample"
+    CATEGORY = "ZLD/sampling/samplers"
+    DESCRIPTION = "Grows the canvas during one run (1x -> 2x -> 4x ...). Each lift keeps the trajectory's own noise (Splat Resample), and lifted stages are anchored to their parent's low frequencies where they drift (CanvasDrift-style check in latent space). Replaces SamplerCustomAdvanced."
+
+    def sample(self, noise, guider, sampler, sigmas, latent_image, plan, x0_filter, anchor, anchor_tolerance,
+               anchor_strength, anchor_until_sigma, noise_mode="splat", top_guider=None):
+        from .canvas import progressive_canvas
+        lat = _latent_in(guider.model_patcher, latent_image)
+        nz = noise.generate_noise(dict(latent_image, samples=lat))
+        out = progressive_canvas(guider, sampler, sigmas, nz, lat, noise.seed, plan, x0_filter, noise_mode,
+                                 anchor, anchor_tolerance, anchor_strength, anchor_until_sigma, top_guider,
+                                 _preview_cb(guider, sigmas), not comfy.utils.PROGRESS_BAR_ENABLED)
+        return (_latent_out(latent_image, out),)
+
+
+# :: CanvasDrift Sampler ------------------------------------------------------
+
+class CanvasDriftSampler:
+    @classmethod
+    def INPUT_TYPES(cls):
+        return {"required": {
+            "noise": ("NOISE",), "guider": ("GUIDER",), "sigmas": ("SIGMAS",),
+            "latent_image": ("LATENT", {"tooltip": "The BASE-resolution image latent; tiles are this size."}),
+            "plan": ("STRING", {"default": "1, 2, 4, 4",
+                "tooltip": "Canvas scale per step ('1, 2, 4, 4' = the paper's 1K -> 2K -> 4K -> 4K over 4 steps; the last value repeats), or scale@where change points like Progressive Canvas ('2@0.3, 4@0.6')."}),
+            "tile_overlap": ("FLOAT", {"default": 0.25, "min": 0.0, "max": 0.75, "step": 0.05}),
+            "accept": ("FLOAT", {"default": 0.6, "min": -1.0, "max": 1.0, "step": 0.05,
+                "tooltip": "A fine tile is kept when the cosine between its low band and the coarse proposal's is at least this; below it the tile keeps only its detail on the coarse structure."}),
+            "detail_keep": ("FLOAT", {"default": 1.0, "min": 0.0, "max": 1.0, "step": 0.05, "tooltip": "Rejected tiles: how much of the fine tile's detail stays on the coarse structure."}),
+            "drift": ("FLOAT", {"default": 0.5, "min": 0.0, "max": 1.0, "step": 0.05,
+                "tooltip": "Consistency drift: how much of the low-band disagreement left between the merged canvas and the coarse proposal is corrected each step."}),
+            "noise_mode": (["splat", "fresh"], {"default": "splat", "tooltip": "Noise when the canvas grows: the run's own (integral noise) or fresh."}),
+        }}
+
+    RETURN_TYPES = ("LATENT",)
+    FUNCTION = "sample"
+    CATEGORY = "ZLD/sampling/samplers"
+    DESCRIPTION = "CanvasDrift-style high resolution for image models (Qwen-Image 2.1, MOSS, FIBO 2, FLUX.2 Klein, Z-Image): coarse full-scene proposal + base-sized fine tiles every step, a coarse check per tile, and a consistency drift on one growing canvas. Euler steps; cost per step is 1 + tiles guided calls."
+
+    def sample(self, noise, guider, sigmas, latent_image, plan, tile_overlap, accept, detail_keep, drift,
+               noise_mode="splat"):
+        from .canvas import canvas_drift
+        lat = _latent_in(guider.model_patcher, latent_image)
+        nz = noise.generate_noise(dict(latent_image, samples=lat))
+        out = canvas_drift(guider, sigmas, nz, lat, noise.seed, plan, tile_overlap, accept, detail_keep, drift,
+                           noise_mode, _preview_cb(guider, sigmas))
+        return (_latent_out(latent_image, out),)
+
+
+_B5_NODES = {
+    "MotionFloor": MotionFloor,
+    "SteeredNoiseSampler": SteeredNoiseSampler,
+    "X0LiftSampler": X0LiftSampler,
+    "ProgressiveCanvasSampler": ProgressiveCanvasSampler,
+    "CanvasDriftSampler": CanvasDriftSampler,
+}
+_B5_NAMES = {
+    "MotionFloor": "Motion Floor",
+    "SteeredNoiseSampler": "Steered Noise Sampler",
+    "X0LiftSampler": "X0 Lift Sampler",
+    "ProgressiveCanvasSampler": "Progressive Canvas Sampler",
+    "CanvasDriftSampler": "CanvasDrift Sampler",
+}
+NODE_CLASS_MAPPINGS.update(_B5_NODES)
+NODE_DISPLAY_NAME_MAPPINGS.update(_B5_NAMES)
+
+
+# :: ESTRA Sparse Attention ---------------------------------------------------
+
+class ESTRASparseAttention:
+    @classmethod
+    def INPUT_TYPES(cls):
+        return {"required": {
+            "model": ("MODEL",),
+            "density": ("FLOAT", {"default": 0.05, "min": 0.005, "max": 0.5, "step": 0.005,
+                "tooltip": "Fraction of keys each query group attends to exactly (paper: 5%, down to 1%). The rest enter through their cluster means."}),
+            "query_clusters": ("INT", {"default": 64, "min": 4, "max": 1024, "tooltip": "C_q, query groups per head (paper 300). More = finer key selection, more overhead."}),
+            "key_clusters": ("INT", {"default": 256, "min": 8, "max": 4096, "tooltip": "C_k, key clusters per head (paper 1000). More = better representatives for the unselected keys."}),
+            "kmeans_iters_first": ("INT", {"default": 8, "min": 1, "max": 100, "tooltip": "k-means iterations on the first call of a run (paper 50)."}),
+            "kmeans_iters": ("INT", {"default": 2, "min": 1, "max": 20, "tooltip": "k-means iterations on later calls, warm-started from the previous centroids (paper 2)."}),
+            "delta_max": ("FLOAT", {"default": 1.0, "min": 0.0, "max": 4.0, "step": 0.1,
+                "tooltip": "Cap on the variance correction (VCM) of a representative's logit (paper: 1, or 2 at density <= 3%). 0 = plain log-count means."}),
+            "min_tokens": ("INT", {"default": 4096, "min": 64, "max": 1 << 20, "tooltip": "Attention calls with fewer keys run dense."}),
+            "dense_first_percent": _pct(0.0, "Steps at the start that run dense (paper appendix: 10 of 50 = 0.2)."),
+            "dense_last_percent": _pct(0.0, "Steps at the end that run dense."),
+            "check_error_every": ("INT", {"default": 0, "min": 0, "max": 100000,
+                "tooltip": "Every n-th sparse call, also compute dense attention and log the relative error (slow; for tuning). 0 = off."}),
+        }, "optional": {
+            "log_tag": _log_tag_input(),
+            "moment_rank": ("INT", {"default": 0, "min": 0, "max": 16,
+                "tooltip": "Moment Splat representatives (latent-splat concept C3): each key cluster enters as a Gaussian, its logit gets the per-query quadratic term 1/2 s^2 q^T Sigma q along its top-r covariance directions (clipped at delta_max) and its value is tilted toward the keys the query favours (mu_v + s Sigma_vk q). 0 = ESTRA's VCM. 2 is a good start; it costs a few extra passes over the keys per call."}),
+        }}
+
+    RETURN_TYPES = ("MODEL",)
+    FUNCTION = "patch"
+    CATEGORY = "ZLD/model_patches"
+    DESCRIPTION = "ESTRA sparse attention (arXiv 2611.10448) in PyTorch: query groups attend exactly to their top keys and to variance-corrected cluster means for the rest. Text, reference and audio rows stay exact on MiniMax H3. A reference implementation: quality as in the paper, speed depends on your GPU (no fused kernels)."
+
+    def patch(self, model, density, query_clusters, key_clusters, kmeans_iters_first, kmeans_iters, delta_max,
+              min_tokens, dense_first_percent, dense_last_percent, check_error_every, moment_rank=0, log_tag=""):
+        from .estra import patch_model
+        m, _ = patch_model(model, density=density, q_clusters=query_clusters, k_clusters=key_clusters,
+                           iters_first=kmeans_iters_first, iters=kmeans_iters, delta_max=delta_max,
+                           min_tokens=min_tokens, dense_first=dense_first_percent, dense_last=dense_last_percent,
+                           check_every=check_error_every, moments=moment_rank, log_tag=log_tag)
+        return (m,)
+
+
+NODE_CLASS_MAPPINGS["ESTRASparseAttention"] = ESTRASparseAttention
+NODE_DISPLAY_NAME_MAPPINGS["ESTRASparseAttention"] = "ESTRA Sparse Attention"
+
+
+# :: QUASAR Sparse Attention --------------------------------------------------
+
+class QUASARSparseAttention:
+    @classmethod
+    def INPUT_TYPES(cls):
+        return {"required": {
+            "model": ("MODEL",),
+            "keep_blocks": ("INT", {"default": 52, "min": 1, "max": 4096,
+                "tooltip": "K: key blocks each query block attends to exactly (paper, Wan 480p has 256 blocks: 39 / 52 / 64 = 85% / 80% / 75% sparse; Wan 720p has 591 blocks: 39 = 93% sparse). Ignored when keep_fraction > 0."}),
+            "keep_fraction": ("FLOAT", {"default": 0.0, "min": 0.0, "max": 1.0, "step": 0.005,
+                "tooltip": "If > 0: keep this fraction of the key blocks instead of a fixed K, so one setting works across resolutions (0.2 = 80% sparse)."}),
+            "block_q": ("INT", {"default": 128, "min": 16, "max": 1024, "step": 16, "tooltip": "Query block size in tokens (paper 128; 256 on B200)."}),
+            "block_kv": ("INT", {"default": 128, "min": 16, "max": 1024, "step": 16, "tooltip": "Key/value block size in tokens (paper 128). Smaller blocks give finer selection and finer recovery summaries, more overhead. The flex backend needs block_q == block_kv."}),
+            "recovery": ("BOOLEAN", {"default": True, "tooltip": "QUASAR's recovery: every key block that was not kept still enters the softmax through its mean key, log token count and mean value. Off = plain block-sparse attention (paper: AVG5 0.7926 off vs 0.8270 on at 90% sparsity)."}),
+            "force_local": ("BOOLEAN", {"default": False, "tooltip": "Always keep the key block that holds each query block's own tokens (not in the paper's Full-Domain rule; a safety net for fine detail)."}),
+            "dense_first_percent": _pct(0.0, "Steps at the start that run dense (paper tests 0, 2 and 5 of 50 steps = 0, 0.04, 0.1; more dense steps = better quality, less speed-up)."),
+            "dense_last_percent": _pct(0.0, "Steps at the end that run dense."),
+            "dense_layers": ("STRING", {"default": "", "tooltip": "Transformer block indices that always run dense, e.g. 0 or 0,1,38-39. Empty = none."}),
+            "min_tokens": ("INT", {"default": 4096, "min": 16, "max": 1 << 22, "tooltip": "Self-attention over fewer video tokens than this runs dense (audio streams, small images)."}),
+            "backend": (["auto", "reference", "flex"], {"default": "auto", "tooltip": "reference = gathers + SDPA (correct everywhere, usually slower than dense). flex = torch FlexAttention block-sparse kernel (the path that can be faster; needs torch.compile). auto = flex on CUDA, reference elsewhere; a failing flex falls back to reference."}),
+            "probe_every": ("INT", {"default": 0, "min": 0, "max": 100000, "tooltip": "Every n-th sparse call, also compute 256 video rows densely and record the relative error (with and without recovery), the softmax mass in the kept blocks and the recovery estimate's accuracy. Printed and logged per run. 0 = off."}),
+            "log_tag": ("STRING", {"default": "", "tooltip": "If set, each sampling run appends a JSON summary (settings, call counts, probe results by phase and worst layers, timing) to output/zld_runs/<tag>.jsonl. The compare runner reads these."}),
+            "timing": ("BOOLEAN", {"default": False, "tooltip": "Measure wall time spent in attention (sparse and dense calls). Adds a GPU sync per call."}),
+        }, "optional": {
+            "chunk_mb": ("INT", {"default": 512, "min": 16, "max": 65536, "tooltip": "reference backend: memory budget per chunk of query blocks."}),
+            "fp32": ("BOOLEAN", {"default": False, "tooltip": "Compute the sparse attention in float32 (the paper merges in FP32). Slower; for checking."}),
+        }}
+
+    RETURN_TYPES = ("MODEL",)
+    FUNCTION = "patch"
+    CATEGORY = "ZLD/model_patches"
+    DESCRIPTION = "QUASAR sparse attention (arXiv 2612.14231): each video query block attends exactly to its top-K key blocks (pooled-score selection) and to the remaining blocks through their summaries (recovery). Training-free; paper: Wan2.1 720p 2.41x, MiniMax H3 1.55x end to end. Text, reference and audio rows stay exact on H3. Use probe_every and log_tag to tune it."
+
+    def patch(self, model, keep_blocks, keep_fraction, block_q, block_kv, recovery, force_local, dense_first_percent,
+              dense_last_percent, dense_layers, min_tokens, backend, probe_every, log_tag, timing, chunk_mb=512, fp32=False):
+        from .quasar import patch_model
+        m, _ = patch_model(model, block_q=block_q, block_kv=block_kv, keep_blocks=keep_blocks,
+                           keep_fraction=keep_fraction, recovery=recovery, force_local=force_local,
+                           min_tokens=min_tokens, dense_first=dense_first_percent, dense_last=dense_last_percent,
+                           dense_layers=dense_layers, backend=backend, chunk_mb=chunk_mb, probe_every=probe_every,
+                           log_tag=log_tag, fp32=fp32, timing=timing)
+        return (m,)
+
+
+NODE_CLASS_MAPPINGS["QUASARSparseAttention"] = QUASARSparseAttention
+NODE_DISPLAY_NAME_MAPPINGS["QUASARSparseAttention"] = "QUASAR Sparse Attention"
+
+
+# :: ==========================================================================
+# ::
+# :: Grouped Residual Cache (LiteCa-style block cache, any model)
+# ::
+# :: ==========================================================================
+
+class GroupedResidualCache:
+    @classmethod
+    def INPUT_TYPES(cls):
+        return {"required": {
+            "model": ("MODEL", {"tooltip": "Any model with a transformer block list: MOSS, Qwen-Image 2.1, FIBO 2, LTX-2, MiniMax H3, Flux family, ACE-Step 1.5, YuE 2."}),
+            "groups": ("INT", {"default": 4, "min": 1, "max": 64,
+                "tooltip": "The block list is split into this many contiguous groups; each keeps one residual (group output - group input) per anchor and gets its own fitted lambda. 1 = one residual for the whole stack (cheapest memory, coarsest). More groups = finer forecast, more memory (2 hidden states per group per stream)."}),
+            "interval": ("INT", {"default": 3, "min": 1, "max": 20,
+                "tooltip": "An anchor (every block runs) every this many steps after the warm-up; the steps between skip the blocks and use the forecast. 1 = no skipping. 3 = roughly 2.5x fewer block evaluations in the middle of the schedule."}),
+            "warmup_steps": ("INT", {"default": 3, "min": 1, "max": 100, "tooltip": "First steps always run in full (layout forms here)."}),
+            "final_full_steps": ("INT", {"default": 1, "min": 0, "max": 100, "tooltip": "Last steps always run in full (fine detail)."}),
+            "order": ("INT", {"default": 1, "min": 0, "max": 1,
+                "tooltip": "0: reuse the last anchor's residual as is (residual caching). 1: extrapolate it in sigma from the last two anchors (TaylorSeer first order), scaled by lambda."}),
+            "calibrate": ("BOOLEAN", {"default": True,
+                "tooltip": "Order 1: refit each group's lambda at every anchor so the previous forecast would have hit the real residual (LiteCa's test-time correction, fitted in hidden space). Off = lambda 1 (plain Taylor)."}),
+            "lambda_max": ("FLOAT", {"default": 1.5, "min": 0.0, "max": 4.0, "step": 0.05,
+                "tooltip": "Upper clip of the fitted lambda (the lower clip is 0, plain residual caching)."}),
+        }, "optional": {
+            "log_tag": _log_tag_input(),
+        }}
+
+    RETURN_TYPES = ("MODEL",)
+    FUNCTION = "patch"
+    CATEGORY = "ZLD/model_patches"
+    DESCRIPTION = ("Grouped Residual Cache: a model-agnostic version of LiteCa (arXiv 2612.06318). On anchor steps every "
+                   "block runs and each block group's residual is stored; on the steps between, each group's first block "
+                   "adds a forecast residual and the rest of the group is skipped. Memory is two hidden states per group "
+                   "per stream instead of one cache per module. The embedder and final layer always run.")
+
+    def patch(self, model, groups, interval, warmup_steps, final_full_steps, order, calibrate, lambda_max, log_tag=""):
+        from .feature_cache import apply_cache
+        return (apply_cache(model, groups=groups, interval=interval, warmup=warmup_steps, final=final_full_steps,
+                            order=order, calibrate=calibrate, lambda_max=lambda_max, log_tag=log_tag),)
+
+
+NODE_CLASS_MAPPINGS["GroupedResidualCache"] = GroupedResidualCache
+NODE_DISPLAY_NAME_MAPPINGS["GroupedResidualCache"] = "Grouped Residual Cache (LiteCa)"
+
+
+# :: ==========================================================================
+# ::
+# :: Ordered events: construct (guider), verify (scorer); repair lives in Search Recycler
+# ::
+# :: ==========================================================================
+
+class OrderedEventsGuider:
+    @classmethod
+    def INPUT_TYPES(cls):
+        return {"required": {
+            "model": ("MODEL",), "clip": ("CLIP",),
+            "positive": ("CONDITIONING", {"tooltip": "The global prompt for the whole clip."}),
+            "negative": ("CONDITIONING",),
+            "events": ("STRING", {"multiline": True, "default": "a man opens the door\nhe walks into the room\nhe sits down at the table",
+                "tooltip": "The events in order, one per line (or 'A then B then C'). An optional leading 'weight:' sets an event's relative length, e.g. '2: he walks in'. Each caption should describe only its own event."}),
+            "cfg": ("FLOAT", {"default": 4.0, "min": 0.0, "max": 100.0, "step": 0.1, "round": 0.01}),
+            "overlap": _pct(0.1, "How far neighbouring event windows overlap (fraction of the clip)."),
+            "soft": _pct(0.06, "Cross-fade width at window edges (fraction of the clip)."),
+            "global_weight": _pct(0.3, "Share of the global prompt's prediction mixed into every window."),
+        }}
+
+    RETURN_TYPES = ("GUIDER",)
+    FUNCTION = "get_guider"
+    CATEGORY = "ZLD/sampling/guiders"
+    DESCRIPTION = ("Ordered events, construct step: an ordered event list becomes Timed Prompt Guider windows on the video "
+                   "stream (each event its share of the clip, in order, soft edges). Pair it with Event Order Verifier as "
+                   "a search scorer and Search Recycler event_repair to verify and repair the order. "
+                   "1 + events model calls per step (+ negative).")
+
+    def get_guider(self, model, clip, positive, negative, events, cfg, overlap, soft, global_weight):
+        from .audio_guidance import TimedPromptGuider as Impl
+        from .events import parse_events, event_windows
+        ev = parse_events(events)
+        if not ev:
+            raise ValueError("Ordered Events Guider: no events found.")
+        wins = event_windows([w for w, _ in ev], overlap)
+        conds = {"positive": positive, "negative": negative}
+        for j, (_, cap) in enumerate(ev):
+            conds[f"window_{j}"] = clip.encode_from_tokens_scheduled(clip.tokenize(cap))
+        g = Impl(model, wins, 0.0, soft, global_weight, "video")
+        g.inner_set_conds(conds)
+        g.set_cfg(cfg)
+        print("[ZLD][Events] " + "; ".join(f"{a:.2f}-{b:.2f}: {cap}" for (a, b), (_, cap) in zip(wins, ev)))
+        return (g,)
+
+
+class EventOrderVerifierNode:
+    @classmethod
+    def INPUT_TYPES(cls):
+        return {"required": {
+            "probe_sigma": ("FLOAT", {"default": 0.6, "min": 0.05, "max": 1.0, "step": 0.01,
+                "tooltip": "Noise level the candidate is re-noised to before the event prompts are compared. Mid values judge layout and motion; lower values judge detail."}),
+            "probes": ("INT", {"default": 1, "min": 1, "max": 4,
+                "tooltip": "Number of probe noise levels, spread from probe_sigma down to probe_sigma/2 and averaged. Each costs events + 1 model calls per candidate."}),
+            "order_weight": ("FLOAT", {"default": 1.0, "min": 0.0, "max": 10.0, "step": 0.05, "tooltip": "Weight of the 'events in the right order' term (0..1)."}),
+            "coverage_weight": ("FLOAT", {"default": 0.5, "min": 0.0, "max": 10.0, "step": 0.05, "tooltip": "Weight of the 'each event fills its own window' term (0..1)."}),
+            "sharpness": ("FLOAT", {"default": 4.0, "min": 0.1, "max": 50.0, "step": 0.1, "tooltip": "How decisively each frame is assigned to the event that explains it best."}),
+            "seed": ("INT", {"default": 0, "min": 0, "max": 0xffffffffffffffff, "tooltip": "Seed of the shared probe noise."}),
+        }, "optional": {
+            "clip": ("CLIP", {"tooltip": "Only when the search's guider is not an Ordered Events / Timed Prompt Guider: encodes the events below."}),
+            "events": ("STRING", {"multiline": True, "default": "", "tooltip": "Only with clip: the events in order (same format as Ordered Events Guider)."}),
+        }}
+
+    RETURN_TYPES = ("ZLD_SCORER",)
+    FUNCTION = "get"
+    CATEGORY = "ZLD/sampling/samplers"
+    DESCRIPTION = ("Ordered events, verify step: a search scorer for Seed Pruning / NR-SMC. Per frame, it measures which "
+                   "event prompt explains the candidate best (a per-frame diffusion classifier at a probe noise level) and "
+                   "scores whether the events land in order and in their windows. Works on any video model, no attention hooks.")
+
+    def get(self, probe_sigma, probes, order_weight, coverage_weight, sharpness, seed, clip=None, events=""):
+        from .events import EventOrderVerifier, parse_events, event_windows
+        sig = [probe_sigma * (1.0 - 0.5 * k / max(1, probes - 1)) for k in range(probes)] if probes > 1 else [probe_sigma]
+        raw, wins = None, None
+        if clip is not None and events.strip():
+            ev = parse_events(events)
+            raw = [clip.encode_from_tokens_scheduled(clip.tokenize(cap)) for _, cap in ev]
+            wins = event_windows([w for w, _ in ev], 0.0)
+        return (EventOrderVerifier(sig, order_weight, coverage_weight, sharpness, seed, raw, wins),)
+
+
+NODE_CLASS_MAPPINGS["OrderedEventsGuider"] = OrderedEventsGuider
+NODE_DISPLAY_NAME_MAPPINGS["OrderedEventsGuider"] = "Ordered Events Guider"
+NODE_CLASS_MAPPINGS["EventOrderVerifier"] = EventOrderVerifierNode
+NODE_DISPLAY_NAME_MAPPINGS["EventOrderVerifier"] = "Event Order Verifier"
+
+
+# :: ==========================================================================
+# ::
+# :: Revisit Memory (any model): memory bank + x0 pull on revisited surfaces
+# ::
+# :: ==========================================================================
+
+class RevisitMemoryBank:
+    @classmethod
+    def INPUT_TYPES(cls):
+        return {"required": {
+            "latent": ("LATENT", {"tooltip": "Earlier clip(s): the latent of the previous segment(s) of a long video (video part is used)."}),
+            "max_frames": ("INT", {"default": 8, "min": 1, "max": 256, "tooltip": "Latent frames kept in the memory."}),
+            "selection": (["coverage gain (CovRAG)", "evenly spaced", "most recent"], {"default": "coverage gain (CovRAG)",
+                "tooltip": "coverage gain: greedily the frame that covers most of what the chosen frames do not yet show (CovRAG's residual coverage gain), so a place seen once is kept even in a long history."}),
+        }, "optional": {
+            "previous_memory": ("ZLD_MEMORY", {"tooltip": "Chain banks across segments: the new frames are selected together with this memory's."}),
+        }}
+
+    RETURN_TYPES = ("ZLD_MEMORY",)
+    FUNCTION = "build"
+    CATEGORY = "ZLD/retrieval"
+    DESCRIPTION = "Revisit Memory, bank: picks the latent frames of earlier clips worth remembering (CovRAG coverage gain)."
+
+    def build(self, latent, max_frames, selection, previous_memory=None):
+        from .revisit import build_memory
+        return (build_memory(latent, max_frames, selection, previous_memory),)
+
+
+class RevisitMemoryGuidance:
+    @classmethod
+    def INPUT_TYPES(cls):
+        return {"required": {
+            "model": ("MODEL",),
+            "memory": ("ZLD_MEMORY",),
+            "strength": ("FLOAT", {"default": 0.6, "min": 0.0, "max": 3.0, "step": 0.05,
+                "tooltip": "Pull toward the remembered surface, applied as strength x sigma^2 (strong early, fading out)."}),
+            "match_threshold": _pct(0.6, "Cosine match (pooled latent tokens) above which a token counts as a revisit; the gate ramps from here to 1."),
+            "context_frames": ("INT", {"default": 2, "min": 0, "max": 64,
+                "tooltip": "First latent frames of this clip that are the recent context (an extension's overlap or first frame). They are never pulled, and tokens that already match them are not pulled either."}),
+            "pool": ("INT", {"default": 2, "min": 1, "max": 16, "tooltip": "Matching and pulling happen on a grid pooled by this factor (the pull is low-band only: colour and layout, not fine detail)."}),
+            "sigma_min": _pct(0.2, "Off below this noise level."),
+            "sigma_max": _pct(1.0, "Off above this noise level."),
+            "motion_floor": _pct(0.8, "If the pull lowers the clip's motion energy below this share, it is scaled down (memory must not freeze the scene). 0 = off."),
+        }}
+
+    RETURN_TYPES = ("MODEL",)
+    FUNCTION = "patch"
+    CATEGORY = "ZLD/retrieval"
+    DESCRIPTION = ("Revisit Memory: when the video returns to a place an earlier clip showed, the matching tokens' low band is "
+                   "pulled toward the remembered latent (MemCWM's idea, done as Retrieval Guidance's x0 pull with a revisit "
+                   "gate, so it works on any video model). No extra model calls.")
+
+    def patch(self, model, memory, strength, match_threshold, context_frames, pool, sigma_min, sigma_max, motion_floor):
+        from .revisit import make_revisit_post_cfg
+        m = model.clone()
+        m.set_model_sampler_post_cfg_function(make_revisit_post_cfg(memory, strength, match_threshold, context_frames,
+                                                                    pool, sigma_min, sigma_max, motion_floor))
+        return (m,)
+
+
+NODE_CLASS_MAPPINGS["RevisitMemoryBank"] = RevisitMemoryBank
+NODE_DISPLAY_NAME_MAPPINGS["RevisitMemoryBank"] = "Revisit Memory Bank"
+NODE_CLASS_MAPPINGS["RevisitMemoryGuidance"] = RevisitMemoryGuidance
+NODE_DISPLAY_NAME_MAPPINGS["RevisitMemoryGuidance"] = "Revisit Memory Guidance"
+
+
+# :: ==========================================================================
+# ::
+# :: Splat VAE Decode
+# ::
+# :: ==========================================================================
+
+class SplatVAEDecode:
+    @classmethod
+    def INPUT_TYPES(cls):
+        return {"required": {
+            "samples": ("LATENT",),
+            "vae": ("VAE",),
+            "scale": ("FLOAT", {"default": 2.0, "min": 0.5, "max": 4.0, "step": 0.05,
+                "tooltip": "Output size relative to a normal decode. The latent is EWA-resampled and every decoder conv kernel is splatted to match, so the same picture is rendered with its nonlinearities at the new size."}),
+            "footprint": ("FLOAT", {"default": 0.5, "min": 0.1, "max": 2.0, "step": 0.05,
+                "tooltip": "EWA reconstruction width of the latent resample (cells). Lower = crisper, higher = smoother."}),
+        }}
+
+    RETURN_TYPES = ("IMAGE",)
+    FUNCTION = "decode"
+    CATEGORY = "ZLD/latent"
+    DESCRIPTION = ("Splat VAE Decode: decodes at scale x the normal size by resampling the latent (EWA) and splatting the "
+                   "decoder's kernels onto the finer grid (each tap spread as a tent, mass kept). No new detail, but edges "
+                   "are rendered at the target resolution instead of interpolated. Spatial only.")
+
+    def decode(self, samples, vae, scale, footprint):
+        from .splat_vae import splat_decode
+        img = splat_decode(vae, samples["samples"], scale, footprint)
+        if img.ndim == 5:
+            img = img.reshape(-1, *img.shape[-3:])
+        return (img,)
+
+
+NODE_CLASS_MAPPINGS["SplatVAEDecode"] = SplatVAEDecode
+NODE_DISPLAY_NAME_MAPPINGS["SplatVAEDecode"] = "Splat VAE Decode"
+
+
+# :: ==========================================================================
+# ::
+# :: Prompt Splats (latent-splatting concept C2)
+# ::
+# :: ==========================================================================
+
+class PromptSplat:
+    @classmethod
+    def INPUT_TYPES(cls):
+        return {"required": {
+            "conditioning": ("CONDITIONING", {"tooltip": "The subject's prompt (its 'colour')."}),
+            "cx": _pct(0.5, "Footprint centre, x (fraction of the width; for audio latents, of the length)."),
+            "cy": _pct(0.5, "Footprint centre, y (fraction of the height). Ignored on audio latents."),
+            "width": ("FLOAT", {"default": 0.4, "min": 0.01, "max": 2.0, "step": 0.01,
+                "tooltip": "Footprint width where it falls to half strength (fraction of the canvas width)."}),
+            "height": ("FLOAT", {"default": 0.6, "min": 0.01, "max": 2.0, "step": 0.01,
+                "tooltip": "Footprint height where it falls to half strength (fraction of the canvas height)."}),
+            "angle": ("FLOAT", {"default": 0.0, "min": -180.0, "max": 180.0, "step": 1.0,
+                "tooltip": "Rotation of the ellipse in degrees (clockwise on screen)."}),
+            "opacity": _pct(1.0, "Peak opacity. 1 = fully covers what is behind it at its centre; lower lets the subjects behind and the global prompt show through."),
+            "depth": ("INT", {"default": 0, "min": 0, "max": 99,
+                "tooltip": "Depth rank: lower is in front. Where two subjects overlap, the front one occludes the back one instead of averaging."}),
+        }, "optional": {
+            "splats": ("ZLD_PROMPT_SPLATS", {"tooltip": "Chain earlier Prompt Splat nodes here."}),
+            "path": ("STRING", {"multiline": True, "default": "",
+                "tooltip": "Video only, optional motion path: one key per line, 't: cx, cy[, width, height, angle]' with t the fraction of the clip (0..1). Missing values keep the widget values; keys are linearly interpolated."}),
+        }}
+
+    RETURN_TYPES = ("ZLD_PROMPT_SPLATS",)
+    FUNCTION = "add"
+    CATEGORY = "ZLD/conditioning"
+    DESCRIPTION = ("Prompt Splat: one subject as a Gaussian footprint on the latent canvas (centre, size, rotation, opacity, "
+                   "depth rank, prompt, optional motion path). Chain several and feed Prompt Splat Guider.")
+
+    def add(self, conditioning, cx, cy, width, height, angle, opacity, depth, splats=None, path=""):
+        from .prompt_splats import parse_path
+        prev = list(splats or [])
+        sp = {"cond": conditioning, "cx": cx, "cy": cy, "width": width, "height": height, "angle": angle,
+              "opacity": opacity, "depth": depth, "path": parse_path(path), "index": len(prev)}
+        return (prev + [sp],)
+
+
+class PromptSplatGuiderNode:
+    @classmethod
+    def INPUT_TYPES(cls):
+        return {"required": {
+            "model": ("MODEL",),
+            "positive": ("CONDITIONING", {"tooltip": "Global / background prompt: whatever the splats leave uncovered (the transmittance that reaches the back)."}),
+            "negative": ("CONDITIONING",),
+            "splats": ("ZLD_PROMPT_SPLATS",),
+            "cfg": ("FLOAT", {"default": 4.0, "min": 0.0, "max": 100.0, "step": 0.1, "round": 0.01}),
+            "hardness": ("FLOAT", {"default": 1.0, "min": 0.5, "max": 8.0, "step": 0.1,
+                "tooltip": "Footprint profile. 1 = Gaussian; higher = flatter top and sharper rim (same half-strength size)."}),
+            "adaptive": ("FLOAT", {"default": 0.0, "min": 0.0, "max": 4.0, "step": 0.05,
+                "tooltip": "Adaptive opacity: 0 = plain ellipses. Higher lets per-token evidence (where the subject's prediction differs most from the global one, DiffEdit-style) reshape each footprint toward the subject's real silhouette: the ellipse is the prior."}),
+        }}
+
+    RETURN_TYPES = ("GUIDER",)
+    FUNCTION = "get_guider"
+    CATEGORY = "ZLD/sampling/guiders"
+    DESCRIPTION = ("Prompt Splat Guider: composites each subject's guided prediction front to back with transmittance "
+                   "(x0 = sum T_k a_k G_k x0_k + T_end x0_global), so overlapping subjects occlude instead of blending into "
+                   "hybrids. Footprints are soft, rotatable and can follow a motion path in video. Applies to the video/image "
+                   "stream; audio streams take the global prompt. 1 + subjects model calls per step (+ negative).")
+
+    def get_guider(self, model, positive, negative, splats, cfg, hardness, adaptive):
+        from .prompt_splats import PromptSplatGuider
+        if not splats:
+            raise ValueError("Prompt Splat Guider: no splats connected.")
+        conds = {"positive": positive, "negative": negative}
+        for s in splats:
+            conds[f"splat_{s['index']}"] = s["cond"]
+        meta = [{k: v for k, v in s.items() if k != "cond"} for s in splats]
+        g = PromptSplatGuider(model, meta, hardness, adaptive)
+        g.inner_set_conds(conds)
+        g.set_cfg(cfg)
+        return (g,)
+
+
+class PromptSplatsPreview:
+    @classmethod
+    def INPUT_TYPES(cls):
+        return {"required": {
+            "splats": ("ZLD_PROMPT_SPLATS",),
+            "width": ("INT", {"default": 512, "min": 16, "max": 4096, "step": 8}),
+            "height": ("INT", {"default": 512, "min": 16, "max": 4096, "step": 8}),
+            "frames": ("INT", {"default": 1, "min": 1, "max": 1024, "tooltip": "Frames to draw (>1 shows the motion paths)."}),
+            "hardness": ("FLOAT", {"default": 1.0, "min": 0.5, "max": 8.0, "step": 0.1}),
+        }}
+
+    RETURN_TYPES = ("IMAGE",)
+    FUNCTION = "render"
+    CATEGORY = "ZLD/conditioning"
+    DESCRIPTION = "Draws the prompt splats as coloured ellipses, front to back with transmittance, to check layout and paths."
+
+    def render(self, splats, width, height, frames, hardness):
+        from .prompt_splats import render_preview
+        return (render_preview(splats, width, height, frames, hardness),)
+
+
+NODE_CLASS_MAPPINGS["PromptSplat"] = PromptSplat
+NODE_DISPLAY_NAME_MAPPINGS["PromptSplat"] = "Prompt Splat"
+NODE_CLASS_MAPPINGS["PromptSplatGuider"] = PromptSplatGuiderNode
+NODE_DISPLAY_NAME_MAPPINGS["PromptSplatGuider"] = "Prompt Splat Guider"
+NODE_CLASS_MAPPINGS["PromptSplatsPreview"] = PromptSplatsPreview
+NODE_DISPLAY_NAME_MAPPINGS["PromptSplatsPreview"] = "Prompt Splats Preview"
+
+
+# :: ==========================================================================
+# ::
+# :: Flow Splat Consistency (latent-splatting concept C5)
+# ::
+# :: ==========================================================================
+
+class FlowSplatConsistency:
+    @classmethod
+    def INPUT_TYPES(cls):
+        return {"required": {
+            "model": ("MODEL",),
+            "strength": _pct(0.5, "How far each frame's low band moves toward its motion-compensated neighbours (per step, gated by confidence)."),
+            "search_radius": ("INT", {"default": 3, "min": 1, "max": 8,
+                "tooltip": "Largest motion between neighbouring latent frames that block matching looks for, in latent cells. Raise for fast motion (costs (2R+1)^2 correlations)."}),
+            "footprint": ("FLOAT", {"default": 0.5, "min": 0.1, "max": 2.0, "step": 0.05,
+                "tooltip": "Splat footprint (cells) before it is stretched by the motion field's Jacobian. Larger = smoother, fills small holes."}),
+            "band": ("FLOAT", {"default": 1.0, "min": 0.0, "max": 4.0, "step": 0.1,
+                "tooltip": "Gaussian blur (cells) defining the low band that is pulled. 0 = the full latent (strong, can smear detail); 1-2 = colour and shading only."}),
+            "fb_tolerance": ("FLOAT", {"default": 0.5, "min": 0.05, "max": 4.0, "step": 0.05,
+                "tooltip": "Forward-backward check: how far (cells) t -> t+1 -> t may miss home before a cell counts as occluded and is left alone."}),
+            "speed_depth": ("FLOAT", {"default": 1.0, "min": 0.0, "max": 8.0, "step": 0.1,
+                "tooltip": "Soft z-buffer: where splats collide, faster-moving ones are in front (foreground). 0 = plain average."}),
+            "sigma_min": _pct(0.1, "Off below this noise level."),
+            "sigma_max": _pct(0.9, "Off above this noise level."),
+            "motion_floor": _pct(0.8, "If the pull lowers the clip's motion energy below this share, it is halved until it does not. 0 = off."),
+        }}
+
+    RETURN_TYPES = ("MODEL",)
+    FUNCTION = "patch"
+    CATEGORY = "ZLD/model_patches"
+    DESCRIPTION = ("Flow Splat Consistency: each step, latent motion between frames is estimated by block matching, every "
+                   "cell is forward-splatted into the next frame (and backward into the previous) as an EWA footprint "
+                   "stretched by the motion's Jacobian, with faster splats in front, and each frame's low band is pulled "
+                   "toward its splatted neighbours where a forward-backward check passes. Less flicker and texture swimming. "
+                   "No model calls; video latents only.")
+
+    def patch(self, model, strength, search_radius, footprint, band, fb_tolerance, speed_depth, sigma_min, sigma_max,
+              motion_floor):
+        from .flow_splat import make_flow_splat_post_cfg
+        m = model.clone()
+        m.set_model_sampler_post_cfg_function(make_flow_splat_post_cfg(strength, search_radius, footprint, band,
+                                                                       fb_tolerance, speed_depth, sigma_min, sigma_max,
+                                                                       motion_floor))
+        return (m,)
+
+
+NODE_CLASS_MAPPINGS["FlowSplatConsistency"] = FlowSplatConsistency
+NODE_DISPLAY_NAME_MAPPINGS["FlowSplatConsistency"] = "Flow Splat Consistency"
+
+
+# :: ==========================================================================
+# ::
+# :: Uncertainty Splats (latent-splatting concept C6)
+# ::
+# :: ==========================================================================
+
+class UncertaintySplatNoise:
+    @classmethod
+    def INPUT_TYPES(cls):
+        return {"required": {
+            "sampler": ("SAMPLER", {"tooltip": "A stochastic sampler (euler_ancestral, dpmpp_2m_sde, er_sde, ...). Deterministic samplers inject no noise and pass through unchanged."}),
+            "estimate": (["history", "probe"], {"default": "history",
+                "tooltip": "history: variance of each token's x0 prediction over the last steps (free). probe: change of x0 under a small random nudge, a finite-difference Jacobian (Tweedie covariance), 1 extra model call per step."}),
+            "history": ("INT", {"default": 3, "min": 2, "max": 8, "tooltip": "Steps in the history estimate."}),
+            "probe_size": ("FLOAT", {"default": 0.1, "min": 0.01, "max": 0.5, "step": 0.01,
+                "tooltip": "Probe nudge as a fraction of sigma."}),
+            "contrast": ("FLOAT", {"default": 1.0, "min": 0.0, "max": 3.0, "step": 0.05,
+                "tooltip": "How strongly uncertainty shapes the noise: gain = (u / mean u)^(contrast/2). 0 = plain noise."}),
+            "footprint": ("FLOAT", {"default": 1.0, "min": 0.0, "max": 8.0, "step": 0.1,
+                "tooltip": "Gaussian splat (latent cells) applied to the uncertainty map before it becomes a gain, so the gain is smooth."}),
+            "min_gain": ("FLOAT", {"default": 0.25, "min": 0.0, "max": 1.0, "step": 0.01, "tooltip": "Lowest per-token noise gain (confident tokens)."}),
+            "max_gain": ("FLOAT", {"default": 2.5, "min": 1.0, "max": 8.0, "step": 0.1, "tooltip": "Highest per-token noise gain (uncertain tokens)."}),
+        }}
+
+    RETURN_TYPES = ("SAMPLER",)
+    FUNCTION = "get"
+    CATEGORY = "ZLD/sampling/samplers"
+    DESCRIPTION = ("Uncertainty Splats: each token's x0 uncertainty (history variance, or a 1-call Jacobian probe) is splatted "
+                   "into a per-token gain on the sampler's injected noise, renormalised so the total noise energy is unchanged. "
+                   "Confident tokens get less fresh noise and keep their detail; uncertain ones get more and can still change.")
+
+    def get(self, sampler, estimate, history, probe_size, contrast, footprint, min_gain, max_gain):
+        from .uncertainty_noise import UncertaintySplatSampler
+        return (UncertaintySplatSampler(sampler, estimate, history, probe_size, contrast, footprint, min_gain, max_gain),)
+
+
+NODE_CLASS_MAPPINGS["UncertaintySplatNoise"] = UncertaintySplatNoise
+NODE_DISPLAY_NAME_MAPPINGS["UncertaintySplatNoise"] = "Uncertainty Splat Noise"
+
+
+# :: ==========================================================================
+# ::
+# :: Splat Tokens (latent-splatting concept C1)
+# ::
+# :: ==========================================================================
+
+class SplatTokens:
+    @classmethod
+    def INPUT_TYPES(cls):
+        return {"required": {
+            "model": ("MODEL",),
+            "merge_ratio": _pct(0.5, "Share of 2x2 token cells merged into one token on merge steps (the calmest ones). 0.5 = about 37% fewer video tokens."),
+            "sigma_max": _pct(0.6, "Merging starts below this noise level (layout must be settled first)."),
+            "sigma_min": _pct(0.05, "Merging stops below this noise level (the last steps run at full resolution)."),
+            "full_first": ("INT", {"default": 2, "min": 1, "max": 50, "tooltip": "First steps always run at full token count (they also build the history)."}),
+            "full_last": ("INT", {"default": 1, "min": 0, "max": 50, "tooltip": "Last steps always run at full token count."}),
+            "detail_weight": ("FLOAT", {"default": 1.0, "min": 0.0, "max": 5.0, "step": 0.05,
+                "tooltip": "Weight of in-cell detail against x0 change when ranking cells. Higher keeps textured cells split."}),
+        }, "optional": {
+            "log_tag": _log_tag_input(),
+        }}
+
+    RETURN_TYPES = ("MODEL",)
+    FUNCTION = "patch"
+    CATEGORY = "ZLD/model_patches"
+    DESCRIPTION = ("Splat Tokens: on middle steps, settled 2x2 token cells become one token: variance-preserving mean input, "
+                   "fractional RoPE position at the cell centre, output splatted back with a tent footprint plus each "
+                   "cell's own detail from history. Cells split again as soon as they move. Every region is computed every "
+                   "step, at a coarser footprint where that is enough. Qwen-Image 2.1, LTX-2, MiniMax H3.")
+
+    def patch(self, model, merge_ratio, sigma_max, sigma_min, full_first, full_last, detail_weight, log_tag=""):
+        from .splat_tokens import patch_model
+        return (patch_model(model, merge_ratio, sigma_max, sigma_min, full_first, full_last, detail_weight,
+                            log_tag=log_tag)[0],)
+
+
+NODE_CLASS_MAPPINGS["SplatTokens"] = SplatTokens
+NODE_DISPLAY_NAME_MAPPINGS["SplatTokens"] = "Splat Tokens"
+
+
+# :: Code as Pixels (arXiv 2612.17346) -------------------------------------------
+
+def _cap_x0_latent(model, latent, x_model):
+    return _latent_out(latent, model.process_latent_out(x_model.float()))
+
+
+class CaPPauseSampler:
+    @classmethod
+    def INPUT_TYPES(cls):
+        return {"required": {
+            "noise": ("NOISE",), "guider": ("GUIDER",), "sampler": ("SAMPLER",), "sigmas": ("SIGMAS",),
+            "latent_image": ("LATENT",),
+            "pause_step": ("INT", {"default": 15, "min": 0, "max": 1000,
+                "tooltip": "Step whose clean estimate is handed out for editing. Paper: 15, 25, 34 or 42 of 50 (scale for other step counts); steps 2-5 of 6 on MiniMax H3 image."}),
+        }}
+
+    RETURN_TYPES = ("LATENT", "LATENT")
+    RETURN_NAMES = ("state", "x0")
+    FUNCTION = "sample"
+    CATEGORY = "ZLD/sampling/samplers"
+    DESCRIPTION = ("Code as Pixels, part 1 (arXiv 2612.17346): runs the schedule up to pause_step and stops. x0 is the "
+                   "one-step clean estimate at that step (VAE Decode it, edit the image any way you like). state carries "
+                   "the paused sampler state for CaP Re-entry Sampler. Image models; replaces SamplerCustomAdvanced.")
+
+    def sample(self, noise, guider, sampler, sigmas, latent_image, pause_step):
+        from .code_as_pixels import pause
+        lat = _latent_in(guider.model_patcher, latent_image)
+        nz = noise.generate_noise(dict(latent_image, samples=lat))
+        k = int(min(max(0, pause_step), len(sigmas) - 2))
+        x, x0, model, ms = pause(guider, sampler, sigmas, nz, lat, noise.seed, k, _preview_cb(guider, sigmas),
+                                 not comfy.utils.PROGRESS_BAR_ENABLED)
+        state = _cap_x0_latent(model, latent_image, x)
+        state["zld_cap"] = {"x": x.cpu(), "x0": x0.cpu(), "step": k, "sigma": float(sigmas[k]),
+                            "sigmas": sigmas.detach().cpu().clone()}
+        return (state, _cap_x0_latent(model, latent_image, x0))
+
+
+class CaPReentrySampler:
+    @classmethod
+    def INPUT_TYPES(cls):
+        return {"required": {
+            "noise": ("NOISE", {"tooltip": "Seed for the fresh noise put into the edited region (eps_mode fresh). Use a RandomNoise node."}),
+            "guider": ("GUIDER",), "sampler": ("SAMPLER",),
+            "state": ("LATENT", {"tooltip": "state output of CaP Pause Sampler."}),
+            "vae": ("VAE",),
+            "edited_image": ("IMAGE", {"tooltip": "The decoded x0 after your edit (same size as the decode, or resized to it)."}),
+            "reentry_step": ("INT", {"default": -1, "min": -1, "max": 1000,
+                "tooltip": "Step to resume from. -1 = the pause step (untouched latents stay exactly as they were). Earlier steps give the model more room to blend the edit; the paper's anchors are 10, 15, 20, 26, 31, 38 of 50."}),
+            "eps_mode": (["fresh", "reuse"], {"default": "fresh",
+                "tooltip": "Noise inside the edited region: fresh = new noise (lets the model re-render the edit), reuse = the run's own noise estimate (sticks closer to the pasted pixels)."}),
+            "threshold": ("FLOAT", {"default": 2.0, "min": 0.0, "max": 255.0, "step": 0.5,
+                "tooltip": "Pixel change (0-255 scale, channel mean) that counts as edited. Paper: 2."}),
+            "dilate_px": ("INT", {"default": -1, "min": -1, "max": 256,
+                "tooltip": "Grow the edit mask by this many pixels. -1 = paper rule, round(16 * width / 1024)."}),
+            "sde_steps": ("INT", {"default": 0, "min": 0, "max": 5,
+                "tooltip": "Ancestral (SDE) steps right after re-entry, which help the edit blend in (official code: 2 for human edits). Above 0 the run uses CaP's own Euler instead of the sampler input."}),
+            "eta": ("FLOAT", {"default": 0.4, "min": 0.0, "max": 0.8, "step": 0.05, "tooltip": "SDE noise share (official code: 0.4)."}),
+            "sde_region": (["mask", "global"], {"default": "mask", "tooltip": "Where the SDE steps add noise."}),
+        }, "optional": {
+            "mask": ("MASK", {"tooltip": "Use this pixel mask instead of the pixel difference."}),
+        }}
+
+    RETURN_TYPES = ("LATENT", "MASK")
+    RETURN_NAMES = ("output", "edit_mask")
+    FUNCTION = "sample"
+    CATEGORY = "ZLD/sampling/samplers"
+    DESCRIPTION = ("Code as Pixels, part 2: encodes the edited x0, finds what changed (pixel diff, dilated, max-pooled to "
+                   "the latent grid), re-noises only that region to the re-entry step and finishes the run. Outside the "
+                   "mask the paused trajectory continues unchanged.")
+
+    def sample(self, noise, guider, sampler, state, vae, edited_image, reentry_step, eps_mode, threshold, dilate_px,
+               sde_steps, eta, sde_region, mask=None):
+        from . import code_as_pixels as C
+        st = state.get("zld_cap")
+        if st is None:
+            raise ValueError("[ZLD][CaP] state must come from CaP Pause Sampler")
+        model = guider.model_patcher.model
+        sig = st["sigmas"]
+        k = int(st["step"])
+        r = k if reentry_step < 0 else int(min(reentry_step, k))
+        x_k, x0_k = st["x"], st["x0"]
+        ms = model.model_sampling
+        preview = C.decode(vae, model.process_latent_out(x0_k.float()))
+        ed = C._match(edited_image, preview)
+        W = preview.shape[2]
+        d = round(16 * W / 1024) if dilate_px < 0 else dilate_px
+        if mask is not None:
+            mpx = (mask.float() > 0.5).float()
+            if mpx.ndim == 2:
+                mpx = mpx[None]
+            mpx = C.dilate(mpx, d) if dilate_px >= 0 else mpx
+        else:
+            mpx = C.change_mask(ed, preview, threshold / 255.0, d)
+        x0_edit = model.process_latent_in(C.encode(vae, ed).float())
+        if x0_edit.shape != x0_k.shape:
+            x0_edit = x0_edit.reshape(x0_k.shape) if x0_edit.numel() == x0_k.numel() else \
+                F.interpolate(x0_edit.reshape(x0_k.shape[0], -1, *x0_edit.shape[-2:]), size=x0_k.shape[-2:], mode="bilinear").reshape(x0_k.shape)
+        m_lat = C.latent_mask(mpx, tuple(x0_k.shape[-2:]), "max")
+        L, E = C.reentry_state(x_k, x0_k, float(sig[k]), float(sig[r]), ms, x0_edit.to(x0_k.device), m_lat,
+                               eps_mode, noise.seed)
+        frac = float(m_lat.mean())
+        print(f"[ZLD][CaP] re-entry at step {r} (paused at {k}), edit covers {100 * float(mpx.mean()):.1f}% of pixels / "
+              f"{100 * frac:.1f}% of latent cells, eps {eps_mode}")
+        smp = sampler if sde_steps <= 0 else C.make_sde_sampler(sde_steps, eta, m_lat if sde_region == "mask" else None,
+                                                                noise.seed + 17)
+        sub = sig[r:]
+        raw_L = model.process_latent_out(L)
+        out = guider.sample(E, raw_L, smp, sub, callback=None, disable_pbar=not comfy.utils.PROGRESS_BAR_ENABLED,
+                            seed=noise.seed)
+        res = {"samples": out.to(comfy.model_management.intermediate_device())}
+        return (res, mpx)
+
+
+class CaPEditLatent:
+    @classmethod
+    def INPUT_TYPES(cls):
+        return {"required": {
+            "vae": ("VAE",),
+            "source_image": ("IMAGE", {"tooltip": "The image being edited."}),
+            "draft_image": ("IMAGE", {"tooltip": "The pixel draft: the source after your edit (code, paint-over, compositing...)."}),
+            "beta": ("FLOAT", {"default": 0.8, "min": 0.0, "max": 1.0, "step": 0.05,
+                "tooltip": "How much of the draft the start latent takes inside the mask: (1-beta) source + beta draft. Official code default 0.8."}),
+            "region": (["draft diff", "global", "mask input"], {"default": "draft diff",
+                "tooltip": "draft diff: only what the draft changed is re-rendered (the rest is reset to the source every step). global: the whole image. mask input: the mask input."}),
+            "threshold": ("FLOAT", {"default": 2.0, "min": 0.0, "max": 255.0, "step": 0.5,
+                "tooltip": "Pixel change (0-255, channel mean) that counts as edited. Paper: 2."}),
+            "dilate_px": ("INT", {"default": -1, "min": -1, "max": 256,
+                "tooltip": "-1 = CaP's adaptive rule (16 px for local edits, 3 px when over half the image changed)."}),
+        }, "optional": {
+            "mask": ("MASK",),
+        }}
+
+    RETURN_TYPES = ("LATENT", "LATENT", "MASK")
+    RETURN_NAMES = ("edit_latent", "source_latent", "edit_mask")
+    FUNCTION = "build"
+    CATEGORY = "ZLD/latent"
+    DESCRIPTION = ("Code as Pixels editing input: VAE-encodes source and draft, builds the edit mask from their pixel "
+                   "difference and the start latent m((1-beta) source + beta draft) + (1-m) source. edit_latent carries the "
+                   "mask as its noise_mask, so any sampler resets the untouched area to the noised source every step.")
+
+    def build(self, vae, source_image, draft_image, beta, region, threshold, dilate_px, mask=None):
+        from . import code_as_pixels as C
+        src = source_image
+        dr = C._match(draft_image, src)
+        if region == "mask input":
+            if mask is None:
+                raise ValueError("[ZLD][CaP] region 'mask input' needs the mask input")
+            mpx = (mask.float() > 0.5).float()
+            mpx = mpx[None] if mpx.ndim == 2 else mpx
+            if mpx.shape[-2:] != src.shape[1:3]:
+                mpx = (F.interpolate(mpx[:, None], size=src.shape[1:3], mode="nearest")[:, 0] > 0.5).float()
+            if dilate_px > 0:
+                mpx = C.dilate(mpx, dilate_px)
+        elif region == "global":
+            mpx = torch.ones(src.shape[0], *src.shape[1:3])
+        else:
+            mpx = C.adaptive_change_mask(dr, src, threshold / 255.0) if dilate_px < 0 else \
+                C.change_mask(dr, src, threshold / 255.0, dilate_px)
+            if float(mpx.max()) == 0:
+                print("[ZLD][CaP] the draft does not differ from the source; editing the whole image")
+                mpx = torch.ones_like(mpx)
+        zs = C.encode(vae, src).float()
+        zd = C.encode(vae, dr).float()
+        out = {"samples": zs}
+        if region == "global":
+            z0 = (1 - beta) * zs + beta * zd
+            edit = {"samples": z0}
+        else:
+            m_lat = C.latent_mask(mpx, tuple(zs.shape[-2:]), "auto" if region == "draft diff" else "max")
+            m = C._mask_like(m_lat, zs)
+            z0 = m * ((1 - beta) * zs + beta * zd) + (1 - m) * zs
+            nm = m_lat[:, 0]
+            edit = {"samples": z0, "noise_mask": nm[:, None] if zs.ndim == 4 else nm[:, None, None]}
+        return (edit, out, mpx)
+
+
+class CaPEditSampler:
+    @classmethod
+    def INPUT_TYPES(cls):
+        return {"required": {
+            "noise": ("NOISE",), "guider": ("GUIDER", {"tooltip": "Target guider (the edit prompt, target cfg). Paper: FLUX.1 2.0-10.0, Qwen-Image 2.5-6.0, H3 1.0."}),
+            "sampler": ("SAMPLER",), "sigmas": ("SIGMAS", {"tooltip": "The full schedule; start_step picks where the edit begins."}),
+            "edit_latent": ("LATENT", {"tooltip": "edit_latent from CaP Edit Latent (start latent + mask)."}),
+            "source_latent": ("LATENT", {"tooltip": "source_latent from CaP Edit Latent."}),
+            "start_step": ("INT", {"default": 8, "min": 0, "max": 1000,
+                "tooltip": "Steps skipped at the start (higher = closer to the draft, lower = more freedom)."}),
+            "lam": ("FLOAT", {"default": 0.3, "min": 0.0, "max": 1.0, "step": 0.05,
+                "tooltip": "lambda: 0 = SDEdit from the draft (one model call per step), 1 = shared-noise FlowEdit anchored to the source trajectory (two calls). Official default 0.3; the paper fixes 0 on MiniMax H3."}),
+            "source_cfg": ("FLOAT", {"default": 1.5, "min": 0.0, "max": 30.0, "step": 0.1,
+                "tooltip": "cfg of the source pass (CFG-style guiders). Paper: 1.5 FLUX, 1.0 Qwen-Image."}),
+        }, "optional": {
+            "source_positive": ("CONDITIONING", {"tooltip": "Prompt that describes the source image, for the lambda pass. Empty = the guider's own positive."}),
+        }}
+
+    RETURN_TYPES = ("LATENT",)
+    FUNCTION = "sample"
+    CATEGORY = "ZLD/sampling/samplers"
+    DESCRIPTION = ("Code as Pixels edit render (unified lambda): denoises the draft-initialised latent from start_step with "
+                   "x0 = x0_target + lambda (z_source - x0_source(x_source)), the x0 form of CaP's v_tar - lambda(v_src - "
+                   "(eps - z_src)). Outside the mask the latent is reset to the noised source each step. Finish with CaP "
+                   "Composite. Replaces SamplerCustomAdvanced.")
+
+    def sample(self, noise, guider, sampler, sigmas, edit_latent, source_latent, start_step, lam, source_cfg,
+               source_positive=None):
+        from .code_as_pixels import LambdaSampler
+        k = int(min(max(0, start_step), len(sigmas) - 2))
+        sub = sigmas[k:]
+        lat = _latent_in(guider.model_patcher, edit_latent)
+        nz = noise.generate_noise(dict(edit_latent, samples=lat))
+        stats = {}
+        smp = LambdaSampler(sampler, lam, source_latent["samples"].float(), source_positive, source_cfg, stats)
+        out = guider.sample(nz, lat, smp, sub, denoise_mask=edit_latent.get("noise_mask"),
+                            callback=_preview_cb(guider, sub), disable_pbar=not comfy.utils.PROGRESS_BAR_ENABLED,
+                            seed=noise.seed)
+        print(f"[ZLD][CaP] edit from step {k}/{len(sigmas) - 1}, lambda {lam}" +
+              (f", {stats.get('src_calls', 0)} source calls" if lam > 0 else " (SDEdit)"))
+        return (_latent_out(edit_latent, out),)
+
+
+class CaPComposite:
+    @classmethod
+    def INPUT_TYPES(cls):
+        return {"required": {
+            "source_image": ("IMAGE",), "decoded_image": ("IMAGE",), "edit_mask": ("MASK",),
+            "feather_px": ("FLOAT", {"default": -1.0, "min": -1.0, "max": 64.0, "step": 0.5,
+                "tooltip": "Inner-rim smoothstep width. -1 = CaP's rule (3 px when the mask covers over half the image, else 6 px)."}),
+        }}
+
+    RETURN_TYPES = ("IMAGE",)
+    FUNCTION = "run"
+    CATEGORY = "ZLD/utils"
+    DESCRIPTION = "Code as Pixels final composite: the decoded edit inside the mask, feathered inward, the untouched source pixels everywhere else (bit-identical)."
+
+    def run(self, source_image, decoded_image, edit_mask, feather_px):
+        from .code_as_pixels import composite
+        m = edit_mask[None] if edit_mask.ndim == 2 else edit_mask
+        return (composite(source_image, decoded_image, m.float(), feather_px),)
+
+
+# :: Noise Bank / MIDS (arXiv 2612.14244) ----------------------------------------
+
+def _bank_inputs():
+    return {
+        "bank_name": ("STRING", {"default": "default", "tooltip": "Bank folder: output/zld_noisebank/<name>/ (letters, digits, . _ -). One bank per model family (noise shapes and prompt embeddings must match)."}),
+        "retrieve": ("INT", {"default": 4, "min": 1, "max": 64, "tooltip": "Stored prompts retrieved (their noises all join the mixture). Not given in the paper."}),
+        "min_similarity": ("FLOAT", {"default": 0.5, "min": -1.0, "max": 1.0, "step": 0.01, "tooltip": "Prompts less similar than this (cosine of the text embedding) are ignored; with no match the draw is fresh noise."}),
+        "sigma_min": ("FLOAT", {"default": 0.2, "min": 0.0, "max": 2.0, "step": 0.01, "tooltip": "Spread around the most trusted stored noise (highest relevance x reward)."}),
+        "sigma_max": ("FLOAT", {"default": 0.6, "min": 0.0, "max": 2.0, "step": 0.01, "tooltip": "Spread around the least trusted one."}),
+        "scale_mode": (["paper", "variance preserving"], {"default": "paper", "tooltip": "paper: z = z_k + sigma n (as in the paper; norm grows by sqrt(1+sigma^2)). variance preserving: divides by sqrt(1+sigma^2) so it stays unit noise."}),
+    }
+
+
+class NoiseBankNoise:
+    @classmethod
+    def INPUT_TYPES(cls):
+        req = {"positive": ("CONDITIONING", {"tooltip": "The prompt the noise is for (its text embedding is the bank key)."}),
+               "noise_seed": ("INT", {"default": 0, "min": 0, "max": 0xffffffffffffffff, "control_after_generate": True})}
+        req.update(_bank_inputs())
+        req["explore"] = ("FLOAT", {"default": 0.0, "min": 0.0, "max": 1.0, "step": 0.05,
+                                    "tooltip": "Share of batch draws that ignore the bank (fresh noise), so new winners can be found. Not in the paper."})
+        return {"required": req}
+
+    RETURN_TYPES = ("NOISE",)
+    FUNCTION = "get"
+    CATEGORY = "ZLD/sampling"
+    DESCRIPTION = ("Noise Bank (MIDS RANP, arXiv 2612.14244): starting noise drawn from a Gaussian mixture around the "
+                   "best noises stored for the most similar earlier prompts (weights = similarity x normalised reward, "
+                   "spread grows as trust falls). Fresh noise when nothing matches. Fill the bank with Noise Bank Store "
+                   "or the MIDS Sampler.")
+
+    def get(self, positive, noise_seed, bank_name, retrieve, min_similarity, sigma_min, sigma_max, scale_mode, explore):
+        from .mids import BankNoise
+        return (BankNoise(noise_seed, bank_name, positive, retrieve, min_similarity, sigma_min, sigma_max,
+                          scale_mode, explore),)
+
+
+class NoiseBankStore:
+    @classmethod
+    def INPUT_TYPES(cls):
+        return {"required": {
+            "images": ("IMAGE", {"tooltip": "The finished images of this run (one per batch item)."}),
+            "noise": ("NOISE", {"tooltip": "The same NOISE node the run used (its noise is regenerated, so it must be deterministic)."}),
+            "latent": ("LATENT", {"tooltip": "The run's input latent (gives the noise its shape)."}),
+            "positive": ("CONDITIONING",),
+            "bank_name": ("STRING", {"default": "default"}),
+            "judge": (["decoded detail", "clip vision reference", "rating"], {"default": "decoded detail",
+                "tooltip": "How the batch is scored. rating: use the rating value (your own judgement) for every image."}),
+            "rating": ("FLOAT", {"default": 1.0, "min": -100.0, "max": 100.0, "step": 0.01}),
+            "store": (["best of batch", "all"], {"default": "best of batch"}),
+            "top_l": ("INT", {"default": 4, "min": 1, "max": 64, "tooltip": "Noises kept per stored prompt (the L best by reward)."}),
+            "match_threshold": ("FLOAT", {"default": 0.9, "min": 0.0, "max": 1.0, "step": 0.01,
+                "tooltip": "tau_m: a prompt this similar to a stored one joins its entry; otherwise it starts a new entry."}),
+        }, "optional": {"clip_vision": ("CLIP_VISION",), "reference_image": ("IMAGE",)}}
+
+    RETURN_TYPES = ("IMAGE", "STRING")
+    RETURN_NAMES = ("images", "report")
+    FUNCTION = "store_"
+    CATEGORY = "ZLD/sampling"
+    OUTPUT_NODE = True
+    DESCRIPTION = "Stores the starting noise of the best (or every) image of a run in a Noise Bank, keyed by the prompt embedding, with its reward (MIDS memory update)."
+
+    def store_(self, images, noise, latent, positive, bank_name, judge, rating, store, top_l, match_threshold,
+               clip_vision=None, reference_image=None):
+        from .mids import NoiseBank, prompt_key, image_scores
+        key, kind = prompt_key(positive)
+        if key is None:
+            return (images, "no prompt embedding found; nothing stored")
+        nz = noise.generate_noise(latent)
+        if getattr(nz, "is_nested", False):
+            nz = nz.tensors[0]
+        scores = [float(rating)] * images.shape[0] if judge == "rating" else image_scores(images, judge, clip_vision, reference_image)
+        B = min(len(scores), nz.shape[0])
+        idx = list(range(B)) if store == "all" else [max(range(B), key=lambda i: scores[i])]
+        bank = NoiseBank(bank_name)
+        acts = [f"#{i}: reward {scores[i]:.4f} -> {bank.update(key, kind, nz[i], scores[i], top_l, match_threshold)}" for i in idx]
+        rep = f"bank '{bank.name}' ({len(bank)} prompts): " + "; ".join(acts)
+        print("[ZLD][NoiseBank] " + rep)
+        return (images, rep)
+
+
+class MIDSSamplerNode:
+    @classmethod
+    def INPUT_TYPES(cls):
+        from .seed_search import SCORERS
+        req = {
+            "candidates": ("INT", {"default": 4, "min": 1, "max": 64, "tooltip": "Starting noises tried (N). The first is the run's own noise; the others come from the bank (or fresh)."}),
+            "branches": ("INT", {"default": 4, "min": 0, "max": 32, "tooltip": "DSRE branches per selection step (K; paper default 4, gains flatten after 4). 0 = no DSRE."}),
+            "dsre_start": _pct(0.15, "DSRE window start (fraction of the run). Paper: 0.15."),
+            "dsre_end": _pct(0.5, "DSRE window end. Paper: 0.5."),
+            "every": ("INT", {"default": 1, "min": 1, "max": 50, "tooltip": "Run DSRE every n steps inside the window (each costs 2K model calls)."}),
+            "lambda_e": ("FLOAT", {"default": 1.0, "min": 0.0, "max": 10.0, "step": 0.05, "tooltip": "Weight of the spatial-edge term against the step-to-step x0 change in the detail map."}),
+            "lambda_s": ("FLOAT", {"default": 0.5, "min": 0.0, "max": 1.0, "step": 0.05, "tooltip": "Weight of the region-mixed prediction's reward against the fully refreshed one."}),
+            "region_keep": ("FLOAT", {"default": 0.3, "min": 0.01, "max": 1.0, "step": 0.01, "tooltip": "Share of latent sites with the highest detail response that get refreshed."}),
+            "smooth_kernel": ("INT", {"default": 3, "min": 1, "max": 15, "step": 2, "tooltip": "Local-average kernel that softens the region mask."}),
+            "refresh": ("FLOAT", {"default": 0.5, "min": 0.0, "max": 1.0, "step": 0.05, "tooltip": "eta: share of new noise in the refreshed residual (1 = all new)."}),
+            "judge": ([s for s in SCORERS if "LiveSeed" not in s], {"default": "decoded detail", "tooltip": "Reward (the paper uses ImageReward; these are the pack's local proxies)."}),
+        }
+        bank = _bank_inputs()
+        bank["bank_name"] = ("STRING", {"default": "", "tooltip": "Noise Bank to draw candidates from and store the winner in. Empty = no memory (DSRE + best-of-N only)."})
+        req.update(bank)
+        req["store_winner"] = ("BOOLEAN", {"default": True})
+        req["top_l"] = ("INT", {"default": 4, "min": 1, "max": 64})
+        req["match_threshold"] = ("FLOAT", {"default": 0.9, "min": 0.0, "max": 1.0, "step": 0.01})
+        return {"required": req, "optional": {"vae": ("VAE",), "clip_vision": ("CLIP_VISION",),
+                                              "reference_image": ("IMAGE",), "log_tag": _log_tag_input()}}
+
+    RETURN_TYPES = ("SAMPLER",)
+    FUNCTION = "get"
+    CATEGORY = "ZLD/sampling/samplers"
+    DESCRIPTION = ("MIDS (arXiv 2612.14244): best-of-N over starting noises proposed by a Noise Bank (RANP), each run with "
+                   "Detail-Sensitive Reward branch selection (DSRE) in the early-middle steps: K refreshed branches of the "
+                   "high-detail region are scored and the best replaces the state if it beats it. Euler steps. The winner's "
+                   "noise is stored back in the bank.")
+
+    def get(self, candidates, branches, dsre_start, dsre_end, every, lambda_e, lambda_s, region_keep, smooth_kernel,
+            refresh, judge, bank_name, retrieve, min_similarity, sigma_min, sigma_max, scale_mode, store_winner,
+            top_l, match_threshold, vae=None, clip_vision=None, reference_image=None, log_tag=""):
+        from .mids import MIDSSampler
+        from .seed_search import Scorer
+        return (MIDSSampler(candidates, branches, dsre_start, dsre_end, every, lambda_e, lambda_s, region_keep,
+                            smooth_kernel, refresh, Scorer(judge, None, vae, clip_vision, reference_image),
+                            bank_name, (retrieve, min_similarity, sigma_min, sigma_max, scale_mode), store_winner,
+                            top_l, match_threshold, log_tag),)
+
+
+_CAP_MIDS = {
+    "CaPPauseSampler": (CaPPauseSampler, "CaP Pause Sampler"),
+    "CaPReentrySampler": (CaPReentrySampler, "CaP Re-entry Sampler"),
+    "CaPEditLatent": (CaPEditLatent, "CaP Edit Latent"),
+    "CaPEditSampler": (CaPEditSampler, "CaP Edit Sampler"),
+    "CaPComposite": (CaPComposite, "CaP Composite"),
+    "NoiseBankNoise": (NoiseBankNoise, "Noise Bank Noise"),
+    "NoiseBankStore": (NoiseBankStore, "Noise Bank Store"),
+    "MIDSSampler": (MIDSSamplerNode, "MIDS Sampler"),
+}
+for _k, (_c, _n) in _CAP_MIDS.items():
+    NODE_CLASS_MAPPINGS[_k] = _c
+    NODE_DISPLAY_NAME_MAPPINGS[_k] = _n

@@ -129,6 +129,8 @@ def resample_clean(x0, box, out_hw, mode="ewa", recon_sigma=0.5, prefilter_sigma
     bx, by, bw, bh = [float(v) for v in box]
     oh, ow = out_hw
     H, W = x0.shape[-2], x0.shape[-1]
+    if mode == "aniso":
+        return aniso_splat(x0, box, out_hw, recon_sigma=recon_sigma)
     if mode == "ewa":
         mh = ewa_matrix(H, by, bh, oh, recon_sigma, prefilter_sigma, x0.device)
         mw = ewa_matrix(W, bx, bw, ow, recon_sigma, prefilter_sigma, x0.device)
@@ -397,3 +399,92 @@ def splat_resample(noisy, denoised, crop_x, crop_y, crop_w, crop_h, scale, noise
           f"noise {noise_mode}, clean {x0_filter}; out noise std {float(eps_r.std()):.3f}{note}")
     print(f"{LOG} input noise: {diag}")
     return y.to(noisy.dtype), x.to(denoised.dtype)
+
+
+# ----------------------------------------------------------------------------
+# Structure-tensor splat lift (latent-splat concept C4)
+# ----------------------------------------------------------------------------
+
+def _blur3(t, sigma=1.0):
+    """Separable Gaussian blur of t [N, K, H, W] (replicate edges)."""
+    import torch.nn.functional as F
+    r = 2
+    k = torch.exp(-0.5 * (torch.arange(-r, r + 1, dtype=torch.float32, device=t.device) / sigma) ** 2)
+    k = k / k.sum()
+    N, K, H, W = t.shape
+    x = F.pad(t.reshape(N * K, 1, H, W), (r, r, r, r), mode="replicate")
+    x = F.conv2d(x, k.view(1, 1, 1, -1))
+    x = F.conv2d(x, k.view(1, 1, -1, 1))
+    return x.view(N, K, H, W)
+
+
+def structure_tensor(planes, sigma=1.0):
+    """planes [N, C, H, W] -> (Jxx, Jxy, Jyy) [N, H, W], summed over channels and Gaussian-smoothed."""
+    import torch.nn.functional as F
+    p = F.pad(planes.float(), (1, 1, 1, 1), mode="replicate")
+    gx = 0.5 * (p[..., 1:-1, 2:] - p[..., 1:-1, :-2])
+    gy = 0.5 * (p[..., 2:, 1:-1] - p[..., :-2, 1:-1])
+    J = torch.stack([(gx * gx).sum(1), (gx * gy).sum(1), (gy * gy).sum(1)], 1)     # [N, 3, H, W]
+    J = _blur3(J, sigma)
+    return J[:, 0], J[:, 1], J[:, 2]
+
+
+def aniso_splat(x0, box, out_hw, recon_sigma=0.5, stretch=3.0, min_sigma=0.3, radius=2):
+    """Edge-aligned splat resample: every source cell is a Gaussian whose covariance follows the local structure
+    tensor (long along an edge, thin across it, round where flat); output = normalised sum of the footprints
+    (splat and normalise). x0 [..., C, H, W] (channels at dim 1 for 4-D / 5-D latents)."""
+    bx, by, bw, bh = [float(v) for v in box]
+    oh, ow = out_hw
+    H, W = x0.shape[-2], x0.shape[-1]
+    shp = x0.shape
+    if x0.ndim == 5:                                   # [B, C, T, H, W] -> planes per frame
+        planes = x0.permute(0, 2, 1, 3, 4).reshape(-1, shp[1], H, W)
+    elif x0.ndim == 4:
+        planes = x0
+    else:
+        planes = x0.reshape(1, -1, H, W)
+    planes = planes.float()
+    N, C = planes.shape[:2]
+    Jxx, Jxy, Jyy = structure_tensor(planes)
+    tr = Jxx + Jyy
+    det_term = torch.sqrt(((Jxx - Jyy) * 0.5) ** 2 + Jxy ** 2)
+    l1 = 0.5 * tr + det_term                           # across-edge energy
+    l2 = 0.5 * tr - det_term
+    A = ((l1 - l2) / (l1 + l2 + 1e-8)).clamp(0, 1)     # anisotropy 0 (flat / corner) .. 1 (straight edge)
+    # gradient direction e1 = (cos t, sin t); the edge runs along e2
+    theta = 0.5 * torch.atan2(2 * Jxy, Jxx - Jyy)
+    c, s_ = torch.cos(theta), torch.sin(theta)
+    f = 1.0 + stretch * A
+    s_across = (recon_sigma / f.sqrt()).clamp_min(min_sigma)
+    s_along = recon_sigma * f.sqrt()
+    # inverse covariance in (x, y): R diag(1/s_across^2, 1/s_along^2) R^T, R = [e1 e2]
+    ia, ib = 1.0 / s_across ** 2, 1.0 / s_along ** 2
+    Ixx = c * c * ia + s_ * s_ * ib
+    Iyy = s_ * s_ * ia + c * c * ib
+    Ixy = c * s_ * (ia - ib)
+    # output pixel centres in source cell coordinates
+    px = bx + (torch.arange(ow, device=x0.device, dtype=torch.float32) + 0.5) * (bw / ow) - 0.5
+    py = by + (torch.arange(oh, device=x0.device, dtype=torch.float32) + 0.5) * (bh / oh) - 0.5
+    PY, PX = torch.meshgrid(py, px, indexing="ij")
+    base_x, base_y = PX.round().long(), PY.round().long()
+    acc = torch.zeros(N, C, oh, ow, device=x0.device)
+    wsum = torch.zeros(N, 1, oh, ow, device=x0.device)
+    for dy in range(-radius, radius + 1):
+        for dx in range(-radius, radius + 1):
+            ix = (base_x + dx).clamp(0, W - 1)
+            iy = (base_y + dy).clamp(0, H - 1)
+            ex = PX - ix.float()
+            ey = PY - iy.float()
+            flat = (iy * W + ix).view(-1)
+            g = lambda t: t.reshape(N, -1)[:, flat].view(N, oh, ow)
+            q = g(Ixx) * ex * ex + 2 * g(Ixy) * ex * ey + g(Iyy) * ey * ey
+            w = torch.exp(-0.5 * q).unsqueeze(1)                                   # [N, 1, oh, ow]
+            vals = planes.reshape(N, C, -1)[:, :, flat].view(N, C, oh, ow)
+            acc += w * vals
+            wsum += w
+    out = acc / wsum.clamp_min(1e-12)
+    if x0.ndim == 5:
+        out = out.view(shp[0], shp[2], C, oh, ow).permute(0, 2, 1, 3, 4)
+    elif x0.ndim < 4:
+        out = out.reshape(*shp[:-2], oh, ow)
+    return out.to(x0.dtype)

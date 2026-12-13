@@ -1,0 +1,18 @@
+[project]
+name = "zld"
+version = "1.0.0"
+description = "ZLD: cutting edge guiders, flow solvers, sampler wrappers, attention/model patches, audio tools (spectrogram bridge, mel style transfer) and run-logging nodes for image, video and audio diffusion in ComfyUI."
+license = { file = "LICENSE" }
+requires-python = ">=3.10"
+dependencies = []
+classifiers = [
+    "Operating System :: OS Independent",
+]
+
+[project.urls]
+Repository = "https://github.com/Z-L-D/comfyui-zld"
+"Bug Tracker" = "https://github.com/Z-L-D/comfyui-zld/issues"
+
+[tool.comfy]
+PublisherId = "zld"
+DisplayName = "ZLD Nodes"

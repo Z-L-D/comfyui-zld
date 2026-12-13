@@ -315,7 +315,10 @@ def cache_dir(name):
         base = folder_paths.get_output_directory()
     except Exception:
         base = os.getcwd()
-    d = os.path.join(base, "zld_trajectory_cache", re.sub(r"[^A-Za-z0-9_.-]", "_", name))
+    safe = re.sub(r"[^A-Za-z0-9_.-]", "_", str(name))
+    while ".." in safe:
+        safe = safe.replace("..", "_")
+    d = os.path.join(base, "zld_trajectory_cache", safe.lstrip("._") or "default")
     os.makedirs(d, exist_ok=True)
     return d
 
@@ -384,7 +387,7 @@ class TrajectoryCacheSampler:
             best, best_sim = None, -2.0
             for p in self._entries(sh):
                 try:
-                    e = torch.load(p, map_location="cpu", weights_only=False)
+                    e = torch.load(p, map_location="cpu", weights_only=True)
                 except Exception:
                     continue
                 if e.get("key") is None or e["key"].shape != key.shape:
@@ -444,7 +447,7 @@ class TrajectoryCacheSampler:
         scored = []
         for p in files:
             try:
-                e = torch.load(p, map_location="cpu", weights_only=False)
+                e = torch.load(p, map_location="cpu", weights_only=True)
                 scored.append(((e.get("hits", 0) + 1) * max(e["steps"]) if e.get("steps") else 0, e.get("time", 0), p))
             except Exception:
                 scored.append((-1, 0, p))

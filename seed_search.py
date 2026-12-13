@@ -116,8 +116,9 @@ def _segments(total, schedule, n0, keep_ratio):
 
 class SeedPruningSampler(WrappedSampler):
     def __init__(self, inner, candidates, schedule, keep_ratio, scorer, cache_threshold=0.0, commit=True,
-                 recycler=None):
+                 recycler=None, motion_gate=None):
         super().__init__(inner)
+        self.motion_gate = motion_gate
         self.n0 = int(candidates)
         self.schedule = schedule
         self.keep_ratio = keep_ratio
@@ -153,24 +154,30 @@ class SeedPruningSampler(WrappedSampler):
 
     def _score_pool(self, model_wrap, cands, end, sigmas, shapes):
         if self.liveseed is not None:
-            return self.liveseed.score_pool(self._rec, [c["id"] for c in cands], end - 1 if end > 0 else 0, sigmas)
-        return [self._score(model_wrap, c["x0"], shapes) for c in cands]
+            sc = self.liveseed.score_pool(self._rec, [c["id"] for c in cands], end - 1 if end > 0 else 0, sigmas)
+        else:
+            sc = [self._score(model_wrap, c["x0"], shapes) for c in cands]
+        if self.motion_gate is not None and len(cands) > 1:
+            sc, _ = self.motion_gate.apply(sc, [c.get("x0") for c in cands], shapes)
+        return sc
 
     def _score(self, model_wrap, x0, shapes):
         if isinstance(self.scorer, Scorer):
             return self.scorer(x0, shapes, model_wrap.inner_model)
-        return self.scorer(x0, shapes)
+        from .events import score_with
+        return score_with(self.scorer, model_wrap, x0, shapes)
 
     def _segment(self, model_wrap, c, sigmas, start, end, extra_args, latent_image, denoise_mask, callback,
                  disable_pbar, seed, cached):
         from .search import positive_as
+        from .events import windows_as
         ea = dict(extra_args)
         ea["seed"] = seed + c["id"]
         store = {}
         mw = c["cache"] if cached and c.get("cache") is not None else model_wrap
         if self._rec is not None:
             self._rec.set_candidate(c["id"])
-        with positive_as(model_wrap, c.get("cond")):
+        with positive_as(model_wrap, c.get("cond")), windows_as(model_wrap, c.get("windows")):
             x = self._run(mw, sigmas[start:end + 1], ea, c["x"], latent_image, denoise_mask, start == 0 and not c.get("restarted"),
                           store, callback, start, disable_pbar)
         c["restarted"] = False
@@ -223,11 +230,25 @@ class SeedPruningSampler(WrappedSampler):
                     s_end = float(sigmas[end])
                     for j, c in enumerate(pruned[:self.recycler.count]):
                         eps = fresh_noise(c["x"], seed + 7919 * (c["id"] + 1) + end)
+                        if getattr(self.recycler, "steer_k", 1) > 1 and kept and all("x0" in k for k in kept):
+                            # zero-call steered noise: the loser's fresh noise is picked (per site, best of K)
+                            # toward the winners' mean x0, so it re-enters near what is working
+                            from .steered_noise import pick_toward
+                            gen = torch.Generator(device="cpu").manual_seed(seed + 7919 * (c["id"] + 1) + end)
+                            win = torch.stack([k["x0"].float() for k in kept[:keep]]).mean(0)
+                            eps = pick_toward(c["x"], self.recycler.steer_k, gen, win - c["x0"].float(), shapes=shapes)
+                        if getattr(self.recycler, "event_repair", False) and hasattr(self.scorer, "repaired_windows"):
+                            # event repair: this candidate's event windows move against the timing error the
+                            # verifier measured on it
+                            w = self.scorer.repaired_windows(model_wrap, c["x0"])
+                            if w is not None:
+                                c["windows"] = w
+                                print(f"{LOG} event repair #{c['id']}: windows " + ", ".join(f"{a:.2f}-{b:.2f}" for a, b in w))
                         raw = self.recycler.repaired_cond(model_wrap.inner_model, c["x0"], shapes, s_end, seed + end)
                         if raw is not None:
                             c["cond"] = process_cond(model_wrap, raw, c["x"], latent_image, denoise_mask, seed)
                         c["x"] = renoise(ms, sigmas[end], c["x0"], eps)
-                        c["events"].append((end, eps, c["cond"]))
+                        c["events"].append((end, eps, c["cond"], c.get("windows")))
                         if c["cache"] is not None:
                             c["cache"].reset()
                         print(f"{LOG} recycled #{c['id']} at step {end} (sigma {s_end:.3f})")
@@ -246,6 +267,8 @@ class SeedPruningSampler(WrappedSampler):
                                  disable_pbar, seed)
                 print(f"{LOG} committed: re-ran candidate #{best['id']} without the cache")
         print(f"{LOG} winner: candidate #{best['id']} (seed offset {best['id']})")
+        if self.recycler is not None and hasattr(self.recycler, "flush_log"):
+            self.recycler.flush_log("SeedPruningSampler")
         self._rec = None
         return ms.inverse_noise_scaling(sigmas[-1:].to(x.device), x)
 
@@ -253,13 +276,14 @@ class SeedPruningSampler(WrappedSampler):
         from .search import renoise
         ms = model_wrap.inner_model.model_sampling
         total = len(sigmas) - 1
-        c = {"id": best["id"], "x": best["z0"], "cond": None, "cache": None}
+        c = {"id": best["id"], "x": best["z0"], "cond": None, "cache": None, "windows": None}
         start = 0
-        for end, eps, cond in list(best["events"]) + [(total, None, None)]:
+        for end, eps, cond, wins in list(best["events"]) + [(total, None, None, None)]:
             c["x"], x0 = self._segment(model_wrap, c, sigmas, start, end, extra_args, latent_image, denoise_mask,
                                        callback, disable_pbar, seed, False)
             if eps is not None:
                 c["x"] = renoise(ms, sigmas[end], x0, eps)
                 c["cond"] = cond
+                c["windows"] = wins
             start = end
         return c["x"]
