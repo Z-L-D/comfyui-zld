@@ -1,5 +1,9 @@
 # ZLD NODES FOR COMFYUI
 
+<a href="https://modeliminal.com"><img alt="modeliminal.com" src="https://img.shields.io/badge/modeliminal.com-1f6feb?style=flat-square"></a>
+
+**From the author:** more nodes, workflows, write-ups and music at **[modeliminal.com](https://modeliminal.com)**.
+
 Guiders, samplers and helpers for LTX-2 and MiniMax H3 video generation, a MOSS-Image + FLUX.2 Klein detailer for images, and a set of inference-time methods from recent papers (guidance, caching, multi-model routing, seed search, audio-video sync, visual prompting, colour control, editing, multi-subject composition, segmentation, model mixing, hidden-state refinement, music style transfer, search, perturbation guidance, retrieval and audio editing) aimed at LTX-2.x, MiniMax H3, MOSS, Qwen-Image 2.1, ACE-Step XL and YuE 2. Every node below comes with a wiring diagram and a parameter reference. Each reference says what the setting controls and what to expect when you raise it, lower it, or switch it on or off.
 
 **Diagram key:** coloured wires follow ComfyUI's type colours (MODEL purple, CONDITIONING orange, LATENT pink, VAE red, IMAGE blue, MASK green, GUIDER teal, SAMPLER violet, SIGMAS slate, AUDIO cyan, ZLD_REFERENCE and ZLD_RECYCLER indigo, STRING brown). The ZLD node is the one with the green header. Dashed boxes, dashed wires and grey italic sockets are optional. Values shown in the node are the defaults. The diagrams follow your GitHub light or dark theme.
@@ -2495,3 +2499,9 @@ Twelve nodes take an optional `log_tag`: MIDS Sampler, QUASAR, ESTRA, Grouped Re
 | QUASAR | 2026 | [2612.14231](https://arxiv.org/abs/2612.14231) |
 | Code as Pixels (CaP) | Du et al., 2026 | [2612.17346](https://arxiv.org/abs/2612.17346) · [code](https://github.com/Hongyang-Du/code_as_pixels) |
 | MIDS: Memory-Induced Sampling and Detail-Sensitive Reward | Huang, Liang, Yin, Huang, AAAI 2027 | [2612.14244](https://arxiv.org/abs/2612.14244) |
+
+---
+
+<a href="https://modeliminal.com"><img alt="modeliminal.com" src="https://img.shields.io/badge/modeliminal.com-1f6feb?style=flat-square"></a>
+
+**From the author:** **[modeliminal.com](https://modeliminal.com)**
