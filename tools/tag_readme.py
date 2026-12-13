@@ -1,0 +1,147 @@
+"""Put release badges on README.md from docs/node_tags.json.
+
+    python tools/tag_readme.py            # rewrite README.md in place
+    python tools/tag_readme.py --check    # exit 1 if README.md is out of date
+
+Two badges:
+  NEW           the node first shipped in the current pack version
+                (pyproject.toml `version` == the node's `added`).
+  ZLD original  the node is a ZLD method, designed here rather than
+                ported from a paper or another repo. Permanent.
+
+Badges go on their own line under each node heading (the heading text, and
+so its #anchor, never changes) and after the node's link in the Contents
+index. Everything the script writes sits between <!--zld-tags--> and
+<!--/zld-tags--> markers and is stripped and rewritten on every run, so the
+script is safe to rerun.
+
+For a release: add every new node to docs/node_tags.json with
+"added": "<new version>", bump `version` in pyproject.toml, run this script.
+Last release's NEW badges drop off by themselves.
+"""
+import json, os, re, sys
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+README = os.path.join(ROOT, "README.md")
+TAGS = os.path.join(ROOT, "docs", "node_tags.json")
+PYPROJECT = os.path.join(ROOT, "pyproject.toml")
+
+OPEN, CLOSE = "<!--zld-tags-->", "<!--/zld-tags-->"
+STYLE = "?style=flat-square"
+ORIG_BADGE = f"![ZLD original](https://img.shields.io/badge/ZLD-original-7b3fe4{STYLE})"
+
+
+def new_badge(version, short=False):
+    if short:
+        return f"![NEW](https://img.shields.io/badge/NEW-2ea043{STYLE})"
+    v = version.replace("-", "--")
+    return f"![NEW in {version}](https://img.shields.io/badge/NEW-{v}-2ea043{STYLE})"
+
+
+def pack_version():
+    m = re.search(r'^version\s*=\s*"([^"]+)"', open(PYPROJECT, encoding="utf-8").read(), re.M)
+    if not m:
+        sys.exit("tag_readme: no version in pyproject.toml")
+    return m.group(1)
+
+
+def slug(heading):
+    """GitHub's heading anchor."""
+    s = heading.strip().lower()
+    s = re.sub(r"[^\w\- ]", "", s)
+    return s.replace(" ", "-")
+
+
+def strip(text):
+    text = re.sub(r"\n\n" + re.escape(OPEN) + r".*?" + re.escape(CLOSE) + r"(?=\n)", "", text, flags=re.S)
+    return re.sub(r" ?" + re.escape(OPEN) + r".*?" + re.escape(CLOSE), "", text, flags=re.S)
+
+
+def legend(version):
+    return (f"{OPEN}**Tags:** {new_badge(version, short=True)} = new in {version} (this release). "
+            f"{ORIG_BADGE} = a ZLD method, designed for this pack rather than ported from a paper "
+            f"or another repository; every other node implements the paper or code it cites.{CLOSE}")
+
+
+def build(text, tags, version):
+    sections = {}
+    for key, t in tags["nodes"].items():
+        s = sections.setdefault(t["section"], {"new": False, "original": False, "keys": []})
+        s["new"] |= t.get("added") == version
+        s["original"] |= bool(t.get("original"))
+        s["keys"].append(key)
+
+    def badges(sec, short):
+        b = []
+        if sec["new"]:
+            b.append(new_badge(version, short))
+        if sec["original"]:
+            b.append(ORIG_BADGE)
+        return " ".join(b)
+
+    text = strip(text)
+    lines = text.split("\n")
+    found, by_anchor = set(), {}
+    out = []
+    for line in lines:
+        out.append(line)
+        m = re.match(r"(#{2,4}) (.+)$", line)
+        if m and m.group(2).strip() in sections:
+            h = m.group(2).strip()
+            found.add(h)
+            by_anchor[slug(h)] = sections[h]
+            b = badges(sections[h], short=False)
+            if b:
+                out.append("")
+                out.append(f"{OPEN}{b}{CLOSE}")
+    missing = sorted(set(sections) - found)
+    if missing:
+        sys.exit("tag_readme: headings in node_tags.json not found in README.md:\n  " + "\n  ".join(missing))
+    text = "\n".join(out)
+
+    # Contents index: badge after each link to a tagged section.
+    start = text.index("## Contents")
+    end = text.index("\n---", start)
+    toc = text[start:end]
+    linked = set()
+
+    def tag_link(m):
+        a = m.group(2)
+        if a in by_anchor:
+            linked.add(a)
+            b = badges(by_anchor[a], short=True)
+            if b:
+                return f"{m.group(0)} {OPEN}{b}{CLOSE}"
+        return m.group(0)
+
+    toc = re.sub(r"\[([^\]]+)\]\(#([^)]+)\)", tag_link, toc)
+    text = text[:start] + toc + text[end:]
+    unlinked = sorted(set(by_anchor) - linked)
+
+    # Legend after the diagram key paragraph.
+    i = text.index("**Diagram key:**")
+    j = text.index("\n", i)
+    text = text[:j] + "\n\n" + legend(version) + text[j:]
+    return text, unlinked
+
+
+def main():
+    tags = json.load(open(TAGS, encoding="utf-8"))
+    version = pack_version()
+    old = open(README, encoding="utf-8").read()
+    new, unlinked = build(old, tags, version)
+    if unlinked:
+        print("tag_readme: sections not linked from Contents: " + ", ".join(unlinked))
+    if "--check" in sys.argv:
+        if new != old:
+            sys.exit("tag_readme: README.md badges are out of date; run tools/tag_readme.py")
+        print("tag_readme: README.md up to date")
+        return
+    open(README, "w", encoding="utf-8").write(new)
+    n_new = sum(t.get("added") == version for t in tags["nodes"].values())
+    n_orig = sum(bool(t.get("original")) for t in tags["nodes"].values())
+    print(f"tag_readme: version {version}, {n_new} new nodes, {n_orig} ZLD originals")
+
+
+if __name__ == "__main__":
+    main()

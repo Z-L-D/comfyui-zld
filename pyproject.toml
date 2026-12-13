@@ -1,7 +1,7 @@
 [project]
 name = "zld"
 version = "1.0.0"
-description = "ZLD: cutting edge guiders, flow solvers, sampler wrappers, attention/model patches, audio tools (spectrogram bridge, mel style transfer) and run-logging nodes for image, video and audio diffusion in ComfyUI."
+description = "ZLD: guiders, flow solvers, sampler wrappers, attention/model patches, audio tools (spectrogram bridge, mel style transfer) and run-logging nodes for image, video and audio diffusion in ComfyUI."
 license = { file = "LICENSE" }
 requires-python = ">=3.10"
 dependencies = []
