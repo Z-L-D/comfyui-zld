@@ -8,34 +8,134 @@ Guiders, samplers and helpers for LTX-2 and MiniMax H3 video generation, a MOSS-
 
 ## Contents
 
-- Guiders: [EMAG Guider](#emag-guider) · [EMAG + SyncCFG Hybrid Guider](#emag--synccfg-hybrid-guider) ([JRR mode](#jrr-mode-joint-residual-reweighting)) · [TrajCFG Guider](#trajcfg-guider) · [MotionCFG Guider](#motioncfg-guider) · [LTX-2 Scheduled Enhance-A-Video](#ltx-2-scheduled-enhance-a-video) · [Frequency-Decomposed Temporal Guidance](#frequency-decomposed-temporal-guidance)
-- Samplers: [SA-RF-Solver Sampler](#sa-rf-solver-sampler) · [RF-Solver Sampler](#rf-solver-sampler)
-- LTX-2 utility: [LTXV Img2Vid Inplace (No Crop)](#ltxv-img2vid-inplace-no-crop) <!--zld-tags-->![ZLD original](https://img.shields.io/badge/ZLD-original-7b3fe4?style=flat-square)<!--/zld-tags-->
-- MiniMax H3: [H3 Dual-Clock SA-RF-Solver](#h3-dual-clock-sa-rf-solver) · [H3 Freq-Decomp Temporal Guidance](#h3-freq-decomp-temporal-guidance) · [H3 Scheduled Enhance-A-Video](#h3-scheduled-enhance-a-video) · [H3 Architecture Info](#h3-architecture-info) <!--zld-tags-->![ZLD original](https://img.shields.io/badge/ZLD-original-7b3fe4?style=flat-square)<!--/zld-tags--> · [H3 Split Detail Sampler](#h3-split-detail-sampler-sam3-face) <!--zld-tags-->![ZLD original](https://img.shields.io/badge/ZLD-original-7b3fe4?style=flat-square)<!--/zld-tags--> · [H3 Encode To Template](#h3-encode-to-template-v2v-init) <!--zld-tags-->![ZLD original](https://img.shields.io/badge/ZLD-original-7b3fe4?style=flat-square)<!--/zld-tags-->
-- MOSS-Image + FLUX.2 Klein: [Reference Loader (SAM3)](#reference-loader-sam3) <!--zld-tags-->![ZLD original](https://img.shields.io/badge/ZLD-original-7b3fe4?style=flat-square)<!--/zld-tags--> · [MOSS Split Detail Sampler](#moss-split-detail-sampler-moss--klein) <!--zld-tags-->![ZLD original](https://img.shields.io/badge/ZLD-original-7b3fe4?style=flat-square)<!--/zld-tags-->
-- Diagnostics: [Trajectory Probe](#trajectory-probe) <!--zld-tags-->![ZLD original](https://img.shields.io/badge/ZLD-original-7b3fe4?style=flat-square)<!--/zld-tags-->
-- Sampler wrappers: [Temperature Sampler](#temperature-sampler-tsr--vcts) · [DiFA Sampler](#difa-sampler) · [Noise Shaping Sampler](#noise-shaping-sampler-seed-shaping--nlg) · [Seed Pruning Sampler](#seed-pruning-sampler-psp--ttsnap)
-- Speed and multi-model: [RA-CFGCache Guider](#ra-cfgcache-guider) · [Delta Sampling Guider](#delta-sampling-guider) · [TRACK Calibrate / Router](#track-calibrate--track-router-guider) · [HybridStitch Guider](#hybridstitch-guider) · [Intermediate-Layer Guidance](#intermediate-layer-text-encode--guidance-guider)
-- Audio-video sync: [Syncphony Sync Guider](#syncphony-sync-guider) · [CounterFlow Guider](#counterflow-guider) · [LTX-2 Audio-Visual Cache](#ltx-2-audio-visual-cache-cavc) · [AV Attention Triangle](#av-attention-triangle)
-- Conditioning and colour: [V2V-Zero Visual Prompt Encode](#v2v-zero-visual-prompt-encode) · [Latent Color Steer](#latent-color-steer-lcs)
-- Editing, composition and segmentation: [VicoEdit Guider](#vicoedit-guider) · [Divide-and-Denoise Guider](#divide-and-denoise-guider) · [RefAM Segment](#refam-segment-attention-magnets)
-- Mixing models: [Heterogeneous Expert Guider (HDD)](#heterogeneous-expert-guider-hdd) · [Encapsulated Video Refine (EVS)](#encapsulated-video-refine-evs)
-- Quality patches: [Loop Blocks](#loop-blocks-hidden-state-refinement)
-- Music style transfer: [Audio to Mel Image / Mel Image to Audio](#audio-to-mel-image--mel-image-to-audio) · [Stylus Style Guider](#stylus-style-guider)
-- Music through image editors ([overview](#spectrogram-image-bridge-stem-separation-and-audio-editing-with-image-editors)): [Audio to Spectrogram Image](#audio-to-spectrogram-image) <!--zld-tags-->![NEW](https://img.shields.io/badge/NEW-2ea043?style=flat-square)<!--/zld-tags--> · [Spectrogram Edit Prompt](#spectrogram-edit-prompt) <!--zld-tags-->![NEW](https://img.shields.io/badge/NEW-2ea043?style=flat-square)<!--/zld-tags--> · [Spectrogram Stems to Audio](#spectrogram-stems-to-audio) <!--zld-tags-->![NEW](https://img.shields.io/badge/NEW-2ea043?style=flat-square)<!--/zld-tags--> · [Spectrogram Image to Audio](#spectrogram-image-to-audio) <!--zld-tags-->![NEW](https://img.shields.io/badge/NEW-2ea043?style=flat-square)<!--/zld-tags-->
-- Search: [NR-SMC Sampler](#nr-smc-sampler) · [Search Recycler (GEARS)](#search-recycler-gears) · [Seed Pruning draft cache](#seed-pruning-draft-cache-and-commit-cachedsearch) · [LiveSeed Calibrate Sampler](#liveseed-calibrate-sampler) · [Motion Floor](#motion-floor) <!--zld-tags-->![NEW](https://img.shields.io/badge/NEW-2ea043?style=flat-square)<!--/zld-tags--> · [Ordered Events Guider](#ordered-events-guider) <!--zld-tags-->![NEW](https://img.shields.io/badge/NEW-2ea043?style=flat-square) ![ZLD original](https://img.shields.io/badge/ZLD-original-7b3fe4?style=flat-square)<!--/zld-tags--> · [Event Order Verifier](#event-order-verifier) <!--zld-tags-->![NEW](https://img.shields.io/badge/NEW-2ea043?style=flat-square) ![ZLD original](https://img.shields.io/badge/ZLD-original-7b3fe4?style=flat-square)<!--/zld-tags-->
-- Speculative drafting: [Speculative Draft Guider](#speculative-draft-guider) <!--zld-tags-->![ZLD original](https://img.shields.io/badge/ZLD-original-7b3fe4?style=flat-square)<!--/zld-tags-->
-- Perturbation guidance: [SoftPAG Guider](#softpag-guider-headhunter) · [HeadHunter Search](#headhunter-search) · [ERG](#erg-text-encode--entropy-rectifying-guider-erg) · [Mixture of Guidance](#mixture-of-guidance-audiomog) · [ZeResFDG Guider](#zeresfdg-guider-cade-25)
-- Solvers and model patches: [Sampler Look-Ahead / Look-Back](#sampler-look-ahead--look-back) · [Spectral Block Reweight (FreeU for DiT)](#spectral-block-reweight-freeu-for-dit) <!--zld-tags-->![ZLD original](https://img.shields.io/badge/ZLD-original-7b3fe4?style=flat-square)<!--/zld-tags--> · [ESTRA Sparse Attention](#estra-sparse-attention) <!--zld-tags-->![NEW](https://img.shields.io/badge/NEW-2ea043?style=flat-square)<!--/zld-tags--> · [QUASAR Sparse Attention](#quasar-sparse-attention) <!--zld-tags-->![NEW](https://img.shields.io/badge/NEW-2ea043?style=flat-square)<!--/zld-tags--> · [Grouped Residual Cache (LiteCa)](#grouped-residual-cache-liteca) <!--zld-tags-->![NEW](https://img.shields.io/badge/NEW-2ea043?style=flat-square)<!--/zld-tags-->
-- Retrieval: [ImageRAG Retrieve](#imagerag-retrieve) · [Experience Memory (MemoGen)](#experience-memory-plan--record-memogen) · [Trajectory Cache Sampler](#trajectory-cache-sampler) · [Retrieval Guidance](#retrieval-guidance) · [Revisit Memory](#revisit-memory-bank--revisit-memory-guidance) <!--zld-tags-->![NEW](https://img.shields.io/badge/NEW-2ea043?style=flat-square) ![ZLD original](https://img.shields.io/badge/ZLD-original-7b3fe4?style=flat-square)<!--/zld-tags-->
-- Audio: [Selective CFG Guider](#selective-cfg-guider) · [Noise Reference Audio / Image](#noise-reference-audio--noise-reference-image) · [Melodia Guider](#melodia-guider) · [Region Edit Guider (AST)](#region-edit-guider-ast) · [Timed Prompt Guider (FreeAudio)](#timed-prompt-guider-freeaudio)
-- Audio-video binding: [Interaction Sync Guider](#interaction-sync-guider) <!--zld-tags-->![ZLD original](https://img.shields.io/badge/ZLD-original-7b3fe4?style=flat-square)<!--/zld-tags-->
-- Rendering-inspired: [Splat Resample Latent](#splat-resample-latent) <!--zld-tags-->![ZLD original](https://img.shields.io/badge/ZLD-original-7b3fe4?style=flat-square)<!--/zld-tags--> · [Steered Noise Sampler](#steered-noise-sampler) <!--zld-tags-->![NEW](https://img.shields.io/badge/NEW-2ea043?style=flat-square)<!--/zld-tags--> · [X0 Lift Sampler](#x0-lift-sampler) <!--zld-tags-->![NEW](https://img.shields.io/badge/NEW-2ea043?style=flat-square)<!--/zld-tags--> · [Progressive Canvas Sampler](#progressive-canvas-sampler) <!--zld-tags-->![NEW](https://img.shields.io/badge/NEW-2ea043?style=flat-square) ![ZLD original](https://img.shields.io/badge/ZLD-original-7b3fe4?style=flat-square)<!--/zld-tags--> · [CanvasDrift Sampler](#canvasdrift-sampler) <!--zld-tags-->![NEW](https://img.shields.io/badge/NEW-2ea043?style=flat-square)<!--/zld-tags--> · [Splat VAE Decode](#splat-vae-decode) <!--zld-tags-->![NEW](https://img.shields.io/badge/NEW-2ea043?style=flat-square) ![ZLD original](https://img.shields.io/badge/ZLD-original-7b3fe4?style=flat-square)<!--/zld-tags--> · [Sampler Secant Teleport](#sampler-secant-teleport) <!--zld-tags-->![ZLD original](https://img.shields.io/badge/ZLD-original-7b3fe4?style=flat-square)<!--/zld-tags--> · [Sampler CAT-Flow](#sampler-cat-flow) · [Checkerboard Splat Sampler](#checkerboard-splat-sampler) <!--zld-tags-->![ZLD original](https://img.shields.io/badge/ZLD-original-7b3fe4?style=flat-square)<!--/zld-tags-->
-- Latent splatting: [Prompt Splat Guider](#prompt-splat--prompt-splat-guider--prompt-splats-preview) <!--zld-tags-->![NEW](https://img.shields.io/badge/NEW-2ea043?style=flat-square) ![ZLD original](https://img.shields.io/badge/ZLD-original-7b3fe4?style=flat-square)<!--/zld-tags--> · [Flow Splat Consistency](#flow-splat-consistency) <!--zld-tags-->![NEW](https://img.shields.io/badge/NEW-2ea043?style=flat-square) ![ZLD original](https://img.shields.io/badge/ZLD-original-7b3fe4?style=flat-square)<!--/zld-tags--> · [Uncertainty Splat Noise](#uncertainty-splat-noise) <!--zld-tags-->![NEW](https://img.shields.io/badge/NEW-2ea043?style=flat-square) ![ZLD original](https://img.shields.io/badge/ZLD-original-7b3fe4?style=flat-square)<!--/zld-tags--> · [Splat Tokens](#splat-tokens) <!--zld-tags-->![NEW](https://img.shields.io/badge/NEW-2ea043?style=flat-square) ![ZLD original](https://img.shields.io/badge/ZLD-original-7b3fe4?style=flat-square)<!--/zld-tags--> · Moment Splat Attention and the aniso lift ([notes](#latent-splatting))
-- Calibrated guidance and model switching: [VMG Calibrate / Variance-Matched Guider](#vmg-calibrate--load-cfg-schedule--cfg-guider-variance-matched) · [Apply CFG Schedule](#apply-cfg-schedule-to-guider) <!--zld-tags-->![ZLD original](https://img.shields.io/badge/ZLD-original-7b3fe4?style=flat-square)<!--/zld-tags--> · [Ranged Guider](#ranged-guider) <!--zld-tags-->![ZLD original](https://img.shields.io/badge/ZLD-original-7b3fe4?style=flat-square)<!--/zld-tags--> · [Sigmas Preview](#sigmas-preview) <!--zld-tags-->![ZLD original](https://img.shields.io/badge/ZLD-original-7b3fe4?style=flat-square)<!--/zld-tags--> · [Late Activation Guider](#late-activation-guider)
-- Code as Pixels, Noise Bank and MIDS: [CaP Pause / Re-entry](#cap-pause-sampler--cap-re-entry-sampler) <!--zld-tags-->![NEW](https://img.shields.io/badge/NEW-2ea043?style=flat-square)<!--/zld-tags--> · [CaP Edit / Composite](#cap-edit-latent--cap-edit-sampler--cap-composite) <!--zld-tags-->![NEW](https://img.shields.io/badge/NEW-2ea043?style=flat-square)<!--/zld-tags--> · [Noise Bank](#noise-bank-noise--noise-bank-store) <!--zld-tags-->![NEW](https://img.shields.io/badge/NEW-2ea043?style=flat-square)<!--/zld-tags--> · [MIDS Sampler](#mids-sampler) <!--zld-tags-->![NEW](https://img.shields.io/badge/NEW-2ea043?style=flat-square)<!--/zld-tags-->
+- **Guiders**
+  - [EMAG Guider](#emag-guider)
+  - [EMAG + SyncCFG Hybrid Guider](#emag--synccfg-hybrid-guider)
+    - [JRR mode](#jrr-mode-joint-residual-reweighting)
+  - [TrajCFG Guider](#trajcfg-guider)
+  - [MotionCFG Guider](#motioncfg-guider)
+  - [LTX-2 Scheduled Enhance-A-Video](#ltx-2-scheduled-enhance-a-video)
+  - [Frequency-Decomposed Temporal Guidance](#frequency-decomposed-temporal-guidance)
+- **Samplers**
+  - [SA-RF-Solver Sampler](#sa-rf-solver-sampler)
+  - [RF-Solver Sampler](#rf-solver-sampler)
+- **LTX-2 utility**
+  - [LTXV Img2Vid Inplace (No Crop)](#ltxv-img2vid-inplace-no-crop) <!--zld-tags-->![ZLD original](https://img.shields.io/badge/ZLD-original-7b3fe4?style=flat-square)<!--/zld-tags-->
+- **MiniMax H3**
+  - [H3 Dual-Clock SA-RF-Solver](#h3-dual-clock-sa-rf-solver)
+  - [H3 Freq-Decomp Temporal Guidance](#h3-freq-decomp-temporal-guidance)
+  - [H3 Scheduled Enhance-A-Video](#h3-scheduled-enhance-a-video)
+  - [H3 Architecture Info](#h3-architecture-info) <!--zld-tags-->![ZLD original](https://img.shields.io/badge/ZLD-original-7b3fe4?style=flat-square)<!--/zld-tags-->
+  - [H3 Split Detail Sampler](#h3-split-detail-sampler-sam3-face) <!--zld-tags-->![ZLD original](https://img.shields.io/badge/ZLD-original-7b3fe4?style=flat-square)<!--/zld-tags-->
+  - [H3 Encode To Template](#h3-encode-to-template-v2v-init) <!--zld-tags-->![ZLD original](https://img.shields.io/badge/ZLD-original-7b3fe4?style=flat-square)<!--/zld-tags-->
+- **MOSS-Image + FLUX.2 Klein**
+  - [Reference Loader (SAM3)](#reference-loader-sam3) <!--zld-tags-->![ZLD original](https://img.shields.io/badge/ZLD-original-7b3fe4?style=flat-square)<!--/zld-tags-->
+  - [MOSS Split Detail Sampler](#moss-split-detail-sampler-moss--klein) <!--zld-tags-->![ZLD original](https://img.shields.io/badge/ZLD-original-7b3fe4?style=flat-square)<!--/zld-tags-->
+- **Diagnostics**
+  - [Trajectory Probe](#trajectory-probe) <!--zld-tags-->![ZLD original](https://img.shields.io/badge/ZLD-original-7b3fe4?style=flat-square)<!--/zld-tags-->
+- **Sampler wrappers**
+  - [Temperature Sampler](#temperature-sampler-tsr--vcts)
+  - [DiFA Sampler](#difa-sampler)
+  - [Noise Shaping Sampler](#noise-shaping-sampler-seed-shaping--nlg)
+  - [Seed Pruning Sampler](#seed-pruning-sampler-psp--ttsnap)
+- **Speed and multi-model**
+  - [RA-CFGCache Guider](#ra-cfgcache-guider)
+  - [Delta Sampling Guider](#delta-sampling-guider)
+  - [TRACK Calibrate / Router](#track-calibrate--track-router-guider)
+  - [HybridStitch Guider](#hybridstitch-guider)
+  - [Intermediate-Layer Guidance](#intermediate-layer-text-encode--guidance-guider)
+- **Audio-video sync**
+  - [Syncphony Sync Guider](#syncphony-sync-guider)
+  - [CounterFlow Guider](#counterflow-guider)
+  - [LTX-2 Audio-Visual Cache](#ltx-2-audio-visual-cache-cavc)
+  - [AV Attention Triangle](#av-attention-triangle)
+- **Conditioning and colour**
+  - [V2V-Zero Visual Prompt Encode](#v2v-zero-visual-prompt-encode)
+  - [Latent Color Steer](#latent-color-steer-lcs)
+- **Editing, composition and segmentation**
+  - [VicoEdit Guider](#vicoedit-guider)
+  - [Divide-and-Denoise Guider](#divide-and-denoise-guider)
+  - [RefAM Segment](#refam-segment-attention-magnets)
+- **Mixing models**
+  - [Heterogeneous Expert Guider (HDD)](#heterogeneous-expert-guider-hdd)
+  - [Encapsulated Video Refine (EVS)](#encapsulated-video-refine-evs)
+- **Quality patches**
+  - [Loop Blocks](#loop-blocks-hidden-state-refinement)
+- **Music style transfer**
+  - [Audio to Mel Image / Mel Image to Audio](#audio-to-mel-image--mel-image-to-audio)
+  - [Stylus Style Guider](#stylus-style-guider)
+- **Music through image editors** ([overview](#spectrogram-image-bridge-stem-separation-and-audio-editing-with-image-editors))
+  - [Audio to Spectrogram Image](#audio-to-spectrogram-image) <!--zld-tags-->![NEW](https://img.shields.io/badge/NEW-2ea043?style=flat-square)<!--/zld-tags-->
+  - [Spectrogram Edit Prompt](#spectrogram-edit-prompt) <!--zld-tags-->![NEW](https://img.shields.io/badge/NEW-2ea043?style=flat-square)<!--/zld-tags-->
+  - [Spectrogram Stems to Audio](#spectrogram-stems-to-audio) <!--zld-tags-->![NEW](https://img.shields.io/badge/NEW-2ea043?style=flat-square)<!--/zld-tags-->
+  - [Spectrogram Image to Audio](#spectrogram-image-to-audio) <!--zld-tags-->![NEW](https://img.shields.io/badge/NEW-2ea043?style=flat-square)<!--/zld-tags-->
+- **Search**
+  - [NR-SMC Sampler](#nr-smc-sampler)
+  - [Search Recycler (GEARS)](#search-recycler-gears)
+  - [Seed Pruning draft cache](#seed-pruning-draft-cache-and-commit-cachedsearch)
+  - [LiveSeed Calibrate Sampler](#liveseed-calibrate-sampler)
+  - [Motion Floor](#motion-floor) <!--zld-tags-->![NEW](https://img.shields.io/badge/NEW-2ea043?style=flat-square)<!--/zld-tags-->
+  - [Ordered Events Guider](#ordered-events-guider) <!--zld-tags-->![NEW](https://img.shields.io/badge/NEW-2ea043?style=flat-square) ![ZLD original](https://img.shields.io/badge/ZLD-original-7b3fe4?style=flat-square)<!--/zld-tags-->
+  - [Event Order Verifier](#event-order-verifier) <!--zld-tags-->![NEW](https://img.shields.io/badge/NEW-2ea043?style=flat-square) ![ZLD original](https://img.shields.io/badge/ZLD-original-7b3fe4?style=flat-square)<!--/zld-tags-->
+- **Speculative drafting**
+  - [Speculative Draft Guider](#speculative-draft-guider) <!--zld-tags-->![ZLD original](https://img.shields.io/badge/ZLD-original-7b3fe4?style=flat-square)<!--/zld-tags-->
+- **Perturbation guidance**
+  - [SoftPAG Guider](#softpag-guider-headhunter)
+  - [HeadHunter Search](#headhunter-search)
+  - [ERG](#erg-text-encode--entropy-rectifying-guider-erg)
+  - [Mixture of Guidance](#mixture-of-guidance-audiomog)
+  - [ZeResFDG Guider](#zeresfdg-guider-cade-25)
+- **Solvers and model patches**
+  - [Sampler Look-Ahead / Look-Back](#sampler-look-ahead--look-back)
+  - [Spectral Block Reweight (FreeU for DiT)](#spectral-block-reweight-freeu-for-dit) <!--zld-tags-->![ZLD original](https://img.shields.io/badge/ZLD-original-7b3fe4?style=flat-square)<!--/zld-tags-->
+  - [ESTRA Sparse Attention](#estra-sparse-attention) <!--zld-tags-->![NEW](https://img.shields.io/badge/NEW-2ea043?style=flat-square)<!--/zld-tags-->
+  - [QUASAR Sparse Attention](#quasar-sparse-attention) <!--zld-tags-->![NEW](https://img.shields.io/badge/NEW-2ea043?style=flat-square)<!--/zld-tags-->
+  - [Grouped Residual Cache (LiteCa)](#grouped-residual-cache-liteca) <!--zld-tags-->![NEW](https://img.shields.io/badge/NEW-2ea043?style=flat-square)<!--/zld-tags-->
+- **Retrieval**
+  - [ImageRAG Retrieve](#imagerag-retrieve)
+  - [Experience Memory (MemoGen)](#experience-memory-plan--record-memogen)
+  - [Trajectory Cache Sampler](#trajectory-cache-sampler)
+  - [Retrieval Guidance](#retrieval-guidance)
+  - [Revisit Memory](#revisit-memory-bank--revisit-memory-guidance) <!--zld-tags-->![NEW](https://img.shields.io/badge/NEW-2ea043?style=flat-square) ![ZLD original](https://img.shields.io/badge/ZLD-original-7b3fe4?style=flat-square)<!--/zld-tags-->
+- **Audio**
+  - [Selective CFG Guider](#selective-cfg-guider)
+  - [Noise Reference Audio / Image](#noise-reference-audio--noise-reference-image)
+  - [Melodia Guider](#melodia-guider)
+  - [Region Edit Guider (AST)](#region-edit-guider-ast)
+  - [Timed Prompt Guider (FreeAudio)](#timed-prompt-guider-freeaudio)
+- **Audio-video binding**
+  - [Interaction Sync Guider](#interaction-sync-guider) <!--zld-tags-->![ZLD original](https://img.shields.io/badge/ZLD-original-7b3fe4?style=flat-square)<!--/zld-tags-->
+- **Rendering-inspired**
+  - [Splat Resample Latent](#splat-resample-latent) <!--zld-tags-->![ZLD original](https://img.shields.io/badge/ZLD-original-7b3fe4?style=flat-square)<!--/zld-tags-->
+  - [Steered Noise Sampler](#steered-noise-sampler) <!--zld-tags-->![NEW](https://img.shields.io/badge/NEW-2ea043?style=flat-square)<!--/zld-tags-->
+  - [X0 Lift Sampler](#x0-lift-sampler) <!--zld-tags-->![NEW](https://img.shields.io/badge/NEW-2ea043?style=flat-square)<!--/zld-tags-->
+  - [Progressive Canvas Sampler](#progressive-canvas-sampler) <!--zld-tags-->![NEW](https://img.shields.io/badge/NEW-2ea043?style=flat-square) ![ZLD original](https://img.shields.io/badge/ZLD-original-7b3fe4?style=flat-square)<!--/zld-tags-->
+  - [CanvasDrift Sampler](#canvasdrift-sampler) <!--zld-tags-->![NEW](https://img.shields.io/badge/NEW-2ea043?style=flat-square)<!--/zld-tags-->
+  - [Splat VAE Decode](#splat-vae-decode) <!--zld-tags-->![NEW](https://img.shields.io/badge/NEW-2ea043?style=flat-square) ![ZLD original](https://img.shields.io/badge/ZLD-original-7b3fe4?style=flat-square)<!--/zld-tags-->
+  - [Sampler Secant Teleport](#sampler-secant-teleport) <!--zld-tags-->![ZLD original](https://img.shields.io/badge/ZLD-original-7b3fe4?style=flat-square)<!--/zld-tags-->
+  - [Sampler CAT-Flow](#sampler-cat-flow)
+  - [Checkerboard Splat Sampler](#checkerboard-splat-sampler) <!--zld-tags-->![ZLD original](https://img.shields.io/badge/ZLD-original-7b3fe4?style=flat-square)<!--/zld-tags-->
+- **Latent splatting**
+  - [Prompt Splat Guider](#prompt-splat--prompt-splat-guider--prompt-splats-preview) <!--zld-tags-->![NEW](https://img.shields.io/badge/NEW-2ea043?style=flat-square) ![ZLD original](https://img.shields.io/badge/ZLD-original-7b3fe4?style=flat-square)<!--/zld-tags-->
+  - [Flow Splat Consistency](#flow-splat-consistency) <!--zld-tags-->![NEW](https://img.shields.io/badge/NEW-2ea043?style=flat-square) ![ZLD original](https://img.shields.io/badge/ZLD-original-7b3fe4?style=flat-square)<!--/zld-tags-->
+  - [Uncertainty Splat Noise](#uncertainty-splat-noise) <!--zld-tags-->![NEW](https://img.shields.io/badge/NEW-2ea043?style=flat-square) ![ZLD original](https://img.shields.io/badge/ZLD-original-7b3fe4?style=flat-square)<!--/zld-tags-->
+  - [Splat Tokens](#splat-tokens) <!--zld-tags-->![NEW](https://img.shields.io/badge/NEW-2ea043?style=flat-square) ![ZLD original](https://img.shields.io/badge/ZLD-original-7b3fe4?style=flat-square)<!--/zld-tags-->
+  - Moment Splat Attention and the aniso lift ([notes](#latent-splatting))
+- **Calibrated guidance and model switching**
+  - [VMG Calibrate / Variance-Matched Guider](#vmg-calibrate--load-cfg-schedule--cfg-guider-variance-matched)
+  - [Apply CFG Schedule](#apply-cfg-schedule-to-guider) <!--zld-tags-->![ZLD original](https://img.shields.io/badge/ZLD-original-7b3fe4?style=flat-square)<!--/zld-tags-->
+  - [Ranged Guider](#ranged-guider) <!--zld-tags-->![ZLD original](https://img.shields.io/badge/ZLD-original-7b3fe4?style=flat-square)<!--/zld-tags-->
+  - [Sigmas Preview](#sigmas-preview) <!--zld-tags-->![ZLD original](https://img.shields.io/badge/ZLD-original-7b3fe4?style=flat-square)<!--/zld-tags-->
+  - [Late Activation Guider](#late-activation-guider)
+- **Code as Pixels, Noise Bank and MIDS**
+  - [CaP Pause / Re-entry](#cap-pause-sampler--cap-re-entry-sampler) <!--zld-tags-->![NEW](https://img.shields.io/badge/NEW-2ea043?style=flat-square)<!--/zld-tags-->
+  - [CaP Edit / Composite](#cap-edit-latent--cap-edit-sampler--cap-composite) <!--zld-tags-->![NEW](https://img.shields.io/badge/NEW-2ea043?style=flat-square)<!--/zld-tags-->
+  - [Noise Bank](#noise-bank-noise--noise-bank-store) <!--zld-tags-->![NEW](https://img.shields.io/badge/NEW-2ea043?style=flat-square)<!--/zld-tags-->
+  - [MIDS Sampler](#mids-sampler) <!--zld-tags-->![NEW](https://img.shields.io/badge/NEW-2ea043?style=flat-square)<!--/zld-tags-->
 - [Notes on the new nodes](#notes-on-the-new-nodes)
-- [LTX Cinema workflows](#ltx-cinema-workflows) · [Run logs](#run-logs-external-interface) · [Papers referenced](#papers-referenced)
+- [LTX Cinema workflows](#ltx-cinema-workflows)
+- [Run logs](#run-logs-external-interface)
+- [Papers referenced](#papers-referenced)
 
 ---------------------
 
