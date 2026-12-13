@@ -2,7 +2,7 @@
 
 <a href="https://modeliminal.com"><img alt="modeliminal.com" src="https://img.shields.io/badge/modeliminal.com-1f6feb?style=flat-square"></a>
 
-**From the author:** more nodes, workflows, write-ups and music at **[modeliminal.com](https://modeliminal.com)**.
+More at **[modeliminal.com](https://modeliminal.com)**.
 
 Guiders, samplers and helpers for LTX-2 and MiniMax H3 video generation, a MOSS-Image + FLUX.2 Klein detailer for images, and a set of inference-time methods from recent papers (guidance, caching, multi-model routing, seed search, audio-video sync, visual prompting, colour control, editing, multi-subject composition, segmentation, model mixing, hidden-state refinement, music style transfer, search, perturbation guidance, retrieval and audio editing) aimed at LTX-2.x, MiniMax H3, MOSS, Qwen-Image 2.1, ACE-Step XL and YuE 2. Every node below comes with a wiring diagram and a parameter reference. Each reference says what the setting controls and what to expect when you raise it, lower it, or switch it on or off.
 
