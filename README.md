@@ -8,8 +8,6 @@ Guiders, samplers and helpers for LTX-2 and MiniMax H3 video generation, a MOSS-
 
 **Diagram key:** coloured wires follow ComfyUI's type colours (MODEL purple, CONDITIONING orange, LATENT pink, VAE red, IMAGE blue, MASK green, GUIDER teal, SAMPLER violet, SIGMAS slate, AUDIO cyan, ZLD_REFERENCE and ZLD_RECYCLER indigo, STRING brown). The ZLD node is the one with the green header. Dashed boxes, dashed wires and grey italic sockets are optional. Values shown in the node are the defaults. The diagrams follow your GitHub light or dark theme.
 
-<!--zld-tags--><b>Tags:</b> <img alt="NEW" src="https://img.shields.io/badge/NEW-2ea043?style=flat-square"> = new in 1.0.0 (this release). <img alt="ZLD original" src="https://img.shields.io/badge/ZLD-original-7b3fe4?style=flat-square"> = a ZLD method, designed for this pack rather than ported from a paper or another repository; every other node implements the paper or code it cites.<!--/zld-tags-->
-
 ## Contents
 
 - **Guiders**
