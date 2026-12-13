@@ -38,6 +38,10 @@ def new_badge(version, short=False):
     return f"![NEW in {version}](https://img.shields.io/badge/NEW-{v}-2ea043{STYLE})"
 
 
+def md_to_img(badges_md):
+    return re.sub(r"!\[([^\]]*)\]\(([^)]+)\)", r'<img alt="\1" src="\2">', badges_md)
+
+
 def pack_version():
     m = re.search(r'^version\s*=\s*"([^"]+)"', open(PYPROJECT, encoding="utf-8").read(), re.M)
     if not m:
@@ -58,8 +62,9 @@ def strip(text):
 
 
 def legend(version):
-    return (f"{OPEN}**Tags:** {new_badge(version, short=True)} = new in {version} (this release). "
-            f"{ORIG_BADGE} = a ZLD method, designed for this pack rather than ported from a paper "
+    # HTML, not Markdown: the line starts with a comment, so GitHub treats it as an HTML block.
+    return (f"{OPEN}<b>Tags:</b> {md_to_img(new_badge(version, short=True))} = new in {version} (this release). "
+            f"{md_to_img(ORIG_BADGE)} = a ZLD method, designed for this pack rather than ported from a paper "
             f"or another repository; every other node implements the paper or code it cites.{CLOSE}")
 
 
@@ -92,8 +97,11 @@ def build(text, tags, version):
             by_anchor[slug(h)] = sections[h]
             b = badges(sections[h], short=False)
             if b:
+                # A line that starts with an HTML comment is an HTML block on
+                # GitHub, so Markdown image syntax there shows as raw text.
+                # Use <img> tags on these lines.
                 out.append("")
-                out.append(f"{OPEN}{b}{CLOSE}")
+                out.append(f"{OPEN}{md_to_img(b)}{CLOSE}")
     missing = sorted(set(sections) - found)
     if missing:
         sys.exit("tag_readme: headings in node_tags.json not found in README.md:\n  " + "\n  ".join(missing))
