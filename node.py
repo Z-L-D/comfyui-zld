@@ -5539,3 +5539,224 @@ _CAP_MIDS = {
 for _k, (_c, _n) in _CAP_MIDS.items():
     NODE_CLASS_MAPPINGS[_k] = _c
     NODE_DISPLAY_NAME_MAPPINGS[_k] = _n
+
+
+# :: ==========================================================================
+# ::
+# :: RoSIE instance editing (arXiv 2612.18495): rotation steering of residual updates
+# ::
+# :: ==========================================================================
+
+class RoSIEEncode:
+    @classmethod
+    def INPUT_TYPES(cls):
+        return {"required": {
+            "clip": ("CLIP", {"tooltip": "The edit model's text encoder (FLUX.2 Klein: Qwen3; Qwen-Image 2.1 and Ideogram 4.6: Qwen3-VL). Used to find the rows of each instance's target words; in per-instance mode it also encodes the prompts."}),
+            "masks": ("MASK", {"tooltip": "One mask per instance (a mask batch), in the order of the prompt / target-word lines. Any resolution; downsampled to the token grid."}),
+            "mode": (["single instruction", "per-instance prompts"], {"default": "single instruction",
+                "tooltip": "single instruction = one edit prompt for the whole image; each instance's target words are found inside it (the paper's LongCat recipe; works on every supported model). per-instance prompts = one prompt per mask line, bound to its region by an attention mask (the paper's FLUX.2 Klein recipe; Flux-family only)."}),
+            "instruction": ("STRING", {"multiline": True, "default": "",
+                "tooltip": "single instruction: the edit prompt, exactly as given to the model's own encode node. per-instance prompts: one prompt per line, line k for mask k, e.g. 'Replace the cat with a red fox'."}),
+            "target_phrases": ("STRING", {"multiline": True, "default": "",
+                "tooltip": "One line per instance: the words that name the new content (e.g. 'a red fox'). Must appear in the instruction (or in that instance's prompt). An empty line turns the instruction pull off for that instance."}),
+        }, "optional": {
+            "global_prompt": ("STRING", {"multiline": True, "default": "", "tooltip": "per-instance prompts only: the prompt every token sees (the paper leaves it empty)."}),
+            "conditioning": ("CONDITIONING", {"tooltip": "single instruction only: the conditioning from the model's own encode node (TextEncodeQwenImage21, CLIPTextEncode + ReferenceLatent...). Passed through unchanged; the node only locates the target words in it. Without it the node encodes the instruction itself (text only)."}),
+            "images": ("IMAGE", {"tooltip": "Qwen-Image 2.1: the same reference images given to TextEncodeQwenImage21, so the word rows line up with its conditioning. Not needed for Klein, Ideogram or FIBO 2."}),
+        }}
+
+    RETURN_TYPES = ("CONDITIONING", "ROSIE_PLAN", "STRING")
+    RETURN_NAMES = ("conditioning", "plan", "info")
+    FUNCTION = "encode"
+    CATEGORY = "ZLD/conditioning"
+    DESCRIPTION = ("RoSIE (arXiv 2612.18495) instance plan: masks, and the text rows of each instance's target words, found by "
+                   "diffing causal encodings. Feed the plan to RoSIE Steer. In per-instance mode the output conditioning is the "
+                   "global prompt and the instance prompts concatenated; attach the source image with ReferenceLatent as usual.")
+
+    def encode(self, clip, masks, mode, instruction, target_phrases, global_prompt="", conditioning=None, images=None):
+        from .rosie import build_plan
+        imgs = None
+        if images is not None:
+            imgs = [images[i:i + 1, :, :, :3] for i in range(images.shape[0])]
+        cond, plan, info = build_plan(clip, masks, mode, instruction, target_phrases, global_prompt,
+                                      conditioning if mode == "single instruction" else None, imgs)
+        return (cond, plan, info)
+
+
+class RoSIESteer:
+    @classmethod
+    def INPUT_TYPES(cls):
+        return {"required": {
+            "model": ("MODEL", {"tooltip": "FLUX.2 Klein 4B/9B (paper), Qwen-Image 2.1, Ideogram 4.6 or FIBO 2 (ports)."}),
+            "plan": ("ROSIE_PLAN",),
+            "reference_strength": ("FLOAT", {"default": 0.25, "min": 0.0, "max": 2.0, "step": 0.01,
+                "tooltip": "kappa_r: rotates edited tokens away from the source image's update at the same place (scaled by sigma). Higher = the edit departs further from the source; too high gives hazy, grey edits."}),
+            "instruction_strength": ("FLOAT", {"default": 0.2, "min": 0.0, "max": 2.0, "step": 0.01,
+                "tooltip": "kappa_u: rotates edited tokens towards the residual of their target words (not sigma-scaled). Higher = stronger, more literal edits; too high fogs the region. FIBO 2 has no word rows, so this is ignored there."}),
+            "separation_strength": ("FLOAT", {"default": 0.9, "min": 0.0, "max": 4.0, "step": 0.05,
+                "tooltip": "kappa_g: pushes tokens near a neighbouring instance away from that instance's mean update, decaying with distance (first steps only, scaled by sigma). Stops two edited instances from blending."}),
+            "background_strength": ("FLOAT", {"default": 0.35, "min": 0.0, "max": 2.0, "step": 0.01,
+                "tooltip": "kappa_b: pulls background tokens towards the source's update (scaled by sigma, fading in beyond the buffer). Higher = background changes less."}),
+            "max_angle": ("FLOAT", {"default": 90.0, "min": 1.0, "max": 180.0, "step": 1.0, "tooltip": "theta_max in degrees: cap on the total rotation of one token's update."}),
+            "separation_steps": ("INT", {"default": 2, "min": 0, "max": 100, "tooltip": "Separation runs on the first this many steps (paper: steps 0 and 1 of 4)."}),
+            "tau": ("FLOAT", {"default": 2.0, "min": 0.1, "max": 32.0, "step": 0.1, "tooltip": "Separation decay length in tokens."}),
+            "buffer": ("FLOAT", {"default": 1.0, "min": 0.0, "max": 32.0, "step": 0.5, "tooltip": "mu: background tokens within this many tokens of an instance get no background pull."}),
+            "tau_b": ("FLOAT", {"default": 2.0, "min": 0.1, "max": 32.0, "step": 0.1, "tooltip": "Background pull fade-in length in tokens beyond the buffer."}),
+            "sigma_scaling": ("BOOLEAN", {"default": True, "tooltip": "Scale the reference, separation and background strengths by the current sigma (paper)."}),
+            "regional_binding": ("BOOLEAN", {"default": True, "tooltip": "per-instance plans on FLUX.2 Klein: restrict each prompt to its region with an attention mask (paper). Off = all tokens see all prompts."}),
+        }}
+
+    RETURN_TYPES = ("MODEL",)
+    FUNCTION = "patch"
+    CATEGORY = "ZLD/model_patches"
+    DESCRIPTION = ("RoSIE (arXiv 2612.18495): training-free multi-instance editing. After every block each edited token's update "
+                   "is rotated (norm kept) away from the source, towards its target words and away from neighbouring instances, "
+                   "while background updates are pulled to the source. No extra model calls. Paper settings are for FLUX.2 Klein, 4 steps.")
+
+    def patch(self, model, plan, reference_strength, instruction_strength, separation_strength, background_strength,
+              max_angle, separation_steps, tau, buffer, tau_b, sigma_scaling, regional_binding):
+        from .rosie import patch_model
+        return (patch_model(model, plan, reference_strength, instruction_strength, separation_strength, background_strength,
+                            max_angle, separation_steps, tau, buffer, tau_b, sigma_scaling, regional_binding),)
+
+
+NODE_CLASS_MAPPINGS["RoSIEEncode"] = RoSIEEncode
+NODE_DISPLAY_NAME_MAPPINGS["RoSIEEncode"] = "RoSIE Encode"
+NODE_CLASS_MAPPINGS["RoSIESteer"] = RoSIESteer
+NODE_DISPLAY_NAME_MAPPINGS["RoSIESteer"] = "RoSIE Steer"
+
+
+# ----------------------------------------------------------------------------------------------------------------------
+# :: SurfShot video reshooting (arXiv 2612.18434): camera path, surface reprojection, surface-anchored start noise
+# ----------------------------------------------------------------------------------------------------------------------
+
+class SurfShotCameraPath:
+    @classmethod
+    def INPUT_TYPES(cls):
+        mv = {"min": -180.0, "max": 180.0, "step": 0.5}
+        tr = {"min": -4.0, "max": 4.0, "step": 0.01}
+        return {"required": {
+            "yaw": ("FLOAT", {"default": 15.0, **mv, "tooltip": "Orbit left/right around the pivot, degrees at the last frame. Positive turns the camera to its right."}),
+            "pitch": ("FLOAT", {"default": 0.0, **mv, "tooltip": "Orbit up/down around the pivot, degrees at the last frame."}),
+            "roll": ("FLOAT", {"default": 0.0, **mv, "tooltip": "Roll about the view axis, degrees at the last frame."}),
+            "dolly": ("FLOAT", {"default": 0.0, **tr, "tooltip": "Move forward (+) or back (-), in median scene depths at the last frame."}),
+            "truck": ("FLOAT", {"default": 0.0, **tr, "tooltip": "Move right (+) or left (-), in median scene depths."}),
+            "pedestal": ("FLOAT", {"default": 0.0, **tr, "tooltip": "Move down (+) or up (-) (camera y points down), in median scene depths."}),
+            "zoom": ("FLOAT", {"default": 1.0, "min": 0.25, "max": 4.0, "step": 0.01, "tooltip": "Focal length factor at the last frame. Above 1 zooms in."}),
+            "pivot": ("FLOAT", {"default": 1.0, "min": 0.0, "max": 10.0, "step": 0.05, "tooltip": "Orbit pivot distance in front of the camera, in median scene depths. 0 = pan/tilt in place."}),
+            "ramp": (["ease", "linear", "constant"], {"default": "ease", "tooltip": "How the move builds over the clip. constant = the full offset from the first frame (a fixed second camera)."}),
+            "anchor": (["follow source", "first frame"], {"default": "follow source", "tooltip": "follow source: the new camera rides on the original camera's own motion. first frame: the new camera starts from the first frame's camera and ignores the source camera motion (locks off a handheld shot)."}),
+        }}
+
+    RETURN_TYPES = ("SURFSHOT_PATH",)
+    RETURN_NAMES = ("path",)
+    FUNCTION = "make"
+    CATEGORY = "ZLD/latent"
+    DESCRIPTION = "SurfShot camera move for a reshoot: an offset from the source camera that builds over the clip (orbit, dolly, truck, pedestal, zoom). Distances are in median scene depths, as in the paper."
+
+    def make(self, **kw):
+        return (dict(kw),)
+
+
+class SurfShotReproject:
+    @classmethod
+    def INPUT_TYPES(cls):
+        return {"required": {
+            "images": ("IMAGE", {"tooltip": "The source video frames."}),
+            "da3_geometry": ("DA3_GEOMETRY", {"tooltip": "Depth Anything 3 output for the same frames. Multi-view mode gives per-frame cameras (best for moving shots); mono mode treats the camera as fixed."}),
+            "path": ("SURFSHOT_PATH",),
+            "depth_tolerance": ("FLOAT", {"default": 0.02, "min": 0.0, "max": 0.5, "step": 0.005, "tooltip": "Relative depth window for the nearest visible surface (paper: 2%). Larger merges near surfaces; smaller is stricter about occlusion."}),
+            "accumulate": ("INT", {"default": 8, "min": 0, "max": 64, "tooltip": "Static points of up to this many frames either side fill holes the time-aligned frame leaves (disocclusions revealed by the move). 0 = time-aligned frame only."}),
+            "sky_fill": ("BOOLEAN", {"default": True, "tooltip": "Reproject sky by direction only (infinitely far) where no surface lands. Needs a sky mask from DA3 Mono/Metric."}),
+            "mono_fov": ("FLOAT", {"default": 60.0, "min": 10.0, "max": 150.0, "step": 1.0, "tooltip": "Horizontal field of view used when the geometry has no intrinsics (mono mode)."}),
+        }, "optional": {
+            "dynamic_mask": ("MASK", {"tooltip": "Moving things (white). They come only from their own frame and get fresh noise each frame, since they do not stay on a static surface."}),
+        }}
+
+    RETURN_TYPES = ("IMAGE", "MASK", "SURFSHOT_RESHOOT")
+    RETURN_NAMES = ("rendered", "coverage", "reshoot")
+    FUNCTION = "run"
+    CATEGORY = "ZLD/latent"
+    DESCRIPTION = ("SurfShot (arXiv 2612.18434) geometry pass: splats the source frames into the new camera path, nearest surface "
+                   "wins, with static points of neighbouring frames filling disocclusions. rendered and coverage show what the "
+                   "new view can borrow; black coverage is what the model must invent.")
+
+    def run(self, images, da3_geometry, path, depth_tolerance, accumulate, sky_fill, mono_fov, dynamic_mask=None):
+        import comfy.utils
+        from .surfshot import parse_geometry, camera_path, Reshoot
+        frames = images[..., :3].float().cpu()
+        T, H, W, _ = frames.shape
+        depth, K, w2c, sky = parse_geometry(da3_geometry, H, W, mono_fov)
+        if depth.shape[0] != T:
+            raise ValueError(f"[SurfShot] {T} frames but the geometry has {depth.shape[0]}. Run Depth Anything 3 on the same frames.")
+        dyn = None
+        if dynamic_mask is not None:
+            dyn = dynamic_mask.float().cpu()
+            if dyn.shape[0] == 1 and T > 1:
+                dyn = dyn.repeat(T, 1, 1)
+            if dyn.shape[-2:] != (H, W):
+                dyn = torch.nn.functional.interpolate(dyn[:, None], size=(H, W), mode="nearest")[:, 0]
+        p = camera_path(T, **path)
+        rs = Reshoot(frames, depth, K, w2c, sky, dyn, p, depth_tolerance, accumulate, sky_fill)
+        pbar = comfy.utils.ProgressBar(T)
+        img, cov = rs.render(progress=lambda i, n: pbar.update_absolute(i, n))
+        print(f"[SurfShot] reprojected {T} frames, mean coverage {float(cov.mean()):.3f}, median depth {rs.med:.3g}")
+        return (img.clamp(0, 1), cov, rs)
+
+
+class SurfShotInitNoise:
+    @classmethod
+    def INPUT_TYPES(cls):
+        return {"required": {
+            "model": ("MODEL", {"tooltip": "The video model that will sample (used for its latent normalisation)."}),
+            "vae": ("VAE",),
+            "reshoot": ("SURFSHOT_RESHOOT",),
+            "rendered": ("IMAGE", {"tooltip": "The rendered frames from SurfShot Reproject (or an edited version of them)."}),
+            "latent": ("LATENT", {"tooltip": "The empty latent you will sample. Must match the rendered frames' size and length."}),
+            "seed": ("INT", {"default": 0, "min": 0, "max": 0xffffffffffffffff, "control_after_generate": True}),
+            "gamma": ("FLOAT", {"default": 0.75, "min": 0.0, "max": 1.0, "step": 0.01, "tooltip": "Decorrelation mix of fresh noise into the surface-anchored noise (paper: 0.75 at inference, 0.5 for training). 0 = fully anchored (strong texture lock, can show warp artefacts); 1 = plain random noise."}),
+            "beta": ("FLOAT", {"default": 0.9, "min": 0.0, "max": 1.0, "step": 0.01, "tooltip": "Paper mode only (start_sigma = 1): how much rendered appearance goes into the start state, times coverage (paper 0.9)."}),
+            "start_sigma": ("FLOAT", {"default": 0.85, "min": 0.05, "max": 1.0, "step": 0.01, "tooltip": "1.0 = paper's start state (x = a*r + (1-a)*eps at sigma 1), made for its adapter-trained model. Below 1 = training-free entry: covered areas start at this sigma from the render, holes start as pure noise. Cut your sigmas to start here (SplitSigmasDenoise with denoise = start_sigma)."}),
+            "cell_factor": ("INT", {"default": 4, "min": 1, "max": 8, "tooltip": "Noise target grid per latent cell, per axis (paper: 4). Source samples are drawn on twice that grid. Higher is finer and slower."}),
+            "latent_frame_stride": ("INT", {"default": 0, "min": 0, "max": 16, "tooltip": "Pixel frames per latent frame (Wan/H3 4, LTX 8). 0 = work it out from the frame counts."}),
+        }}
+
+    RETURN_TYPES = ("NOISE", "MASK", "STRING")
+    RETURN_NAMES = ("noise", "latent_coverage", "info")
+    FUNCTION = "run"
+    CATEGORY = "ZLD/latent"
+    DESCRIPTION = ("SurfShot (arXiv 2612.18434) start state as a NOISE for SamplerCustomAdvanced: surface-anchored noise (each "
+                   "3D surface carries the same noise into every frame and view) mixed with fresh noise, plus the encoded render. "
+                   "Use with the empty latent you passed in.")
+
+    def run(self, model, vae, reshoot, rendered, latent, seed, gamma, beta, start_sigma, cell_factor, latent_frame_stride):
+        from .surfshot import SurfNoise
+        lat = latent["samples"]
+        video = lat.tensors[0] if getattr(lat, "is_nested", False) else lat
+        if video.ndim == 5:
+            C, Tl, h, w = video.shape[1:]
+        else:
+            C, h, w = video.shape[1:]
+            Tl = 1
+        app = vae.encode(rendered[..., :3])
+        if getattr(app, "is_nested", False):
+            app = app.tensors[0]
+        lf = model.get_model_object("latent_format")
+        app = lf.process_in(app.float().cpu())
+        if app.shape[1] != C:
+            raise ValueError(f"[SurfShot] the VAE gives {app.shape[1]} channels, the latent has {C}. Use the model's own VAE.")
+        sn = SurfNoise(reshoot, seed, gamma, beta, start_sigma, app, cell_factor, latent_frame_stride)
+        sn.build(C, Tl, h, w)
+        cov = sn.coverage
+        info = (f"latent {C}x{Tl}x{h}x{w}, frames {sn._frames_for(Tl)[:6]}{'...' if Tl > 6 else ''}, "
+                f"latent coverage {float(cov.mean()):.3f}, mode {'paper (sigma 1)' if start_sigma >= 0.999 else f'training-free from sigma {start_sigma:g}'}")
+        print(f"[SurfShot] {info}")
+        return (sn, cov, info)
+
+
+NODE_CLASS_MAPPINGS["SurfShotCameraPath"] = SurfShotCameraPath
+NODE_DISPLAY_NAME_MAPPINGS["SurfShotCameraPath"] = "SurfShot Camera Path"
+NODE_CLASS_MAPPINGS["SurfShotReproject"] = SurfShotReproject
+NODE_DISPLAY_NAME_MAPPINGS["SurfShotReproject"] = "SurfShot Reproject"
+NODE_CLASS_MAPPINGS["SurfShotInitNoise"] = SurfShotInitNoise
+NODE_DISPLAY_NAME_MAPPINGS["SurfShotInitNoise"] = "SurfShot Init Noise"

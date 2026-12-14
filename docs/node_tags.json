@@ -560,6 +560,31 @@
    "section": "MIDS Sampler",
    "original": false,
    "added": "1.0.0"
+  },
+  "RoSIEEncode": {
+   "section": "RoSIE Encode",
+   "original": false,
+   "added": "1.0.0"
+  },
+  "RoSIESteer": {
+   "section": "RoSIE Steer",
+   "original": false,
+   "added": "1.0.0"
+  },
+  "SurfShotCameraPath": {
+   "section": "SurfShot Camera Path",
+   "original": false,
+   "added": "1.0.0"
+  },
+  "SurfShotReproject": {
+   "section": "SurfShot Reproject",
+   "original": false,
+   "added": "1.0.0"
+  },
+  "SurfShotInitNoise": {
+   "section": "SurfShot Init Noise",
+   "original": false,
+   "added": "1.0.0"
   }
  }
 }
