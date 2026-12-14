@@ -19,6 +19,7 @@
 # Safety: the tag is reduced to [A-Za-z0-9._-] (no "..", no leading "." or "_"), capped in length, so a log can only
 # be written inside output/zld_runs/. Each log file stops growing past MAX_FILE_BYTES. Writing never raises.
 
+import collections
 import json
 import math
 import os
@@ -30,6 +31,25 @@ MAX_TAG = 120
 MAX_EVENTS = 400
 MAX_FILE_BYTES = 32 * 1024 * 1024
 MAX_STR = 2000
+
+# Rows written in this process, newest last: (prompt_id, tag, row). Lets an in-graph consumer (Speed Error Probe)
+# combine the compute_fraction of the speed nodes that ran in the same queued prompt without reading files back.
+RECENT = collections.deque(maxlen=256)
+
+
+def current_prompt_id():
+    """The id of the prompt ComfyUI is executing now (None outside a server, e.g. in tests)."""
+    try:
+        import server
+        return getattr(server.PromptServer.instance, "last_prompt_id", None)
+    except Exception:
+        return None
+
+
+def recent_rows(tag, prompt_id=None):
+    """Rows emitted for this tag during the given prompt (all prompts when prompt_id is None)."""
+    t = safe_tag(tag)
+    return [r for (pid, tg, r) in list(RECENT) if tg == t and (prompt_id is None or pid == prompt_id)]
 
 
 def safe_tag(tag):
@@ -96,6 +116,7 @@ def emit(log_tag, node, headline="", metrics=None, compute_fraction=None, settin
     for k, v in extra.items():
         row.setdefault(k, v)
     row = _clean(row)
+    RECENT.append((current_prompt_id(), tag, row))
     try:
         root, p = log_path(tag)
         os.makedirs(root, exist_ok=True)

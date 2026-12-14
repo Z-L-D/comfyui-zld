@@ -63,6 +63,7 @@ Guiders, samplers and helpers for LTX-2 and MiniMax H3 video generation, a MOSS-
   - [ESTRA Sparse Attention](#estra-sparse-attention) <!--zld-tags-->![NEW](https://img.shields.io/badge/NEW-2ea043?style=flat-square)<!--/zld-tags-->
   - [Grouped Residual Cache (LiteCa)](#grouped-residual-cache-liteca) <!--zld-tags-->![NEW](https://img.shields.io/badge/NEW-2ea043?style=flat-square)<!--/zld-tags-->
   - [QUASAR Sparse Attention](#quasar-sparse-attention) <!--zld-tags-->![NEW](https://img.shields.io/badge/NEW-2ea043?style=flat-square)<!--/zld-tags-->
+  - [Speed measurement](#speed-measurement) <!--zld-tags-->![NEW](https://img.shields.io/badge/NEW-2ea043?style=flat-square) ![ZLD original](https://img.shields.io/badge/ZLD-original-7b3fe4?style=flat-square)<!--/zld-tags-->
 - **[Editing, composition and conditioning](#editing-composition-and-conditioning)**
   - [MOSS-Image + FLUX.2 Klein](#moss-image--flux2-klein)
     - [Reference Loader (SAM3)](#reference-loader-sam3) <!--zld-tags-->![ZLD original](https://img.shields.io/badge/ZLD-original-7b3fe4?style=flat-square)<!--/zld-tags-->
@@ -82,6 +83,10 @@ Guiders, samplers and helpers for LTX-2 and MiniMax H3 video generation, a MOSS-
   - [RoSIE Instance Editing](#rosie-instance-editing)
     - [RoSIE Encode](#rosie-encode) <!--zld-tags-->![NEW](https://img.shields.io/badge/NEW-2ea043?style=flat-square)<!--/zld-tags-->
     - [RoSIE Steer](#rosie-steer) <!--zld-tags-->![NEW](https://img.shields.io/badge/NEW-2ea043?style=flat-square)<!--/zld-tags-->
+  - [Picture and sound prompts (AGPR)](#picture-and-sound-prompts-agpr)
+    - [VL Splice Encode (Z-Image, Klein)](#vl-splice-encode-z-image-klein) <!--zld-tags-->![NEW](https://img.shields.io/badge/NEW-2ea043?style=flat-square)<!--/zld-tags-->
+    - [LTX Media Prompt Encode](#ltx-media-prompt-encode) <!--zld-tags-->![NEW](https://img.shields.io/badge/NEW-2ea043?style=flat-square) ![ZLD original](https://img.shields.io/badge/ZLD-original-7b3fe4?style=flat-square)<!--/zld-tags-->
+    - [LTX Split Route](#ltx-split-route) <!--zld-tags-->![NEW](https://img.shields.io/badge/NEW-2ea043?style=flat-square) ![ZLD original](https://img.shields.io/badge/ZLD-original-7b3fe4?style=flat-square)<!--/zld-tags-->
 - **[Video and audio-video](#video-and-audio-video)**
   - [LTX-2 Scheduled Enhance-A-Video](#ltx-2-scheduled-enhance-a-video)
   - [Frequency-Decomposed Temporal Guidance](#frequency-decomposed-temporal-guidance)
@@ -128,6 +133,8 @@ Guiders, samplers and helpers for LTX-2 and MiniMax H3 video generation, a MOSS-
   - [Splat Resample Latent](#splat-resample-latent) <!--zld-tags-->![ZLD original](https://img.shields.io/badge/ZLD-original-7b3fe4?style=flat-square)<!--/zld-tags-->
   - [Sigmas Preview](#sigmas-preview) <!--zld-tags-->![ZLD original](https://img.shields.io/badge/ZLD-original-7b3fe4?style=flat-square)<!--/zld-tags-->
   - [Splat VAE Decode](#splat-vae-decode) <!--zld-tags-->![NEW](https://img.shields.io/badge/NEW-2ea043?style=flat-square) ![ZLD original](https://img.shields.io/badge/ZLD-original-7b3fe4?style=flat-square)<!--/zld-tags-->
+  - [Conduit Gate Probe](#conduit-gate-probe) <!--zld-tags-->![NEW](https://img.shields.io/badge/NEW-2ea043?style=flat-square) ![ZLD original](https://img.shields.io/badge/ZLD-original-7b3fe4?style=flat-square)<!--/zld-tags-->
+  - [AGPR Likeness Score](#agpr-likeness-score) <!--zld-tags-->![NEW](https://img.shields.io/badge/NEW-2ea043?style=flat-square) ![ZLD original](https://img.shields.io/badge/ZLD-original-7b3fe4?style=flat-square)<!--/zld-tags-->
 - [LTX Cinema workflows](#ltx-cinema-workflows)
 - [Run logs](#run-logs-external-interface)
 - [Papers referenced](#papers-referenced)
@@ -1272,6 +1279,62 @@ The reference backend (gathers + SDPA) is the correctness path and is usually sl
 | chunk_mb | 16–65536 (512, optional) | reference backend: memory budget per chunk of query blocks. | — |
 | fp32 | on/off (off, optional) | Compute the sparse attention in float32 (the paper merges in FP32). Slower; for checking. | — |
 
+### Speed measurement
+
+<!--zld-tags--><img alt="NEW in 1.0.0" src="https://img.shields.io/badge/NEW-1.0.0-2ea043?style=flat-square"> <img alt="ZLD original" src="https://img.shields.io/badge/ZLD-original-7b3fe4?style=flat-square"><!--/zld-tags-->
+
+`ZLD/utils`. Three nodes that put every speed setting on one plot: how much faster it is against how far its result is from the full-compute result of the same prompt and seed. Use them to tune any speed node in the pack (or any other pack's), and to see which settings are worth keeping.
+
+How to use it:
+
+1. Put **Speed Timer** last in the model chain, right before the sampler or guider. In a two-stage workflow put one on each stage; the probe adds them up.
+2. Wire the sampler's final latent (and, if you like, the decoded frames or audio) into **Speed Error Probe**. Give it a `reference_name` for this prompt + seed + size, e.g. `h3.fox.s42`.
+3. Run once with every speed node bypassed. In `auto` mode the first result under a name is stored as the reference (`output/zld_speedref/<name>.safetensors`).
+4. Turn the speed nodes back on and run each setting with its own `log_tag` (the same tag on the speed nodes, the timer and the probe). Each run logs speed-up, the combined compute fraction of the speed nodes, and the error.
+5. **Speed Pareto View** reads those rows back and plots them, one point per tag, with the Pareto front in green: the settings no other setting beats on both axes.
+
+What the probe measures:
+
+- **Latent**: relative L2 error, cosine similarity, PSNR over the reference's range, the error split into low frequency (4×4 average) and high frequency (the rest), and the worst frame for video. Every part of an audio-video latent (LTX-2, MiniMax H3) gets its own numbers.
+- **Pixels** (with `images`): PSNR, SSIM on luma and mean absolute difference, on up to 16 evenly spaced frames stored at most 1024 px on the long side, plus the worst frame's SSIM.
+- **Audio** (with `audio`): SNR and the mean log-spectral difference in dB over the bins within 80 dB of the loudest.
+- **Speed**: sampling seconds with a GPU sync at both ends, diffusion-model calls, peak VRAM, and the speed-up against the reference run's own timing. The timing covers sampling only, not text encoding or VAE decoding.
+
+The error map output shows where the result differs: in pixels when frames are given, otherwise in the latent (8× upscaled). Its colours are scaled to the 99th percentile of the difference.
+
+Checks, tiny random models only: the timer leaves outputs bit-identical; repeating a run measures zero error on MOSS, MiniMax H3, LTX-2 (both latent parts) and ACE-Step 1.5; a Grouped Residual Cache run under the same tag is picked up with compute fraction 0.5; known image noise gives the expected PSNR; a corrupted last frame shows up as the worst frame; audio SNR matches the added noise; references can't be written outside their folder. Real-model numbers are still to be collected.
+
+<img src="docs/diagrams/speed-measurement.svg" alt="Speed measurement wiring diagram" width="100%">
+
+**Speed Timer**
+
+| Parameter | Range (default) | What it controls | Raising / lowering, on / off |
+|---|---|---|---|
+| model | MODEL | The model the sampler uses, after every speed node. | — |
+| log_tag | text (empty, optional) | Tag shared with the probe and the speed nodes. With a tag, each sampling run also writes a `SpeedTimer` row (seconds, model calls, peak VRAM) to `output/zld_runs/<tag>.jsonl`. | Empty = the probe still picks up the timing if its tag is empty too. |
+| label | text (empty, optional) | Name printed with the timing, e.g. "stage 1". | — |
+
+**Speed Error Probe**
+
+| Parameter | Range (default) | What it controls | Raising / lowering, on / off |
+|---|---|---|---|
+| samples | LATENT | The sampler's final latent. Passed through unchanged. | — |
+| reference_name | text (empty) | The reference's name: one per prompt + seed + size. Letters, digits, `. _ -` only. | — |
+| mode | auto / store_reference / measure (auto) | auto: store the result as the reference if none exists under the name, else measure. store_reference: (over)write the reference. measure: compare only. | Use store_reference to refresh a reference after changing the prompt or model. |
+| reference | LATENT (optional) | Compare against this latent instead of a stored reference (latent numbers only). | — |
+| images | IMAGE (optional) | Decoded frames, for pixel PSNR / SSIM and a pixel error map. | — |
+| audio | AUDIO (optional) | Decoded audio, for SNR and spectral difference. | — |
+| log_tag | text (empty, optional) | One tag per setting you test. Writes one `SpeedErrorProbe` row per run. | — |
+
+**Speed Pareto View**
+
+| Parameter | Range (default) | What it controls | Raising / lowering, on / off |
+|---|---|---|---|
+| tags | text | Tags to plot, one per line or comma separated; `*` and `?` work, e.g. `h3.*`. Each tag is one point (its runs are averaged). | — |
+| x_axis | speedup, compute_fraction, sample_s, … (speedup) | Speed axis. | compute_fraction shows the work saved even where the wall clock doesn't (e.g. reference backends). |
+| y_axis | latent_rel_l2, latent_high_rel, latent_low_rel, img_psnr, img_ssim, img_mad_pct, aud_snr_db, aud_spec_db (latent_rel_l2) | Error axis. Which direction is better is handled per metric. | high/low split: which part of the image a setting damages. |
+| last_runs | 0–10000 (0) | Average only each tag's last n runs. 0 = all. | — |
+
 ## Editing, composition and conditioning
 
 Image editing, multi-subject composition, region control and picture prompts.
@@ -1393,13 +1456,16 @@ On an audio-video latent only the video part is steered. Calibrating at run time
 |---|---|---|---|
 | clip | input | A VLM text encoder that accepts images (Qwen-Image 2.1, H3, LTX-2's Gemma 3 or MOSS's Qwen3.5). | On LTX-2 and MOSS, '+ reasoning' keeps everything after the image (instruction and description), since their templates put the text after the picture. |
 | image | optional input | The visual prompt. | — |
-| mode | image states only / image states + reasoning / full sequence (image states only) | **image states only**: just the states at the image tokens (the paper's image-HS mode). **+ reasoning**: also the states of the VLM's own description (the paper's full mode). **full sequence**: the whole encoded sequence, template and instruction included. | + reasoning adds the VLM's reading of the picture and usually helps with text and layout. full sequence is closest to an ordinary text prompt with an image attached. |
+| mode | image states only / image states + reasoning / full sequence (image states + reasoning) | **image states only**: just the states at the image tokens (the paper's image-HS mode). **+ reasoning**: also the states of the VLM's own description (the paper's full mode). **full sequence**: the whole encoded sequence, template and instruction included. | + reasoning adds the VLM's reading of the picture and usually helps with text and layout. full sequence is closest to an ordinary text prompt with an image attached. |
 | instruction | text | Text that goes with the image. The VLM reads it, but it is dropped from the output in the two image modes. | — |
 | reasoning_tokens | 0–1024 (150) | Maximum length of the VLM's description. | The paper found 150–200 best. Needs an encoder checkpoint that can generate text; if it can't, the node falls back to image states only and says so. |
 | seed | int (0) | Seed for generation (greedy, so it rarely matters). | — |
 | page_text, page_size, font_size | optional (—, 768, 32) | Text to render as a page when no image is connected. | — |
+| keep_template | optional, on/off (off) | Also keeps the chat-template rows around the image (not the instruction). | Template rows act as attention sinks. V2V-Zero drops them on Qwen-Image; dropping them gave the worst artifacts in VL-splice experiments on Z-Image. Try both. |
+| visual_dropout | optional, 0–0.99 (0) | Drops this share of the image rows at random (template rows are never dropped). | A variety knob: about 0.75 keeps the subject, 0.85–0.95 reinterprets it loosely, 0.99 barely follows the picture. |
+| norm_match, rescale | optional, off / auto / manual (off), 0.01–100 (1) | Rescales the image embeddings before the language model. **auto** matches the median norm of the text tokens; **manual** multiplies by `rescale`. | For faint or low-contrast pictures whose rows fade inside the encoder. [Conduit Gate Probe](#conduit-gate-probe) shows whether that happens and suggests a factor. |
 
-Outputs: `conditioning` (use it as the positive) and `page` (the image that was encoded, for checking). This node has been tested with small random-weight Qwen-Image 2.1 (Qwen3-VL), MOSS (Qwen3.5) and LTX-2 (Gemma 3 + SigLIP) encoders built for the test suite from ComfyUI's own code. The tensor plumbing is verified (the image rows are found and kept on all three, 256 rows per image on Gemma 3), but output quality on the real checkpoints is not, and the H3 path is untested. Whether LTX-2 and MOSS respond as well to image-token states as Qwen-Image does is an open question: that is the experiment.
+Outputs: `conditioning` (use it as the positive), `page` (the image that was encoded, for checking) and `report` (how many image, template and text rows were kept, and any rescale applied). The default mode is now **image states + reasoning**, the paper's best setting (86.8% against 71.6% for image states alone). This node has been tested with small random-weight Qwen-Image 2.1 (Qwen3-VL), MOSS (Qwen3.5) and LTX-2 (Gemma 3 + SigLIP) encoders built for the test suite from ComfyUI's own code. The tensor plumbing is verified (the image rows are found and kept on all three, 256 rows per image on Gemma 3), but output quality on the real checkpoints is not, and the H3 path is untested. Whether LTX-2 and MOSS respond as well to image-token states as Qwen-Image does is an open question: that is the experiment.
 
 ### VicoEdit Guider
 
@@ -1708,6 +1774,69 @@ Connect the source image the way the model expects it (ReferenceLatent for Klein
 | tau, buffer, tau_b | (2, 1, 2) | Separation fade length, the no-pull band around instances, and the background fade-in, in tokens. | — |
 | sigma_scaling | on | Scales the reference, separation and background strengths by sigma. | Off keeps them constant to the end. |
 | regional_binding | on | Per-instance plans on Klein: each prompt only reaches its own region; the global prompt reaches everything. | Off lets every token see every prompt. |
+
+### Picture and sound prompts (AGPR)
+
+Training-free ways to prompt a generator with a picture or a sound by sending it through the generator's own text encoder. [V2V-Zero Visual Prompt Encode](#v2v-zero-visual-prompt-encode) covers encoders that can already see images. The nodes below reach the models whose encoder cannot (Z-Image, FLUX.2 Klein), route a sound prompt to LTX-2.x's audio stream only, and measure the results ([Conduit Gate Probe](#conduit-gate-probe), [AGPR Likeness Score](#agpr-likeness-score)). None of them has been tested on the real checkpoints yet. The plumbing is checked on small random-weight encoders built from ComfyUI's own code.
+
+#### VL Splice Encode (Z-Image, Klein)
+
+<!--zld-tags--><img alt="NEW in 1.0.0" src="https://img.shields.io/badge/NEW-1.0.0-2ea043?style=flat-square"><!--/zld-tags-->
+
+`ZLD/conditioning`. Z-Image and FLUX.2 Klein read prompts with a text-only Qwen3 language model. Qwen3-VL is the same language model family with a vision tower in front. This node loads only the vision tower and merger from a Qwen3-VL encoder file (the donor) and puts it in front of the generator's own Qwen3 weights, so the picture's tokens enter the encoder the generator was trained with. The idea and the Z-Image results come from the [Latent Scaffolding](https://somepago.github.io/posts/latent-scaffolding-series/) "VL splice" experiments; Klein is our extension. The donor must match the language model's width: Qwen3-VL-4B for Z-Image and Klein 4B (the FIBO 2 or Krea 2 encoder file), Qwen3-VL-8B for Klein 9B (the Qwen-Image 2.1 encoder file).
+
+<img src="docs/diagrams/vl-splice-encode.svg" alt="VL Splice Encode wiring diagram" width="100%">
+
+| Parameter | Range (default) | What it controls | Raising / lowering, on / off |
+|---|---|---|---|
+| clip | input | Z-Image (Qwen3-4B) or Klein (Qwen3-4B / 8B) text encoder. | — |
+| donor | file in text_encoders | Qwen3-VL encoder whose vision tower is borrowed. bf16, fp16 and fp8 files work; int8 does not. | A width mismatch stops with a message naming the donor size needed. |
+| image | IMAGE | The picture prompt. A batch becomes several pictures in one prompt. | — |
+| mode | picture only / picture + prompt (picture only) | **picture only**: the picture is the whole prompt. **picture + prompt**: picture and text in one sequence, so the text can see the picture. | — |
+| prompt | text | Text for picture + prompt. | — |
+| tap_offset | −30–0 (0) | Z-Image only: reads this many layers before the native tap. | About −10 (the blog's layer 24) keeps less pixel detail and gives more variation; earlier than about −26 gives artifacts. |
+| rope_mode | vl mrope (theta 5e6) / vl mrope (base theta) / flat 1-D (base) | Positions for the spliced encoder: Qwen3-VL's own 3-D positions and frequency base, 3-D positions at the base model's base, or plain text positions. | Which works best is open. |
+| deepstack | 0–2 (1) | Scale of Qwen3-VL's vision features added into the first language layers. | 0 turns them off (the base layers never saw them in training). |
+| keep_template | on/off (on) | Keeps the chat-template rows. | On by default: removing these attention sinks gave the worst artifacts on Z-Image. |
+| visual_dropout, seed | 0–0.99 (0), int | Drops this share of the image rows at random. | 0.75 keeps the subject with more variety; 0.85–0.95 reinterprets. |
+| norm_match, rescale | off / auto / manual (off), 0.01–100 (1) | Rescales the picture's embeddings before the language model. | See [Conduit Gate Probe](#conduit-gate-probe). |
+| make_negative | optional, on/off (off) | Encodes a blank grey picture through the same splice as the negative. | Off: the negative is the empty text prompt. |
+
+Outputs: `positive`, `negative` and `report` (donor, rows kept by kind, positions and DeepStack used). Checks: the donor loads from a file containing only its vision weights, the spliced rows land at the image positions, the model's own settings are restored afterwards, and Klein's three-layer stack keeps its shape.
+
+#### LTX Media Prompt Encode
+
+<!--zld-tags--><img alt="NEW in 1.0.0" src="https://img.shields.io/badge/NEW-1.0.0-2ea043?style=flat-square"> <img alt="ZLD original" src="https://img.shields.io/badge/ZLD-original-7b3fe4?style=flat-square"><!--/zld-tags-->
+
+`ZLD/conditioning`. Encodes a picture, a video clip or a sound clip through LTX-2.x's text encoder, with or without text. LTX-2.5's Gemma 4 encoder accepts images, video and audio directly; LTX-2.0 / 2.3's Gemma 3 accepts images only, and the node says so if a sound or video is connected. LTX-2.x reads every encoder layer, not only the last, so the whole encoder's reading of the media reaches the model.
+
+<img src="docs/diagrams/ltx-sound-prompt.svg" alt="LTX Media Prompt Encode and LTX Split Route wiring diagram" width="100%">
+
+| Parameter | Range (default) | What it controls | Raising / lowering, on / off |
+|---|---|---|---|
+| clip | input | LTX-2.x text encoder. | — |
+| image / video / audio | optional inputs | The media prompt. Video arrives as a frame batch and is sampled at one frame per second. | Audio and video need Gemma 4. |
+| prompt | text | Text that goes in with the media. | — |
+| keep | full sequence / media + template / media only (full sequence) | Which rows are kept: everything, everything but your text, or only the media rows. | — |
+| visual_dropout, seed | 0–0.99 (0), int | Drops this share of the image or video rows (audio rows are kept). | — |
+| norm_match, rescale | off / auto / manual (off), 0.01–100 (1) | Rescales the media embeddings before the language model. | — |
+| fps | 1–120 (24) | Frame rate of the video input. | — |
+
+Output: `conditioning` and `report`. Not yet checked: whether the released LTX-2.5 encoder file includes the audio projector. If it does not, the audio input fails with a clear message.
+
+#### LTX Split Route
+
+<!--zld-tags--><img alt="NEW in 1.0.0" src="https://img.shields.io/badge/NEW-1.0.0-2ea043?style=flat-square"> <img alt="ZLD original" src="https://img.shields.io/badge/ZLD-original-7b3fe4?style=flat-square"><!--/zld-tags-->
+
+`ZLD/conditioning`. LTX-2.x projects the encoder output into two separate streams, one read by the video blocks and one by the audio blocks. This node builds a positive whose video stream comes from one conditioning and whose audio stream comes from another. A sound prompt can then shape only the soundtrack while your text prompt keeps the picture.
+
+| Parameter | Range (default) | What it controls | Raising / lowering, on / off |
+|---|---|---|---|
+| model | MODEL | The LTX-2.x model; its caption connectors are run here. | — |
+| video_positive | CONDITIONING | Conditioning for the picture (your text prompt, or text + image). | — |
+| audio_positive | CONDITIONING | Conditioning for the soundtrack, e.g. LTX Media Prompt Encode with a sound clip. | — |
+
+Output: `positive` (use it as the positive in place of the text conditioning) and `report`. The two streams are length-matched with the connector's own register rows. Check: on a small random-weight model, the video half equals the video conditioning's projection exactly and the audio half equals the audio conditioning's.
 
 ## Video and audio-video
 
@@ -2424,6 +2553,42 @@ Works on MOSS, Qwen-Image 2.1, LTX-2, H3, ACE-Step XL and YuE 2. The paper saw n
 
 All gains at 1.0 equal the plain model exactly. The defaults are a mild starting point and are not tuned: nobody has published values for this, so try a few settings on your model.
 
+
+### Conduit Gate Probe
+
+<!--zld-tags--><img alt="NEW in 1.0.0" src="https://img.shields.io/badge/NEW-1.0.0-2ea043?style=flat-square"> <img alt="ZLD original" src="https://img.shields.io/badge/ZLD-original-7b3fe4?style=flat-square"><!--/zld-tags-->
+
+`ZLD/utils`. Shows whether a picture or sound survives the trip through a text encoder. It runs one encode and records, block by block, the size of the media rows' hidden states against the text rows'. When media rows start far fainter than the text, the encoder can ignore them for many layers before they matter ([2612.15170](https://arxiv.org/abs/2612.15170) found SiLU-gated language models stall for 2–7 blocks on faint visual inputs). The probe marks those blocks and suggests the factor that lifts the media to the text's size, for `norm_match = manual` in the encode nodes. With a donor connected, it probes a VL splice instead (same options as [VL Splice Encode](#vl-splice-encode-z-image-klein)).
+
+<img src="docs/diagrams/conduit-gate-probe.svg" alt="Conduit Gate Probe wiring diagram" width="100%">
+
+| Parameter | Range (default) | What it controls | Raising / lowering, on / off |
+|---|---|---|---|
+| clip | input | The encoder to test. | — |
+| text | text | Text that goes in with the media, as in the real encode. | — |
+| stall_ratio | 0.01–1 (0.25) | A block counts as stalled while the media rows' size is below this share of the text rows'. | Our threshold; the paper gives none. |
+| image / audio | optional inputs | The media to tunnel. Audio needs LTX-2.5's Gemma 4. | — |
+| donor, rope_mode, deepstack | optional | Probe a VL splice. | — |
+
+Outputs: `report` (per-block table), `rescale` (the suggested factor, 1.0 when nothing stalls) and `chart` (media and text norms per block, stalled blocks shaded).
+
+### AGPR Likeness Score
+
+<!--zld-tags--><img alt="NEW in 1.0.0" src="https://img.shields.io/badge/NEW-1.0.0-2ea043?style=flat-square"> <img alt="ZLD original" src="https://img.shields.io/badge/ZLD-original-7b3fe4?style=flat-square"><!--/zld-tags-->
+
+`ZLD/utils`. Scores how closely a generated image or video follows the picture used as the prompt. Two model-free scores are always given: **structure** (cosine of the 32×32 luminance layouts, mean removed) and **colour** (overlap of 512-bin colour histograms). With a CLIP or SigLIP vision model connected, an **embed** score (cosine of the two image embeddings) is added. For video, every frame is scored and the mean is reported. The comfy-compare runner's AGPR suite uses this node to rank picture-prompt methods against a caption round trip (picture to caption to text prompt).
+
+<img src="docs/diagrams/agpr-likeness-score.svg" alt="AGPR Likeness Score wiring diagram" width="100%">
+
+| Parameter | Range (default) | What it controls | Raising / lowering, on / off |
+|---|---|---|---|
+| image | IMAGE | Generated image or video frames (passed through). | — |
+| reference | IMAGE | The picture prompt. | — |
+| clip_vision | optional CLIP_VISION | Adds the embedding score. | — |
+| log_tag | optional text | Writes one run-log row with the three scores ([Run logs](#run-logs-external-interface)). | — |
+
+Outputs: `image` (unchanged), `score` (the embed score if available, otherwise the mean of structure and colour) and `report`.
+
 ---------------------
 
 ### Splat Resample Latent
@@ -2501,7 +2666,7 @@ Spatial only. Convs with stride 1 and "same" padding are splatted (every k > 1 c
 
 ## Run logs (external interface)
 
-Twelve nodes take an optional `log_tag`: MIDS Sampler, QUASAR, ESTRA, Grouped Residual Cache, Checkerboard Splat, Splat Tokens, LTX-2 Audio-Visual Cache, RA-CFG Cache Guider, NR-SMC, Search Recycler, VMG Calibrate and LiveSeed Calibrate. With a tag set, each sampling run appends one JSON line with the node's own numbers to `output/zld_runs/<tag>.jsonl`: share of the work computed, call counts, errors and per-step decisions. The comfy-compare runner fills in the tags and reads the logs back through ComfyUI's `/view`, so those numbers appear next to speed and PSNR/SSIM in its sweep reports. The format, the tag rules and how to add it to another node are in [RUNLOG.md](RUNLOG.md). Empty tag = nothing is written.
+Fifteen nodes take an optional `log_tag`: Speed Timer, Speed Error Probe, AGPR Likeness Score, MIDS Sampler, QUASAR, ESTRA, Grouped Residual Cache, Checkerboard Splat, Splat Tokens, LTX-2 Audio-Visual Cache, RA-CFG Cache Guider, NR-SMC, Search Recycler, VMG Calibrate and LiveSeed Calibrate. With a tag set, each sampling run appends one JSON line with the node's own numbers to `output/zld_runs/<tag>.jsonl`: share of the work computed, call counts, errors and per-step decisions. The comfy-compare runner fills in the tags and reads the logs back through ComfyUI's `/view`, so those numbers appear next to speed and PSNR/SSIM in its sweep reports. Speed Pareto View reads the Speed Error Probe rows back inside ComfyUI and plots them ([Speed measurement](#speed-measurement)). The format, the tag rules and how to add it to another node are in [RUNLOG.md](RUNLOG.md). Empty tag = nothing is written.
 
 ## Papers Referenced
 
@@ -2580,6 +2745,10 @@ Twelve nodes take an optional `log_tag`: MIDS Sampler, QUASAR, ESTRA, Grouped Re
 | MIDS: Memory-Induced Sampling and Detail-Sensitive Reward | Huang, Liang, Yin, Huang, AAAI 2027 | [2612.14244](https://arxiv.org/abs/2612.14244) |
 | RoSIE | Don't Disconnect, Just Redirect, 2026 | [2612.18495](https://arxiv.org/abs/2612.18495) |
 | SurfShot | Surface-Anchored Correspondence Injection for Video Reshooting, 2026 | [2612.18434](https://arxiv.org/abs/2612.18434) |
+| When Gates Block Context (faint visual inputs) | 2026 | [2612.15170](https://arxiv.org/abs/2612.15170) |
+| Text Template Tokens Are Implicit Semantic Registers | 2026 | [2607.19139](https://arxiv.org/abs/2607.19139) |
+| Text-to-Image Models Need Less from Text Encoders Than You Think | 2026 | [2606.03715](https://arxiv.org/abs/2606.03715) |
+| Latent Scaffolding (VL splice on Z-Image) | somepago, blog, 2026 | [blog](https://somepago.github.io/posts/latent-scaffolding-series/) |
 
 ---
 

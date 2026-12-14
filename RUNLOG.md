@@ -81,6 +81,7 @@ Example row:
 3. Reset the counters at the start of each run, so two runs never merge into one row.
 4. Never raise from logging. Catch every error, print one line and continue sampling.
 5. Never write outside `output/zld_runs/`. Never read the log back inside the node.
+6. Exceptions, both in comfyui-zld: Speed Error Probe takes the `compute_fraction` of other nodes that logged under its tag **in the same queued prompt** from `runlog.RECENT` (in memory, not from the file). Speed Pareto View is a viewer: it reads `SpeedErrorProbe` rows back from `output/zld_runs/` (only `*.jsonl` files directly in that folder, matched by tag pattern) to draw its plot.
 
 Minimal producer, using comfyui-zld's helper:
 
@@ -135,10 +136,13 @@ def patch(self, model, strength, log_tag=""):
 | Search Recycler | flushed by its host (NR-SMC, Seed Pruning) | — | repairs, repairs_ok | one per repair: sigma, ok, prompt or error |
 | VMG Calibrate | end of calibration | — | w_const, levels, w_min, w_max, unreliable | one per level: sigma, w |
 | LiveSeed Calibrate | end of sample | — | candidates, best_candidate, best/mean_score, pools_in_profile, attention_calls_per_forward, readings_per_candidate | one per candidate: score |
+| Speed Timer | OUTER_SAMPLE | — | sample_s, model_calls, peak_vram_mib | — |
+| Speed Error Probe | when it executes (after sampling) | product of the per-node mean compute_fraction of the other nodes that logged under its tag in this prompt | role, sample_s, model_calls, peak_vram_mib, baseline_s, speedup, latent_* / latent1_* errors, img_*, aud_* (section 9) | — (`notes` extra: why a number is missing) |
 
 ## 7. Security notes
 
 - **Writes:** only `output/zld_runs/<sanitised>.jsonl`, append only, capped at 32 MiB per file. The tag cannot contain a path separator or `..`, and the resolved path is checked. Nothing is written without a tag.
+- **References:** Speed Error Probe writes `output/zld_speedref/<sanitised name>.safetensors` (same name rule and path check as tags) and loads them with safetensors only. A video reference holds the final latent plus up to 16 uint8 frames; audio is stored as float16 (≤ 10 min).
 - **Nothing executes:** rows are plain JSON. No pickle, eval or imports run on either side.
 - **Visibility:** logs live in the output folder, which ComfyUI already serves through `/view` to anyone who can reach the server, just like the generated images and their embedded prompts. Search Recycler rows contain the repaired prompt text. If your server is reachable from other machines (`--listen`), treat the logs as being as public as your outputs.
 - **Disk:** a workflow can create many tags, as it can already save many images. Clear `output/zld_runs/` like any output folder.
@@ -147,3 +151,22 @@ def patch(self, model, strength, log_tag=""):
 ## 8. Versioning
 
 `schema` changes only when an existing field changes meaning. Adding fields, metrics or nodes does not change it.
+
+## 9. Speed / error rows (Speed Error Probe)
+
+The common currency for speed nodes: one `SpeedErrorProbe` row per run, comparing the run with a stored full-compute reference of the same prompt, seed and size (`output/zld_speedref/<name>.safetensors`, tensors only).
+
+| Metric | Meaning | Better |
+|---|---|---|
+| role | `reference` (this run was stored as the reference) or `measure` | — |
+| sample_s, model_calls, peak_vram_mib | from Speed Timer(s) on the same tag in the same prompt, summed over stages (peak = max) | lower |
+| baseline_s, speedup | the reference run's sample_s, and baseline_s / sample_s | higher speedup |
+| latent_rel_l2 | ‖x − x_ref‖ / ‖x_ref‖ on the final latent (first part; `latent1_*` = second part of an AV latent) | lower |
+| latent_cos, latent_psnr | cosine similarity; PSNR over the reference's value range (99 = identical) | higher |
+| latent_low_rel, latent_high_rel | the relative error of the 4×4-average-pooled latent, and of the remainder | lower |
+| latent_worst_frame_rel | worst per-frame relative error (video latents) | lower |
+| img_psnr, img_ssim, img_worst_ssim, img_mad_pct, img_frames | decoded frames (≤ 16 evenly spaced, ≤ 1024 px long side): PSNR (capped at 99), luma SSIM (11-tap Gaussian), worst frame, mean abs diff in % | higher / higher / higher / lower |
+| aud_snr_db, aud_spec_db, aud_seconds | waveform SNR; mean |dB| difference of STFT magnitudes (2048/512) within 80 dB of the loudest bin | higher / lower |
+
+A reference row counts as speedup 1, compute_fraction 1, error 0 on plots. Consumers average a tag's rows (floats averaged, as in section 5).
+

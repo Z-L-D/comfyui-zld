@@ -17,6 +17,7 @@ New nodes carry a NEW badge in the README, and ZLD originals carry a ZLD origina
 - Latent splatting: Prompt Splat (+ Guider, Preview), Flow Splat Consistency, Uncertainty Splat Noise, Splat Tokens.
 - Long video memory: Revisit Memory Bank / Guidance.
 - Code as Pixels: CaP Pause / Re-entry, CaP Edit Latent / Sampler / Composite.
+- Picture and sound prompts (AGPR): VL Splice Encode (Z-Image, Klein), LTX Media Prompt Encode, LTX Split Route, Conduit Gate Probe, AGPR Likeness Score; V2V-Zero Visual Prompt Encode gains template, dropout and norm-match options.
 
 ## Notes
 

@@ -1,0 +1,73 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 398" width="960" height="398" role="img" aria-label="VL Splice Encode: a picture prompt for Z-Image or FLUX.2 Klein wiring">
+<title>VL Splice Encode: a picture prompt for Z-Image or FLUX.2 Klein wiring</title>
+<style>
+svg{--bg:#eef0f4;--grid:#d6dae2;--node:#ffffff;--hdr:#dfe3ea;--line:#c3c9d4;--fg:#1d2230;--muted:#5b6274;--zld:#2f6f5e;--zldhdr:#2f6f5e;--zldfg:#ffffff;--opt:#8a91a2;--wbg:#f2f4f7;--MODEL:#7e57c2;--CLIP:#b58900;--COND:#d9772b;--LATENT:#d6457a;--VAE:#c62828;--IMAGE:#1e78c8;--MASK:#2e8b3e;--NOISE:#6b7a86;--GUIDER:#00897b;--SAMPLER:#9c4fb0;--SIGMAS:#55708a;--AUDIO:#0097a7;--STRING:#8d6e63;--INT:#6d7f3a;--ZLDPROBE:#c2185b}
+@media (prefers-color-scheme: dark){svg{--bg:#1d2027;--grid:#2c3039;--node:#2a2d35;--hdr:#353943;--line:#454a56;--fg:#e6e8ee;--muted:#9aa1b2;--zld:#4fb393;--zldhdr:#24584a;--zldfg:#eafff8;--opt:#7d8494;--wbg:#22252c;--MODEL:#b39ddb;--CLIP:#ffd166;--COND:#f4a261;--LATENT:#ff8fab;--VAE:#ef6b6b;--IMAGE:#64b5f6;--MASK:#81c784;--NOISE:#b0bec5;--GUIDER:#4db6ac;--SAMPLER:#ce93d8;--SIGMAS:#90a4ae;--AUDIO:#4dd0e1;--STRING:#bcaaa4;--INT:#c5d68a;--ZLDPROBE:#f48fb1}}
+text{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif}
+.bg{fill:var(--bg)}.gd{fill:var(--grid)}
+.w{fill:none;stroke-width:2.4;opacity:.92}
+.b{fill:var(--node);stroke:var(--line)}.h{fill:var(--hdr)}
+.tt{font-size:13px;font-weight:600;fill:var(--fg)}
+.p{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:11.5px;fill:var(--fg)}
+.p.o{fill:var(--opt);font-style:italic}
+.nt{font-size:11px;fill:var(--muted)}.cap{font-size:12px;fill:var(--muted)}
+.wb{fill:var(--wbg);stroke:var(--line)}.wn{font-size:10.5px;fill:var(--muted)}.wv{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:10.5px;fill:var(--fg)}
+.k-zld .b{stroke:var(--zld);stroke-width:2}.k-zld .h{fill:var(--zldhdr)}.k-zld .tt{fill:var(--zldfg)}
+.k-opt .b{stroke-dasharray:5 4}
+.d{stroke:var(--node);stroke-width:1.5}
+.w.t-MODEL{stroke:var(--MODEL)}.d.t-MODEL{fill:var(--MODEL)}
+.w.t-CLIP{stroke:var(--CLIP)}.d.t-CLIP{fill:var(--CLIP)}
+.w.t-COND{stroke:var(--COND)}.d.t-COND{fill:var(--COND)}
+.w.t-LATENT{stroke:var(--LATENT)}.d.t-LATENT{fill:var(--LATENT)}
+.w.t-VAE{stroke:var(--VAE)}.d.t-VAE{fill:var(--VAE)}
+.w.t-IMAGE{stroke:var(--IMAGE)}.d.t-IMAGE{fill:var(--IMAGE)}
+.w.t-MASK{stroke:var(--MASK)}.d.t-MASK{fill:var(--MASK)}
+.w.t-NOISE{stroke:var(--NOISE)}.d.t-NOISE{fill:var(--NOISE)}
+.w.t-GUIDER{stroke:var(--GUIDER)}.d.t-GUIDER{fill:var(--GUIDER)}
+.w.t-SAMPLER{stroke:var(--SAMPLER)}.d.t-SAMPLER{fill:var(--SAMPLER)}
+.w.t-SIGMAS{stroke:var(--SIGMAS)}.d.t-SIGMAS{fill:var(--SIGMAS)}
+.w.t-AUDIO{stroke:var(--AUDIO)}.d.t-AUDIO{fill:var(--AUDIO)}
+.w.t-STRING{stroke:var(--STRING)}.d.t-STRING{fill:var(--STRING)}
+.w.t-INT{stroke:var(--INT)}.d.t-INT{fill:var(--INT)}
+.w.t-ZLDPROBE{stroke:var(--ZLDPROBE)}.d.t-ZLDPROBE{fill:var(--ZLDPROBE)}
+</style>
+<defs><pattern id="g" width="20" height="20" patternUnits="userSpaceOnUse"><circle cx="1" cy="1" r="1" class="gd"/></pattern></defs>
+<rect class="bg" x="0" y="0" width="960" height="398" rx="10"/><rect x="0" y="0" width="960" height="398" rx="10" fill="url(#g)"/>
+<path class="w t-CLIP" d="M260,61 C300,61 280,61 320,61"/>
+<path class="w t-IMAGE" d="M260,241 C300,241 280,83 320,83"/>
+<path class="w t-COND" d="M620,61 C660,61 660,61 700,61"/>
+<path class="w t-COND" d="M620,83 C660,83 660,83 700,83"/>
+<g class="n k-core"><rect class="b" x="20" y="20" width="240" height="80" rx="6"/><path class="h" d="M20,46 v-20 a6,6 0 0 1 6,-6 h228 a6,6 0 0 1 6,6 v20 z"/><text class="tt" x="30" y="38">Load CLIP (Z-Image / Klein)</text>
+<circle class="d t-CLIP" cx="260" cy="61.0" r="5"/><text class="p" x="248" y="65.0" text-anchor="end">CLIP</text>
+<text class="nt" x="30" y="90">Qwen3-4B / Qwen3-8B</text>
+</g>
+<g class="n k-core"><rect class="b" x="20" y="200" width="240" height="62" rx="6"/><path class="h" d="M20,226 v-20 a6,6 0 0 1 6,-6 h228 a6,6 0 0 1 6,6 v20 z"/><text class="tt" x="30" y="218">Load Image</text>
+<circle class="d t-IMAGE" cx="260" cy="241.0" r="5"/><text class="p" x="248" y="245.0" text-anchor="end">IMAGE</text>
+</g>
+<g class="n k-zld"><rect class="b" x="320" y="20" width="300" height="358" rx="6"/><path class="h" d="M320,46 v-20 a6,6 0 0 1 6,-6 h288 a6,6 0 0 1 6,6 v20 z"/><text class="tt" x="330" y="38">VL Splice Encode (Z-Image, Klein)</text>
+<circle class="d t-CLIP" cx="320" cy="61.0" r="5"/><text class="p" x="332" y="65.0">clip</text>
+<circle class="d t-IMAGE" cx="320" cy="83.0" r="5"/><text class="p" x="332" y="87.0">image</text>
+<circle class="d t-COND" cx="620" cy="61.0" r="5"/><text class="p" x="608" y="65.0" text-anchor="end">positive</text>
+<circle class="d t-COND" cx="620" cy="83.0" r="5"/><text class="p" x="608" y="87.0" text-anchor="end">negative</text>
+<circle class="d t-STRING" cx="620" cy="105.0" r="5"/><text class="p" x="608" y="109.0" text-anchor="end">report</text>
+<rect class="wb" x="328" y="118" width="284" height="17" rx="8"/><text class="wn" x="336" y="130.5">donor</text><text class="wv" x="604" y="130.5" text-anchor="end">none</text>
+<rect class="wb" x="328" y="138" width="284" height="17" rx="8"/><text class="wn" x="336" y="150.5">mode</text><text class="wv" x="604" y="150.5" text-anchor="end">picture only</text>
+<rect class="wb" x="328" y="158" width="284" height="17" rx="8"/><text class="wn" x="336" y="170.5">prompt</text><text class="wv" x="604" y="170.5" text-anchor="end">—</text>
+<rect class="wb" x="328" y="178" width="284" height="17" rx="8"/><text class="wn" x="336" y="190.5">tap_offset</text><text class="wv" x="604" y="190.5" text-anchor="end">0</text>
+<rect class="wb" x="328" y="198" width="284" height="17" rx="8"/><text class="wn" x="336" y="210.5">rope_mode</text><text class="wv" x="604" y="210.5" text-anchor="end">vl mrope (theta 5e6)</text>
+<rect class="wb" x="328" y="218" width="284" height="17" rx="8"/><text class="wn" x="336" y="230.5">deepstack</text><text class="wv" x="604" y="230.5" text-anchor="end">1.0</text>
+<rect class="wb" x="328" y="238" width="284" height="17" rx="8"/><text class="wn" x="336" y="250.5">keep_template</text><text class="wv" x="604" y="250.5" text-anchor="end">true</text>
+<rect class="wb" x="328" y="258" width="284" height="17" rx="8"/><text class="wn" x="336" y="270.5">visual_dropout</text><text class="wv" x="604" y="270.5" text-anchor="end">0.0</text>
+<rect class="wb" x="328" y="278" width="284" height="17" rx="8"/><text class="wn" x="336" y="290.5">seed</text><text class="wv" x="604" y="290.5" text-anchor="end">0</text>
+<rect class="wb" x="328" y="298" width="284" height="17" rx="8"/><text class="wn" x="336" y="310.5">norm_match</text><text class="wv" x="604" y="310.5" text-anchor="end">off</text>
+<rect class="wb" x="328" y="318" width="284" height="17" rx="8"/><text class="wn" x="336" y="330.5">rescale</text><text class="wv" x="604" y="330.5" text-anchor="end">1.0</text>
+<text class="nt" x="330" y="354">donor: Qwen3-VL-4B (Z-Image, Klein 4B)</text>
+<text class="nt" x="330" y="368">or Qwen3-VL-8B (Klein 9B)</text>
+</g>
+<g class="n k-core"><rect class="b" x="700" y="20" width="240" height="102" rx="6"/><path class="h" d="M700,46 v-20 a6,6 0 0 1 6,-6 h228 a6,6 0 0 1 6,6 v20 z"/><text class="tt" x="710" y="38">KSampler / CFGGuider</text>
+<circle class="d t-COND" cx="700" cy="61.0" r="5"/><text class="p" x="712" y="65.0">positive</text>
+<circle class="d t-COND" cx="700" cy="83.0" r="5"/><text class="p" x="712" y="87.0">negative</text>
+<circle class="d t-LATENT" cx="940" cy="61.0" r="5"/><text class="p" x="928" y="65.0" text-anchor="end">LATENT</text>
+<text class="nt" x="710" y="112">Turbo / distilled: cfg 1</text>
+</g>
+</svg>

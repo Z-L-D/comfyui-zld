@@ -2285,10 +2285,10 @@ class LatentColorSteer:
 class V2VZeroEncode:
     @classmethod
     def INPUT_TYPES(cls):
-        from .cond_tunnel import V2V_MODES, DEFAULT_INSTRUCTION
+        from .cond_tunnel import V2V_MODES, V2V_DEFAULT_MODE, DEFAULT_INSTRUCTION
         return {"required": {
             "clip": ("CLIP", {"tooltip": "A VLM text encoder that accepts images: Qwen-Image 2.1 (Qwen3-VL-8B), H3 (Qwen3-VL), LTX-2 (Gemma 3 12B with its SigLIP tower) or MOSS-Image (Qwen3.5-9B)."}),
-            "mode": (V2V_MODES, {"default": V2V_MODES[0],
+            "mode": (V2V_MODES, {"default": V2V_DEFAULT_MODE,
                 "tooltip": "image states only: just the VLM's states at the image tokens (paper 'image-HS' mode). + reasoning: the VLM describes the image (greedy), and its tokens' states are appended (paper's full mode). full sequence: everything, including the instruction."}),
             "instruction": ("STRING", {"multiline": True, "default": DEFAULT_INSTRUCTION, "tooltip": "Text that goes with the image (the VLM reads it; dropped from the output in the two image modes)."}),
             "reasoning_tokens": ("INT", {"default": 150, "min": 0, "max": 1024, "tooltip": "Reasoning length (paper: 150-200 best). Needs an encoder checkpoint that can generate."}),
@@ -2298,21 +2298,244 @@ class V2VZeroEncode:
             "page_text": ("STRING", {"multiline": True, "default": "", "tooltip": "If no image: render this text as a page and prompt with that (the paper's setting)."}),
             "page_size": ("INT", {"default": 768, "min": 256, "max": 2048, "step": 64}),
             "font_size": ("INT", {"default": 32, "min": 8, "max": 128}),
+            "keep_template": ("BOOLEAN", {"default": False, "tooltip": "Also keep the chat-template rows around the image (not the instruction). They act as attention sinks; dropping them gave the worst artifacts in the Z-Image splice experiments, while V2V-Zero drops them on Qwen-Image. Test both."}),
+            "visual_dropout": ("FLOAT", {"default": 0.0, "min": 0.0, "max": 0.99, "step": 0.01, "tooltip": "Randomly drop this share of the image rows (template rows are never dropped). A diversity knob: 0.75 keeps the subject, 0.85-0.95 reinterprets, 0.99 barely follows the picture."}),
+            "norm_match": (["off", "auto", "manual"], {"default": "off", "tooltip": "Rescale the image embeddings before the language model. auto: match the median norm of the text tokens. manual: multiply by 'rescale' (Conduit Gate Probe suggests a value)."}),
+            "rescale": ("FLOAT", {"default": 1.0, "min": 0.01, "max": 100.0, "step": 0.01, "tooltip": "Factor for norm_match = manual."}),
         }}
 
-    RETURN_TYPES = ("CONDITIONING", "IMAGE")
-    RETURN_NAMES = ("conditioning", "page")
+    RETURN_TYPES = ("CONDITIONING", "IMAGE", "STRING")
+    RETURN_NAMES = ("conditioning", "page", "report")
     FUNCTION = "encode"
     CATEGORY = "ZLD/conditioning"
     DESCRIPTION = "V2V-Zero: prompt a VLM-encoder diffusion model with a picture (or a rendered text page) by using the VLM's own hidden states at the image tokens as the prompt embedding. Works on Qwen-Image 2.1, H3, LTX-2 (Gemma 3) and MOSS-Image (Qwen3.5); LTX-2 and MOSS are our extension of the paper (AGPR-style encoder tunnelling)."
 
-    def encode(self, clip, mode, instruction, reasoning_tokens, seed, image=None, page_text="", page_size=768, font_size=32):
+    def encode(self, clip, mode, instruction, reasoning_tokens, seed, image=None, page_text="", page_size=768, font_size=32,
+               keep_template=False, visual_dropout=0.0, norm_match="off", rescale=1.0):
         from .cond_tunnel import v2v_zero_encode, render_page
         if image is None:
             if not page_text.strip():
                 raise ValueError("V2V-Zero needs an image or page_text")
             image = render_page(page_text, page_size, page_size, font_size)
-        return (v2v_zero_encode(clip, image, instruction, mode, reasoning_tokens, seed), image)
+        rep = []
+        cond = v2v_zero_encode(clip, image, instruction, mode, reasoning_tokens, seed, keep_template, visual_dropout,
+                               _norm_match(norm_match, rescale), rep)
+        return (cond, image, "\n".join(rep) or f"V2V-Zero: {mode}")
+
+
+def _norm_match(mode, rescale):
+    return None if mode == "off" else ("auto" if mode == "auto" else float(rescale))
+
+
+def _text_encoder_files():
+    try:
+        import folder_paths
+        return ["none"] + folder_paths.get_filename_list("text_encoders")
+    except Exception:
+        return ["none"]
+
+
+def _donor_path(name):
+    import folder_paths
+    p = folder_paths.get_full_path("text_encoders", name)
+    if p is None:
+        raise ValueError(f"donor file not found: {name}")
+    return p
+
+
+# :: ==========================================================================
+# :: ==========================================================================
+# ::
+# :: AGPR: Conduit Gate Probe, VL Splice Encode, LTX Media Prompt Encode,
+# ::       LTX Split Route, AGPR Likeness Score
+# ::
+# :: ==========================================================================
+# :: ==========================================================================
+
+class ConduitGateProbe:
+    @classmethod
+    def INPUT_TYPES(cls):
+        from .agpr import ROPE_MODES
+        return {"required": {
+            "clip": ("CLIP", {"tooltip": "The text encoder to test: a VLM encoder (Qwen-Image 2.1, H3, MOSS, LTX-2) or, with a donor, a text-only Qwen3 encoder (Z-Image, Klein)."}),
+            "text": ("STRING", {"multiline": True, "default": "Generate an image that matches this picture.", "tooltip": "Text that goes in with the media, as in the real encode."}),
+            "stall_ratio": ("FLOAT", {"default": 0.25, "min": 0.01, "max": 1.0, "step": 0.01, "tooltip": "A block counts as stalled while the media rows' residual norm is below this share of the text rows'. Our threshold; the paper gives none."}),
+        }, "optional": {
+            "image": ("IMAGE", {"tooltip": "Picture to tunnel."}),
+            "audio": ("AUDIO", {"tooltip": "Sound to tunnel (LTX-2.5's Gemma 4 encoder only)."}),
+            "donor": (_text_encoder_files(), {"default": "none", "tooltip": "Probe the VL splice instead: a Qwen3-VL text encoder file whose vision tower is put in front of this encoder."}),
+            "rope_mode": (ROPE_MODES, {"default": ROPE_MODES[0], "tooltip": "Splice only. Positions for the spliced encoder."}),
+            "deepstack": ("FLOAT", {"default": 1.0, "min": 0.0, "max": 2.0, "step": 0.05, "tooltip": "Splice only. Scale of Qwen3-VL's early-layer DeepStack features (0 = off)."}),
+        }}
+
+    RETURN_TYPES = ("STRING", "FLOAT", "IMAGE")
+    RETURN_NAMES = ("report", "rescale", "chart")
+    FUNCTION = "run"
+    OUTPUT_NODE = True
+    CATEGORY = "ZLD/utils"
+    DESCRIPTION = ("Diagnoses a picture or sound prompt tunnelled through a text encoder: runs one encode and compares, block by "
+                   "block, the residual norm and update size of the media rows against the real text rows. Flags a stall "
+                   "(media residual stuck far below text, as in arXiv 2612.15170) and suggests the rescale factor for norm_match.")
+
+    def run(self, clip, text, stall_ratio, image=None, audio=None, donor="none", rope_mode=None, deepstack=1.0):
+        from . import agpr
+        from .cond_tunnel import _tokenize_with_image
+        if image is None and audio is None:
+            raise ValueError("connect an image or an audio clip")
+        if donor and donor != "none":
+            if image is None:
+                raise ValueError("the splice probe needs an image")
+            from .cond_tunnel import _inner_te
+            visual, _ = agpr.load_donor(_donor_path(donor), _inner_te(clip).transformer.model.config.hidden_size)
+            tokens = agpr.splice_tokens(clip, text, image)
+            with agpr.VLSplice(clip, visual, rope_mode or agpr.ROPE_MODES[0], deepstack):
+                report, rescale, rows, _ = agpr.conduit_probe(clip, tokens, stall_ratio)
+        else:
+            if audio is not None:
+                tokens = agpr.ltx_media_tokens(clip, text, image=image, audio=audio)
+            else:
+                tokens = _tokenize_with_image(clip, text, image)
+            report, rescale, rows, _ = agpr.conduit_probe(clip, tokens, stall_ratio)
+        print("[ZLD][ConduitProbe] " + report.split("\n")[2])
+        return {"ui": {"text": [report]}, "result": (report, rescale, agpr.probe_chart(rows))}
+
+
+class VLSpliceEncode:
+    @classmethod
+    def INPUT_TYPES(cls):
+        from .agpr import ROPE_MODES, SPLICE_MODES
+        return {"required": {
+            "clip": ("CLIP", {"tooltip": "A text-only Qwen3 encoder: Z-Image (Qwen3-4B) or FLUX.2 Klein (Qwen3-4B / Qwen3-8B)."}),
+            "donor": (_text_encoder_files(), {"tooltip": "A Qwen3-VL text encoder file with its vision tower, same width as the clip: Qwen3-VL-4B for Z-Image and Klein 4B (the FIBO 2 or Krea 2 encoder), Qwen3-VL-8B for Klein 9B (the Qwen-Image 2.1 encoder). bf16 / fp16 / fp8 files work; int8 does not."}),
+            "image": ("IMAGE", {"tooltip": "The picture prompt. Several images in a batch become several pictures in one prompt."}),
+            "mode": (SPLICE_MODES, {"default": SPLICE_MODES[0], "tooltip": "picture only: the picture is the whole prompt. picture + prompt: the picture and your text in one sequence (the text can see the picture)."}),
+            "prompt": ("STRING", {"multiline": True, "default": "", "tooltip": "Text for 'picture + prompt'."}),
+            "tap_offset": ("INT", {"default": 0, "min": -30, "max": 0, "tooltip": "Z-Image only: read this many layers before the native tap. 0 = native (reliable); about -10 (the blog's layer 24) keeps less pixel detail and gives more variation; earlier than about -26 gives artifacts."}),
+            "rope_mode": (ROPE_MODES, {"default": ROPE_MODES[0], "tooltip": "Positions of the spliced encoder. vl mrope (theta 5e6): Qwen3-VL's own 3-D positions and frequency base. vl mrope (base theta): 3-D positions at the base model's base. flat 1-D: plain text positions. Untested which is best; that is the experiment."}),
+            "deepstack": ("FLOAT", {"default": 1.0, "min": 0.0, "max": 2.0, "step": 0.05, "tooltip": "Qwen3-VL adds vision features into the first language layers at the image positions. 1 = as Qwen3-VL does, 0 = off (the base layers never saw them)."}),
+            "keep_template": ("BOOLEAN", {"default": True, "tooltip": "Keep the chat-template rows (attention sinks). On by default: removing them gave the worst artifacts on Z-Image."}),
+            "visual_dropout": ("FLOAT", {"default": 0.0, "min": 0.0, "max": 0.99, "step": 0.01, "tooltip": "Drop this share of the image rows at random. 0.75 keeps the subject with more variety, 0.85-0.95 reinterprets loosely."}),
+            "seed": ("INT", {"default": 0, "min": 0, "max": 0xffffffffffffffff, "tooltip": "Seed of the dropout."}),
+            "norm_match": (["off", "auto", "manual"], {"default": "off", "tooltip": "Rescale the image embeddings before the language model: auto matches the median text-token norm, manual uses 'rescale'."}),
+            "rescale": ("FLOAT", {"default": 1.0, "min": 0.01, "max": 100.0, "step": 0.01}),
+        }, "optional": {
+            "make_negative": ("BOOLEAN", {"default": False, "tooltip": "Also encode a blank grey picture through the same splice as the negative (same length and template). Off: the negative is the empty text prompt."}),
+        }}
+
+    RETURN_TYPES = ("CONDITIONING", "CONDITIONING", "STRING")
+    RETURN_NAMES = ("positive", "negative", "report")
+    FUNCTION = "encode"
+    CATEGORY = "ZLD/conditioning"
+    DESCRIPTION = ("AGPR for text-only Qwen3 encoders (Z-Image, FLUX.2 Klein): puts a donor Qwen3-VL vision tower in front of the "
+                   "generator's own language model, so a picture becomes a prompt with no adapter and no training. The generator "
+                   "keeps reading exactly the layers it was trained on.")
+
+    def encode(self, clip, donor, image, mode, prompt, tap_offset, rope_mode, deepstack, keep_template, visual_dropout, seed,
+               norm_match, rescale, make_negative=False):
+        from . import agpr
+        if donor == "none":
+            raise ValueError("pick a Qwen3-VL donor file")
+        path = _donor_path(donor)
+        nm = _norm_match(norm_match, rescale)
+        pos, rep = agpr.vl_splice_encode(clip, path, image, prompt, mode, tap_offset, rope_mode, deepstack, keep_template,
+                                         visual_dropout, seed, nm)
+        if make_negative:
+            grey = torch.full_like(image[:1], 0.5)
+            neg, _ = agpr.vl_splice_encode(clip, path, grey, "", "picture only", tap_offset, rope_mode, deepstack, keep_template,
+                                           0.0, seed, nm)
+        else:
+            neg = clip.encode_from_tokens_scheduled(clip.tokenize(""))
+        return (pos, neg, rep)
+
+
+class LTXMediaPromptEncode:
+    @classmethod
+    def INPUT_TYPES(cls):
+        from .agpr import LTX_KEEP
+        return {"required": {
+            "clip": ("CLIP", {"tooltip": "LTX-2.x text encoder. Gemma 4 (LTX-2.5) takes images, video and audio; Gemma 3 (LTX-2.0 / 2.3) takes images."}),
+            "prompt": ("STRING", {"multiline": True, "default": "", "tooltip": "Text that goes in with the media."}),
+            "keep": (LTX_KEEP, {"default": LTX_KEEP[0], "tooltip": "full sequence: text, template and media rows. media + template: drop your text rows. media only: just the media rows."}),
+            "visual_dropout": ("FLOAT", {"default": 0.0, "min": 0.0, "max": 0.99, "step": 0.01, "tooltip": "Drop this share of the image / video rows at random (audio rows are kept)."}),
+            "seed": ("INT", {"default": 0, "min": 0, "max": 0xffffffffffffffff}),
+            "norm_match": (["off", "auto", "manual"], {"default": "off"}),
+            "rescale": ("FLOAT", {"default": 1.0, "min": 0.01, "max": 100.0, "step": 0.01}),
+            "fps": ("FLOAT", {"default": 24.0, "min": 1.0, "max": 120.0, "step": 0.5, "tooltip": "Frame rate of the video input (the encoder samples it at 1 frame per second)."}),
+        }, "optional": {
+            "image": ("IMAGE", {"tooltip": "Picture prompt."}),
+            "video": ("IMAGE", {"tooltip": "Video prompt as a frame batch (Gemma 4 only)."}),
+            "audio": ("AUDIO", {"tooltip": "Sound prompt (Gemma 4 only): a reference clip whose character should carry into the soundtrack."}),
+        }}
+
+    RETURN_TYPES = ("CONDITIONING", "STRING")
+    RETURN_NAMES = ("conditioning", "report")
+    FUNCTION = "encode"
+    CATEGORY = "ZLD/conditioning"
+    DESCRIPTION = ("AGPR for LTX-2.x: encodes a picture, a video clip or a sound clip through LTX's own Gemma text encoder, "
+                   "with or without text. Feed it to LTX Split Route to send a sound prompt to the audio stream only.")
+
+    def encode(self, clip, prompt, keep, visual_dropout, seed, norm_match, rescale, fps, image=None, video=None, audio=None):
+        from . import agpr
+        cond, rep = agpr.ltx_media_encode(clip, prompt, keep, image, video, audio, fps, visual_dropout, seed,
+                                          _norm_match(norm_match, rescale))
+        return (cond, rep)
+
+
+class LTXSplitRoute:
+    @classmethod
+    def INPUT_TYPES(cls):
+        return {"required": {
+            "model": ("MODEL", {"tooltip": "The LTX-2.x model (its caption connectors are run here)."}),
+            "video_positive": ("CONDITIONING", {"tooltip": "Conditioning for the picture, e.g. your text prompt (or text + image)."}),
+            "audio_positive": ("CONDITIONING", {"tooltip": "Conditioning for the soundtrack, e.g. LTX Media Prompt Encode with a sound clip."}),
+        }}
+
+    RETURN_TYPES = ("CONDITIONING", "STRING")
+    RETURN_NAMES = ("positive", "report")
+    FUNCTION = "route"
+    CATEGORY = "ZLD/conditioning"
+    DESCRIPTION = ("LTX-2.x projects its text encoder into separate video and audio streams. This builds a positive whose video "
+                   "stream comes from one conditioning and whose audio stream comes from another, so a sound prompt steers only "
+                   "the soundtrack and a picture prompt only the picture. Put LTXV Conditioning after it as usual.")
+
+    def route(self, model, video_positive, audio_positive):
+        from . import agpr
+        cond, rep = agpr.split_route(model, video_positive, audio_positive)
+        return (cond, rep)
+
+
+class AGPRLikenessScore:
+    @classmethod
+    def INPUT_TYPES(cls):
+        return {"required": {
+            "image": ("IMAGE", {"tooltip": "Generated image or video frames."}),
+            "reference": ("IMAGE", {"tooltip": "The picture used as the prompt."}),
+        }, "optional": {
+            "clip_vision": ("CLIP_VISION", {"tooltip": "Optional: adds an embedding similarity (any CLIP / SigLIP vision model). Without it only the model-free scores are given."}),
+            "log_tag": _log_tag_input(),
+        }}
+
+    RETURN_TYPES = ("IMAGE", "FLOAT", "STRING")
+    RETURN_NAMES = ("image", "score", "report")
+    FUNCTION = "run"
+    OUTPUT_NODE = True
+    CATEGORY = "ZLD/utils"
+    DESCRIPTION = ("Scores how much a result looks like its picture prompt: structure (cosine of small luma thumbnails), colour "
+                   "(histogram overlap) and, with a vision model, embedding similarity. Logs a row for the comfy-compare AGPR suite.")
+
+    def run(self, image, reference, clip_vision=None, log_tag=""):
+        from . import agpr
+        from . import runlog
+        struct, colour = agpr.pixel_likeness(image, reference)
+        metrics = {"likeness_structure": struct, "likeness_colour": colour}
+        score = 0.5 * (struct + colour)
+        if clip_vision is not None:
+            emb = agpr.clip_likeness(clip_vision, image, reference)
+            metrics["likeness_embed"] = emb
+            score = emb
+        head = "likeness " + ", ".join(f"{k.split('_')[1]} {v:.3f}" for k, v in metrics.items())
+        runlog.emit(log_tag, "AGPRLikenessScore", headline=head, metrics=metrics)
+        return {"ui": {"text": [head]}, "result": (image, float(score), head)}
 
 
 # :: ==========================================================================
@@ -4153,6 +4376,11 @@ NODE_CLASS_MAPPINGS = {
     "AVAttentionTriangle": AVAttentionTriangle,      # LTX-2 / H3
     "LatentColorSteer": LatentColorSteer,
     "V2VZeroEncode": V2VZeroEncode,
+    "ConduitGateProbe": ConduitGateProbe,
+    "VLSpliceEncode": VLSpliceEncode,
+    "LTXMediaPromptEncode": LTXMediaPromptEncode,
+    "LTXSplitRoute": LTXSplitRoute,
+    "AGPRLikenessScore": AGPRLikenessScore,
     "IntermediateLayerTextEncode": IntermediateLayerTextEncode,
     "VicoEditGuider": VicoEditGuider,
     "DivideDenoiseGuider": DivideDenoiseGuider,
@@ -4240,6 +4468,11 @@ NODE_DISPLAY_NAME_MAPPINGS = {
     "AVAttentionTriangle": "AV Attention Triangle",
     "LatentColorSteer": "Latent Color Steer (LCS)",
     "V2VZeroEncode": "V2V-Zero Visual Prompt Encode",
+    "ConduitGateProbe": "Conduit Gate Probe",
+    "VLSpliceEncode": "VL Splice Encode (Z-Image, Klein)",
+    "LTXMediaPromptEncode": "LTX Media Prompt Encode",
+    "LTXSplitRoute": "LTX Split Route",
+    "AGPRLikenessScore": "AGPR Likeness Score",
     "IntermediateLayerTextEncode": "Intermediate-Layer Text Encode",
     "VicoEditGuider": "VicoEdit Guider",
     "DivideDenoiseGuider": "Divide-and-Denoise Guider",
@@ -5760,3 +5993,100 @@ NODE_CLASS_MAPPINGS["SurfShotReproject"] = SurfShotReproject
 NODE_DISPLAY_NAME_MAPPINGS["SurfShotReproject"] = "SurfShot Reproject"
 NODE_CLASS_MAPPINGS["SurfShotInitNoise"] = SurfShotInitNoise
 NODE_DISPLAY_NAME_MAPPINGS["SurfShotInitNoise"] = "SurfShot Init Noise"
+
+
+# :: Speed measurement (Phase 0): Speed Timer, Speed Error Probe, Speed Pareto View ------------------------------
+
+class SpeedTimer:
+    @classmethod
+    def INPUT_TYPES(cls):
+        return {"required": {
+            "model": ("MODEL", {"tooltip": "Put this last in the model chain, right before the sampler or guider, after every speed node."}),
+        }, "optional": {
+            "log_tag": _log_tag_input(" Use the same tag on the Speed Error Probe and on the speed nodes you are measuring."),
+            "label": ("STRING", {"default": "", "tooltip": "Optional name printed with the timing, e.g. 'stage 1'."}),
+        }}
+
+    RETURN_TYPES = ("MODEL",)
+    FUNCTION = "patch"
+    CATEGORY = "ZLD/utils"
+    DESCRIPTION = ("Times every sampling run on this model: wall time with a GPU sync at both ends, number of diffusion-model "
+                   "calls and peak VRAM. A Speed Error Probe with the same log_tag in the same prompt picks the numbers up "
+                   "(two-stage workflows: put a timer on both stages, the probe adds them). Changes nothing in the output.")
+
+    def patch(self, model, log_tag="", label=""):
+        from .speed_probe import attach_timer
+        return (attach_timer(model, log_tag, label),)
+
+
+class SpeedErrorProbe:
+    @classmethod
+    def INPUT_TYPES(cls):
+        return {"required": {
+            "samples": ("LATENT", {"tooltip": "The sampler's final latent."}),
+            "reference_name": ("STRING", {"default": "", "tooltip": "Name of the full-compute reference for this prompt + seed + size, "
+                                          "e.g. h3.fox.s42. Stored in output/zld_speedref/<name>.safetensors (letters, digits, . _ - only)."}),
+            "mode": (["auto", "store_reference", "measure"], {"default": "auto", "tooltip":
+                     "auto: store this result as the reference if none exists under the name, otherwise measure against it. "
+                     "store_reference: (over)write the reference with this result (run with every speed node bypassed). "
+                     "measure: only compare."}),
+        }, "optional": {
+            "reference": ("LATENT", {"tooltip": "Compare against this latent directly instead of a stored reference (latent numbers only)."}),
+            "images": ("IMAGE", {"tooltip": "Decoded image or video frames. Adds PSNR / SSIM / mean abs diff and an error map in pixels. Up to 16 evenly spaced frames are compared."}),
+            "audio": ("AUDIO", {"tooltip": "Decoded audio. Adds SNR and spectral difference (dB)."}),
+            "log_tag": _log_tag_input(" One tag per setting you test: the Pareto View plots one point per tag."),
+        }}
+
+    RETURN_TYPES = ("LATENT", "IMAGE", "STRING")
+    RETURN_NAMES = ("samples", "error_map", "report")
+    FUNCTION = "run"
+    OUTPUT_NODE = True
+    CATEGORY = "ZLD/utils"
+    DESCRIPTION = ("Measures how far a sped-up result is from the full-compute result of the same prompt and seed: latent relative "
+                   "error (overall, low and high frequency, worst frame), image PSNR/SSIM and audio SNR, plus the speed-up from "
+                   "Speed Timer and the combined compute fraction of the speed nodes logging under the same tag. One row per run "
+                   "goes to output/zld_runs/<tag>.jsonl for Speed Pareto View and the comfy-compare runner.")
+
+    def run(self, samples, reference_name, mode, reference=None, images=None, audio=None, log_tag=""):
+        from .speed_probe import run_probe
+        emap, report, _ = run_probe(samples, reference_name, mode, reference, images, audio, log_tag)
+        return {"ui": {"text": [report]}, "result": (samples, emap, report)}
+
+
+class SpeedParetoView:
+    @classmethod
+    def INPUT_TYPES(cls):
+        from .speed_probe import AXES
+        return {"required": {
+            "tags": ("STRING", {"default": "", "multiline": True, "tooltip": "Log tags to plot, one per line or comma separated. "
+                                "* and ? wildcards work, e.g. h3.* . Each tag is one point (its runs are averaged)."}),
+            "x_axis": (list(AXES), {"default": "speedup"}),
+            "y_axis": (list(AXES), {"default": "latent_rel_l2"}),
+            "last_runs": ("INT", {"default": 0, "min": 0, "max": 10000, "tooltip": "Average only each tag's last n runs. 0 = all."}),
+        }}
+
+    RETURN_TYPES = ("IMAGE", "STRING")
+    RETURN_NAMES = ("plot", "table")
+    FUNCTION = "run"
+    OUTPUT_NODE = True
+    CATEGORY = "ZLD/utils"
+    DESCRIPTION = ("Plots speed against error for every tagged setting the Speed Error Probe has logged, and marks the Pareto "
+                   "front: settings that no other setting beats on both axes. Reads output/zld_runs/ only.")
+
+    @classmethod
+    def IS_CHANGED(cls, **kw):
+        return float("nan")
+
+    def run(self, tags, x_axis, y_axis, last_runs):
+        from .speed_probe import pareto_view
+        img, table = pareto_view(tags, x_axis, y_axis, last_runs)
+        print(table)
+        return {"ui": {"text": [table]}, "result": (img, table)}
+
+
+NODE_CLASS_MAPPINGS["SpeedTimer"] = SpeedTimer
+NODE_DISPLAY_NAME_MAPPINGS["SpeedTimer"] = "Speed Timer"
+NODE_CLASS_MAPPINGS["SpeedErrorProbe"] = SpeedErrorProbe
+NODE_DISPLAY_NAME_MAPPINGS["SpeedErrorProbe"] = "Speed Error Probe"
+NODE_CLASS_MAPPINGS["SpeedParetoView"] = SpeedParetoView
+NODE_DISPLAY_NAME_MAPPINGS["SpeedParetoView"] = "Speed Pareto View"
