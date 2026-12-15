@@ -1,0 +1,945 @@
+{
+  "id": "bfbf9a5a-76e1-4200-af4b-1e412c5edbe1",
+  "revision": 0,
+  "last_node_id": 17,
+  "last_link_id": 18,
+  "nodes": [
+    {
+      "id": 1,
+      "type": "UNETLoader",
+      "pos": [
+        0,
+        30
+      ],
+      "size": [
+        270,
+        82
+      ],
+      "flags": {},
+      "order": 0,
+      "mode": 0,
+      "properties": {
+        "Node name for S&R": "UNETLoader"
+      },
+      "inputs": [],
+      "outputs": [
+        {
+          "name": "MODEL",
+          "type": "MODEL",
+          "links": [
+            3,
+            14
+          ]
+        }
+      ],
+      "title": "Load model",
+      "widgets_values": [
+        "diffusion_model.safetensors",
+        "default"
+      ],
+      "widgets_values_named": {
+        "unet_name": "diffusion_model.safetensors",
+        "weight_dtype": "default"
+      }
+    },
+    {
+      "id": 2,
+      "type": "CLIPLoader",
+      "pos": [
+        0,
+        182
+      ],
+      "size": [
+        270,
+        106
+      ],
+      "flags": {},
+      "order": 1,
+      "mode": 0,
+      "properties": {
+        "Node name for S&R": "CLIPLoader"
+      },
+      "inputs": [],
+      "outputs": [
+        {
+          "name": "CLIP",
+          "type": "CLIP",
+          "links": [
+            1,
+            2,
+            17
+          ]
+        }
+      ],
+      "title": "Load text encoder",
+      "widgets_values": [
+        "text_encoder.safetensors",
+        "stable_diffusion",
+        "default"
+      ],
+      "widgets_values_named": {
+        "clip_name": "text_encoder.safetensors",
+        "type": "stable_diffusion",
+        "device": "default"
+      }
+    },
+    {
+      "id": 3,
+      "type": "CLIPTextEncode",
+      "pos": [
+        470,
+        30
+      ],
+      "size": [
+        400,
+        160
+      ],
+      "flags": {},
+      "order": 10,
+      "mode": 0,
+      "properties": {
+        "Node name for S&R": "CLIPTextEncode"
+      },
+      "inputs": [
+        {
+          "name": "clip",
+          "type": "CLIP",
+          "link": 1
+        }
+      ],
+      "outputs": [
+        {
+          "name": "CONDITIONING",
+          "type": "CONDITIONING",
+          "links": [
+            4
+          ]
+        }
+      ],
+      "widgets_values": [
+        "a red fox standing in fresh snow at sunrise, detailed fur, soft golden light"
+      ],
+      "widgets_values_named": {
+        "text": "a red fox standing in fresh snow at sunrise, detailed fur, soft golden light"
+      }
+    },
+    {
+      "id": 4,
+      "type": "CLIPTextEncode",
+      "pos": [
+        470,
+        260
+      ],
+      "size": [
+        400,
+        160
+      ],
+      "flags": {},
+      "order": 11,
+      "mode": 0,
+      "properties": {
+        "Node name for S&R": "CLIPTextEncode"
+      },
+      "inputs": [
+        {
+          "name": "clip",
+          "type": "CLIP",
+          "link": 2
+        }
+      ],
+      "outputs": [
+        {
+          "name": "CONDITIONING",
+          "type": "CONDITIONING",
+          "links": [
+            5
+          ]
+        }
+      ],
+      "widgets_values": [
+        "blurry, low quality, distorted, watermark"
+      ],
+      "widgets_values_named": {
+        "text": "blurry, low quality, distorted, watermark"
+      }
+    },
+    {
+      "id": 5,
+      "type": "OrderedEventsGuider",
+      "pos": [
+        940,
+        30
+      ],
+      "size": [
+        400,
+        244
+      ],
+      "flags": {},
+      "order": 13,
+      "mode": 0,
+      "properties": {
+        "Node name for S&R": "OrderedEventsGuider"
+      },
+      "inputs": [
+        {
+          "name": "model",
+          "type": "MODEL",
+          "link": 3
+        },
+        {
+          "name": "clip",
+          "type": "CLIP",
+          "link": 17
+        },
+        {
+          "name": "positive",
+          "type": "CONDITIONING",
+          "link": 4
+        },
+        {
+          "name": "negative",
+          "type": "CONDITIONING",
+          "link": 5
+        }
+      ],
+      "outputs": [
+        {
+          "name": "GUIDER",
+          "type": "GUIDER",
+          "links": [
+            10
+          ]
+        }
+      ],
+      "widgets_values": [
+        "door / walk in / sit",
+        4,
+        0.1,
+        0.06,
+        0.3
+      ],
+      "widgets_values_named": {
+        "events": "door / walk in / sit",
+        "cfg": 4,
+        "overlap": 0.1,
+        "soft": 0.06,
+        "global_weight": 0.3
+      }
+    },
+    {
+      "id": 6,
+      "type": "RandomNoise",
+      "pos": [
+        940,
+        344
+      ],
+      "size": [
+        270,
+        82
+      ],
+      "flags": {},
+      "order": 2,
+      "mode": 0,
+      "properties": {
+        "Node name for S&R": "RandomNoise"
+      },
+      "inputs": [],
+      "outputs": [
+        {
+          "name": "NOISE",
+          "type": "NOISE",
+          "links": [
+            9
+          ]
+        }
+      ],
+      "widgets_values": [
+        0,
+        "randomize"
+      ],
+      "widgets_values_named": {
+        "noise_seed": 0,
+        "control_after_generate": "randomize"
+      }
+    },
+    {
+      "id": 7,
+      "type": "KSamplerSelect",
+      "pos": [
+        0,
+        358
+      ],
+      "size": [
+        270,
+        58
+      ],
+      "flags": {},
+      "order": 3,
+      "mode": 0,
+      "properties": {
+        "Node name for S&R": "KSamplerSelect"
+      },
+      "inputs": [],
+      "outputs": [
+        {
+          "name": "SAMPLER",
+          "type": "SAMPLER",
+          "links": [
+            6
+          ]
+        }
+      ],
+      "widgets_values": [
+        "euler"
+      ],
+      "widgets_values_named": {
+        "sampler_name": "euler"
+      }
+    },
+    {
+      "id": 8,
+      "type": "BasicScheduler",
+      "pos": [
+        470,
+        490
+      ],
+      "size": [
+        270,
+        106
+      ],
+      "flags": {},
+      "order": 9,
+      "mode": 0,
+      "properties": {
+        "Node name for S&R": "BasicScheduler"
+      },
+      "inputs": [
+        {
+          "name": "model",
+          "type": "MODEL",
+          "link": 14
+        }
+      ],
+      "outputs": [
+        {
+          "name": "SIGMAS",
+          "type": "SIGMAS",
+          "links": [
+            12
+          ]
+        }
+      ],
+      "widgets_values": [
+        "simple",
+        20,
+        1
+      ],
+      "widgets_values_named": {
+        "scheduler": "simple",
+        "steps": 20,
+        "denoise": 1
+      }
+    },
+    {
+      "id": 9,
+      "type": "EmptyLatentImage",
+      "pos": [
+        940,
+        496
+      ],
+      "size": [
+        270,
+        106
+      ],
+      "flags": {},
+      "order": 4,
+      "mode": 0,
+      "properties": {
+        "Node name for S&R": "EmptyLatentImage"
+      },
+      "inputs": [],
+      "outputs": [
+        {
+          "name": "LATENT",
+          "type": "LATENT",
+          "links": [
+            13
+          ]
+        }
+      ],
+      "title": "Empty Latent",
+      "widgets_values": [
+        1024,
+        1024,
+        1
+      ],
+      "widgets_values_named": {
+        "width": 1024,
+        "height": 1024,
+        "batch_size": 1
+      }
+    },
+    {
+      "id": 10,
+      "type": "SeedPruningSampler",
+      "pos": [
+        470,
+        666
+      ],
+      "size": [
+        352.706640625,
+        346
+      ],
+      "flags": {},
+      "order": 12,
+      "mode": 0,
+      "properties": {
+        "Node name for S&R": "SeedPruningSampler"
+      },
+      "inputs": [
+        {
+          "name": "sampler",
+          "type": "SAMPLER",
+          "link": 6
+        },
+        {
+          "name": "vae",
+          "shape": 7,
+          "type": "VAE",
+          "link": null
+        },
+        {
+          "name": "clip_vision",
+          "shape": 7,
+          "type": "CLIP_VISION",
+          "link": null
+        },
+        {
+          "name": "reference_image",
+          "shape": 7,
+          "type": "IMAGE",
+          "link": null
+        },
+        {
+          "name": "recycler",
+          "shape": 7,
+          "type": "ZLD_RECYCLER",
+          "link": 8
+        },
+        {
+          "name": "motion_gate",
+          "shape": 7,
+          "type": "ZLD_MOTION_GATE",
+          "link": null
+        },
+        {
+          "name": "custom_scorer",
+          "shape": 7,
+          "type": "ZLD_SCORER",
+          "link": 7
+        }
+      ],
+      "outputs": [
+        {
+          "name": "SAMPLER",
+          "type": "SAMPLER",
+          "links": [
+            11
+          ]
+        }
+      ],
+      "widgets_values": [
+        8,
+        "PSP (25% / 50%)",
+        0.5,
+        "latent detail",
+        0,
+        true,
+        "default",
+        256
+      ],
+      "widgets_values_named": {
+        "candidates": 8,
+        "schedule": "PSP (25% / 50%)",
+        "keep_ratio": 0.5,
+        "scorer": "latent detail",
+        "cache_threshold": 0,
+        "commit": true,
+        "liveseed_profile": "default",
+        "query_rows": 256
+      }
+    },
+    {
+      "id": 11,
+      "type": "EventOrderVerifier",
+      "pos": [
+        0,
+        486
+      ],
+      "size": [
+        400,
+        256
+      ],
+      "flags": {},
+      "order": 5,
+      "mode": 0,
+      "properties": {
+        "Node name for S&R": "EventOrderVerifier"
+      },
+      "inputs": [
+        {
+          "name": "clip",
+          "shape": 7,
+          "type": "CLIP",
+          "link": null
+        }
+      ],
+      "outputs": [
+        {
+          "name": "ZLD_SCORER",
+          "type": "ZLD_SCORER",
+          "links": [
+            7
+          ]
+        }
+      ],
+      "widgets_values": [
+        0.6,
+        1,
+        1,
+        0.5,
+        4,
+        0,
+        "randomize",
+        ""
+      ],
+      "widgets_values_named": {
+        "probe_sigma": 0.6,
+        "probes": 1,
+        "order_weight": 1,
+        "coverage_weight": 0.5,
+        "sharpness": 4,
+        "seed": 0,
+        "control_after_generate": "randomize",
+        "events": ""
+      }
+    },
+    {
+      "id": 12,
+      "type": "SearchRecycler",
+      "pos": [
+        0,
+        812
+      ],
+      "size": [
+        400,
+        296
+      ],
+      "flags": {},
+      "order": 6,
+      "mode": 0,
+      "properties": {
+        "Node name for S&R": "SearchRecycler"
+      },
+      "inputs": [
+        {
+          "name": "repair_positive",
+          "shape": 7,
+          "type": "CONDITIONING",
+          "link": null
+        },
+        {
+          "name": "clip",
+          "shape": 7,
+          "type": "CLIP",
+          "link": null
+        },
+        {
+          "name": "vae",
+          "shape": 7,
+          "type": "VAE",
+          "link": null
+        }
+      ],
+      "outputs": [
+        {
+          "name": "ZLD_RECYCLER",
+          "type": "ZLD_RECYCLER",
+          "links": [
+            8
+          ]
+        }
+      ],
+      "widgets_values": [
+        1,
+        "VLM repair",
+        "",
+        160,
+        0.5,
+        1,
+        true,
+        ""
+      ],
+      "widgets_values_named": {
+        "count": 1,
+        "mode": "VLM repair",
+        "prompt": "",
+        "max_tokens": 160,
+        "sigma_split": 0.5,
+        "steer_k": 1,
+        "event_repair": true,
+        "log_tag": ""
+      }
+    },
+    {
+      "id": 13,
+      "type": "SamplerCustomAdvanced",
+      "pos": [
+        1410,
+        30
+      ],
+      "size": [
+        212.3638671875,
+        106
+      ],
+      "flags": {},
+      "order": 14,
+      "mode": 0,
+      "properties": {
+        "Node name for S&R": "SamplerCustomAdvanced"
+      },
+      "inputs": [
+        {
+          "name": "noise",
+          "type": "NOISE",
+          "link": 9
+        },
+        {
+          "name": "guider",
+          "type": "GUIDER",
+          "link": 10
+        },
+        {
+          "name": "sampler",
+          "type": "SAMPLER",
+          "link": 11
+        },
+        {
+          "name": "sigmas",
+          "type": "SIGMAS",
+          "link": 12
+        },
+        {
+          "name": "latent_image",
+          "type": "LATENT",
+          "link": 13
+        }
+      ],
+      "outputs": [
+        {
+          "name": "output",
+          "type": "LATENT",
+          "links": [
+            15
+          ]
+        },
+        {
+          "name": "denoised_output",
+          "type": "LATENT",
+          "links": null
+        }
+      ]
+    },
+    {
+      "id": 14,
+      "type": "VAELoader",
+      "pos": [
+        1410,
+        206
+      ],
+      "size": [
+        270,
+        58
+      ],
+      "flags": {},
+      "order": 7,
+      "mode": 0,
+      "properties": {
+        "Node name for S&R": "VAELoader"
+      },
+      "inputs": [],
+      "outputs": [
+        {
+          "name": "VAE",
+          "type": "VAE",
+          "links": [
+            16
+          ]
+        }
+      ],
+      "widgets_values": [
+        "vae.safetensors"
+      ],
+      "widgets_values_named": {
+        "vae_name": "vae.safetensors"
+      }
+    },
+    {
+      "id": 15,
+      "type": "VAEDecode",
+      "pos": [
+        1750,
+        30
+      ],
+      "size": [
+        140,
+        46
+      ],
+      "flags": {},
+      "order": 15,
+      "mode": 0,
+      "properties": {
+        "Node name for S&R": "VAEDecode"
+      },
+      "inputs": [
+        {
+          "name": "samples",
+          "type": "LATENT",
+          "link": 15
+        },
+        {
+          "name": "vae",
+          "type": "VAE",
+          "link": 16
+        }
+      ],
+      "outputs": [
+        {
+          "name": "IMAGE",
+          "type": "IMAGE",
+          "links": [
+            18
+          ]
+        }
+      ]
+    },
+    {
+      "id": 16,
+      "type": "PreviewImage",
+      "pos": [
+        1960,
+        30
+      ],
+      "size": [
+        140,
+        26
+      ],
+      "flags": {},
+      "order": 16,
+      "mode": 0,
+      "properties": {
+        "Node name for S&R": "PreviewImage"
+      },
+      "inputs": [
+        {
+          "name": "images",
+          "type": "IMAGE",
+          "link": 18
+        }
+      ],
+      "outputs": [
+        {
+          "name": "images",
+          "type": "IMAGE",
+          "links": null
+        }
+      ]
+    },
+    {
+      "id": 17,
+      "type": "MarkdownNote",
+      "pos": [
+        -500,
+        30
+      ],
+      "size": [
+        440,
+        300
+      ],
+      "flags": {},
+      "order": 8,
+      "mode": 0,
+      "properties": {},
+      "inputs": [],
+      "outputs": [],
+      "title": "About this workflow",
+      "widgets_values": [
+        "### Event Order Verifier\n*Event Order Verifier with Seed Pruning*\n\nExample workflow from **ZLD Nodes** (comfyui-zld).\n\nThe loader nodes hold placeholder file names. Pick your own model, text encoder and VAE files before you run it, and swap the empty latent for the one your model uses.\n\nEvery control is explained in the README: [Event Order Verifier](https://github.com/Z-L-D/comfyui-zld#event-order-verifier)"
+      ],
+      "widgets_values_named": {
+        "text": "### Event Order Verifier\n*Event Order Verifier with Seed Pruning*\n\nExample workflow from **ZLD Nodes** (comfyui-zld).\n\nThe loader nodes hold placeholder file names. Pick your own model, text encoder and VAE files before you run it, and swap the empty latent for the one your model uses.\n\nEvery control is explained in the README: [Event Order Verifier](https://github.com/Z-L-D/comfyui-zld#event-order-verifier)"
+      },
+      "color": "#432",
+      "bgcolor": "#653"
+    }
+  ],
+  "links": [
+    [
+      1,
+      2,
+      0,
+      3,
+      0,
+      "CLIP"
+    ],
+    [
+      2,
+      2,
+      0,
+      4,
+      0,
+      "CLIP"
+    ],
+    [
+      3,
+      1,
+      0,
+      5,
+      0,
+      "MODEL"
+    ],
+    [
+      4,
+      3,
+      0,
+      5,
+      2,
+      "CONDITIONING"
+    ],
+    [
+      5,
+      4,
+      0,
+      5,
+      3,
+      "CONDITIONING"
+    ],
+    [
+      6,
+      7,
+      0,
+      10,
+      0,
+      "SAMPLER"
+    ],
+    [
+      7,
+      11,
+      0,
+      10,
+      6,
+      "ZLD_SCORER"
+    ],
+    [
+      8,
+      12,
+      0,
+      10,
+      4,
+      "ZLD_RECYCLER"
+    ],
+    [
+      9,
+      6,
+      0,
+      13,
+      0,
+      "NOISE"
+    ],
+    [
+      10,
+      5,
+      0,
+      13,
+      1,
+      "GUIDER"
+    ],
+    [
+      11,
+      10,
+      0,
+      13,
+      2,
+      "SAMPLER"
+    ],
+    [
+      12,
+      8,
+      0,
+      13,
+      3,
+      "SIGMAS"
+    ],
+    [
+      13,
+      9,
+      0,
+      13,
+      4,
+      "LATENT"
+    ],
+    [
+      14,
+      1,
+      0,
+      8,
+      0,
+      "MODEL"
+    ],
+    [
+      15,
+      13,
+      0,
+      15,
+      0,
+      "LATENT"
+    ],
+    [
+      16,
+      14,
+      0,
+      15,
+      1,
+      "VAE"
+    ],
+    [
+      17,
+      2,
+      0,
+      5,
+      1,
+      "CLIP"
+    ],
+    [
+      18,
+      15,
+      0,
+      16,
+      0,
+      "IMAGE"
+    ]
+  ],
+  "groups": [],
+  "config": {},
+  "extra": {
+    "ds": {
+      "scale": 0.9,
+      "offset": [
+        416,
+        110
+      ]
+    },
+    "frontendVersion": "1.61.21"
+  },
+  "version": 0.4
+}

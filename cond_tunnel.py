@@ -27,6 +27,7 @@ from .guidance_utils import schedule_position, no_prefix_cache
 LOG = "[ZLD]"
 
 V2V_MODES = ["image states only", "image states + reasoning", "full sequence"]
+V2V_DEFAULT_MODE = "image states + reasoning"   # paper ablation: 86.8% vs 71.6% for image states only
 DEFAULT_INSTRUCTION = "Generate an image that matches this picture."
 
 
@@ -198,7 +199,8 @@ def _tokenize_with_image(clip, text, image, keep_vision=True, extra_template_tai
         return clip.tokenize(text, **kw)
 
 
-def v2v_zero_encode(clip, image, instruction, mode, reasoning_tokens, seed=0):
+def v2v_zero_encode(clip, image, instruction, mode, reasoning_tokens, seed=0, keep_template=False, visual_dropout=0.0,
+                    norm_match=None, report=None):
     tokens = _tokenize_with_image(clip, instruction, image)
     reasoning = ""
     if mode == "image states + reasoning" and reasoning_tokens > 0:
@@ -221,6 +223,8 @@ def v2v_zero_encode(clip, image, instruction, mode, reasoning_tokens, seed=0):
                 # Gemma 3 (LTX-2) / Qwen3.5 (MOSS): the reasoning follows the instruction in the user turn;
                 # every row after the image is kept
                 tokens = _tokenize_with_image(clip, instruction + "\n" + reasoning, image)
+    if keep_template or visual_dropout > 0 or norm_match is not None:
+        return _v2v_select(clip, tokens, image, instruction, reasoning, mode, keep_template, visual_dropout, seed, norm_match, report)
     with capture_spans(clip) as cap:
         cond = clip.encode_from_tokens_scheduled(tokens)
     if mode == "full sequence":
@@ -248,6 +252,44 @@ def v2v_zero_encode(clip, image, instruction, mode, reasoning_tokens, seed=0):
         print(f"{LOG}[V2V-Zero] conditioning = {idx.numel()} rows "
               f"({len(rows) - (emb.shape[1] - tail_start if reasoning else 0)} image"
               + (f" + {emb.shape[1] - tail_start} reasoning" if reasoning else "") + ")")
+    return out
+
+
+def _v2v_select(clip, tokens, image, instruction, reasoning, mode, keep_template, visual_dropout, seed, norm_match, report):
+    """Row selection by row kind (AGPR additions): template rows kept on request, visual-token dropout, norm match."""
+    from . import agpr
+    with agpr.TunnelCapture(clip, norm_match) as cap:
+        cond = clip.encode_from_tokens_scheduled(tokens)
+    if not cap.spans:
+        print(f"{LOG}[V2V-Zero] could not locate image tokens for this encoder; keeping the full sequence.")
+        return cond
+    kinds = agpr.row_kinds(tokens, cap)
+    rows = [r for r, (k, _) in enumerate(kinds) if k != "pad"]
+    if mode != "full sequence":
+        if reasoning:
+            instr = set(agpr.locate_text(kinds, agpr.text_ids(clip, instruction)))
+        else:
+            instr = set(agpr.find_text_rows(clip, kinds, instruction, _tokenize_with_image(clip, "", image)))
+        reas = set(agpr.locate_text(kinds, agpr.text_ids(clip, reasoning))) if reasoning else set()
+        if reasoning and not reas:      # fall back to the original rule: everything after the image
+            last = max(r for r, (k, _) in enumerate(kinds) if k in agpr.MEDIA_TYPES)
+            reas = {r for r in rows if r > last and kinds[r][0] == "text"} - instr
+        keep = []
+        for r in rows:
+            k = kinds[r][0]
+            if k in agpr.MEDIA_TYPES or r in reas:
+                keep.append(r)
+            elif keep_template and k == "text" and r not in instr:
+                keep.append(r)
+        rows = keep
+    rows = agpr.media_dropout(rows, kinds, visual_dropout, seed)
+    out = agpr.select_conditioning(cond, cap, rows)
+    msg = f"conditioning = {agpr.fmt_counts(agpr.count_kinds(kinds, rows))} rows" + (" (template kept)" if keep_template else "")
+    if cap.applied:
+        msg += f"; image rows rescaled x{cap.applied:.3g}"
+    print(f"{LOG}[V2V-Zero] {msg}")
+    if report is not None:
+        report.append(msg)
     return out
 
 

@@ -69,6 +69,7 @@ def legend(version):
 
 
 def build(text, tags, version):
+    had_legend = "<b>Tags:</b>" in text  # the legend is optional: keep it only if the README has one
     sections = {}
     for key, t in tags["nodes"].items():
         s = sections.setdefault(t["section"], {"new": False, "original": False, "keys": []})
@@ -127,9 +128,10 @@ def build(text, tags, version):
     unlinked = sorted(set(by_anchor) - linked)
 
     # Legend after the diagram key paragraph.
-    i = text.index("**Diagram key:**")
-    j = text.index("\n", i)
-    text = text[:j] + "\n\n" + legend(version) + text[j:]
+    if had_legend:
+        i = text.index("**Diagram key:**")
+        j = text.index("\n", i)
+        text = text[:j] + "\n\n" + legend(version) + text[j:]
     return text, unlinked
 
 

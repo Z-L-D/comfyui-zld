@@ -1,565 +1,630 @@
 {
- "_about": "Release tags for README.md, applied by tools/tag_readme.py. One entry per node key (NODE_CLASS_MAPPINGS). 'section' is the README heading that documents the node. 'original': true = a ZLD method (designed here, not a port of a paper or repo); shown as a permanent badge. 'added': the pack version (pyproject.toml) that first shipped the node; a node is tagged NEW while 'added' equals the current version. '0.x' = shipped before the first registry release.",
- "nodes": {
-  "EMAGGuider": {
-   "section": "EMAG Guider",
-   "original": false,
-   "added": "0.x"
-  },
-  "EMASyncGuider": {
-   "section": "EMAG + SyncCFG Hybrid Guider",
-   "original": false,
-   "added": "0.x"
-  },
-  "TrajCFGGuider": {
-   "section": "TrajCFG Guider",
-   "original": false,
-   "added": "0.x"
-  },
-  "MotionCFGGuider": {
-   "section": "MotionCFG Guider",
-   "original": false,
-   "added": "0.x"
-  },
-  "MotionCFGTextEncode": {
-   "section": "MotionCFG Guider",
-   "original": false,
-   "added": "0.x"
-  },
-  "TrajectoryProbe": {
-   "section": "Trajectory Probe",
-   "original": true,
-   "added": "0.x"
-  },
-  "TrajectoryProbeView": {
-   "section": "Trajectory Probe",
-   "original": true,
-   "added": "0.x"
-  },
-  "LTX2ScheduledEnhanceVideo": {
-   "section": "LTX-2 Scheduled Enhance-A-Video",
-   "original": false,
-   "added": "0.x"
-  },
-  "FreqDecompTemporalGuidance": {
-   "section": "Frequency-Decomposed Temporal Guidance",
-   "original": false,
-   "added": "0.x"
-  },
-  "SARFSolverSampler": {
-   "section": "SA-RF-Solver Sampler",
-   "original": false,
-   "added": "0.x"
-  },
-  "RFSolverSampler": {
-   "section": "RF-Solver Sampler",
-   "original": false,
-   "added": "0.x"
-  },
-  "LTXVImgToVideoInplaceNoCrop": {
-   "section": "LTXV Img2Vid Inplace (No Crop)",
-   "original": true,
-   "added": "0.x"
-  },
-  "H3DualClockSolver": {
-   "section": "H3 Dual-Clock SA-RF-Solver",
-   "original": false,
-   "added": "0.x"
-  },
-  "H3FreqDecompTemporalGuidance": {
-   "section": "H3 Freq-Decomp Temporal Guidance",
-   "original": false,
-   "added": "0.x"
-  },
-  "H3ScheduledEnhanceVideo": {
-   "section": "H3 Scheduled Enhance-A-Video",
-   "original": false,
-   "added": "0.x"
-  },
-  "H3ArchitectureInfo": {
-   "section": "H3 Architecture Info",
-   "original": true,
-   "added": "0.x"
-  },
-  "H3SplitDetailSampler": {
-   "section": "H3 Split Detail Sampler (SAM3 Face)",
-   "original": true,
-   "added": "0.x"
-  },
-  "H3EncodeToTemplate": {
-   "section": "H3 Encode To Template (V2V Init)",
-   "original": true,
-   "added": "0.x"
-  },
-  "ReferenceLoaderSAM3": {
-   "section": "Reference Loader (SAM3)",
-   "original": true,
-   "added": "0.x"
-  },
-  "MOSSSplitDetailSampler": {
-   "section": "MOSS Split Detail Sampler (MOSS + Klein)",
-   "original": true,
-   "added": "0.x"
-  },
-  "TemperatureSampler": {
-   "section": "Temperature Sampler (TSR + VCTS)",
-   "original": false,
-   "added": "0.x"
-  },
-  "DiFASampler": {
-   "section": "DiFA Sampler",
-   "original": false,
-   "added": "0.x"
-  },
-  "NoiseShapingSampler": {
-   "section": "Noise Shaping Sampler (Seed Shaping + NLG)",
-   "original": false,
-   "added": "0.x"
-  },
-  "SeedPruningSampler": {
-   "section": "Seed Pruning Sampler (PSP / TTSnap)",
-   "original": false,
-   "added": "0.x"
-  },
-  "RACFGCacheGuider": {
-   "section": "RA-CFGCache Guider",
-   "original": false,
-   "added": "0.x"
-  },
-  "DeltaSamplingGuider": {
-   "section": "Delta Sampling Guider",
-   "original": false,
-   "added": "0.x"
-  },
-  "TRACKCalibrateGuider": {
-   "section": "TRACK Calibrate / TRACK Router Guider",
-   "original": false,
-   "added": "0.x"
-  },
-  "TRACKRouterGuider": {
-   "section": "TRACK Calibrate / TRACK Router Guider",
-   "original": false,
-   "added": "0.x"
-  },
-  "HybridStitchGuider": {
-   "section": "HybridStitch Guider",
-   "original": false,
-   "added": "0.x"
-  },
-  "IntermediateLayerTextEncode": {
-   "section": "Intermediate-Layer Text Encode + Guidance Guider",
-   "original": false,
-   "added": "0.x"
-  },
-  "IRGuidanceGuider": {
-   "section": "Intermediate-Layer Text Encode + Guidance Guider",
-   "original": false,
-   "added": "0.x"
-  },
-  "SyncphonyGuider": {
-   "section": "Syncphony Sync Guider",
-   "original": false,
-   "added": "0.x"
-  },
-  "CounterFlowGuider": {
-   "section": "CounterFlow Guider",
-   "original": false,
-   "added": "0.x"
-  },
-  "LTX2AudioVisualCache": {
-   "section": "LTX-2 Audio-Visual Cache (CAVC)",
-   "original": false,
-   "added": "0.x"
-  },
-  "AVAttentionTriangle": {
-   "section": "AV Attention Triangle",
-   "original": false,
-   "added": "0.x"
-  },
-  "V2VZeroEncode": {
-   "section": "V2V-Zero Visual Prompt Encode",
-   "original": false,
-   "added": "0.x"
-  },
-  "LatentColorSteer": {
-   "section": "Latent Color Steer (LCS)",
-   "original": false,
-   "added": "0.x"
-  },
-  "VicoEditGuider": {
-   "section": "VicoEdit Guider",
-   "original": false,
-   "added": "0.x"
-  },
-  "DivideDenoiseGuider": {
-   "section": "Divide-and-Denoise Guider",
-   "original": false,
-   "added": "0.x"
-  },
-  "RefAMSegment": {
-   "section": "RefAM Segment (Attention Magnets)",
-   "original": false,
-   "added": "0.x"
-  },
-  "HeterogeneousExpertGuider": {
-   "section": "Heterogeneous Expert Guider (HDD)",
-   "original": false,
-   "added": "0.x"
-  },
-  "EncapsulatedVideoRefine": {
-   "section": "Encapsulated Video Refine (EVS)",
-   "original": false,
-   "added": "0.x"
-  },
-  "LoopBlocks": {
-   "section": "Loop Blocks (Hidden-State Refinement)",
-   "original": false,
-   "added": "0.x"
-  },
-  "AudioToMelImage": {
-   "section": "Audio to Mel Image / Mel Image to Audio",
-   "original": false,
-   "added": "0.x"
-  },
-  "MelImageToAudio": {
-   "section": "Audio to Mel Image / Mel Image to Audio",
-   "original": false,
-   "added": "0.x"
-  },
-  "StylusGuider": {
-   "section": "Stylus Style Guider",
-   "original": false,
-   "added": "0.x"
-  },
-  "NRSMCSampler": {
-   "section": "NR-SMC Sampler",
-   "original": false,
-   "added": "0.x"
-  },
-  "SearchRecycler": {
-   "section": "Search Recycler (GEARS)",
-   "original": false,
-   "added": "0.x"
-  },
-  "MotionFloor": {
-   "section": "Motion Floor",
-   "original": false,
-   "added": "1.0.0"
-  },
-  "OrderedEventsGuider": {
-   "section": "Ordered Events Guider",
-   "original": true,
-   "added": "1.0.0"
-  },
-  "EventOrderVerifier": {
-   "section": "Event Order Verifier",
-   "original": true,
-   "added": "1.0.0"
-  },
-  "LiveSeedCalibrateSampler": {
-   "section": "LiveSeed Calibrate Sampler",
-   "original": false,
-   "added": "0.x"
-  },
-  "SpeculativeDraftGuider": {
-   "section": "Speculative Draft Guider",
-   "original": true,
-   "added": "0.x"
-  },
-  "SoftPAGGuider": {
-   "section": "SoftPAG Guider (HeadHunter)",
-   "original": false,
-   "added": "0.x"
-  },
-  "HeadHunterSearch": {
-   "section": "HeadHunter Search",
-   "original": false,
-   "added": "0.x"
-  },
-  "ERGTextEncode": {
-   "section": "ERG Text Encode / Entropy Rectifying Guider (ERG)",
-   "original": false,
-   "added": "0.x"
-  },
-  "ERGGuider": {
-   "section": "ERG Text Encode / Entropy Rectifying Guider (ERG)",
-   "original": false,
-   "added": "0.x"
-  },
-  "MixtureOfGuidanceGuider": {
-   "section": "Mixture of Guidance (AudioMoG)",
-   "original": false,
-   "added": "0.x"
-  },
-  "ZeResFDGGuider": {
-   "section": "ZeResFDG Guider (CADE 2.5)",
-   "original": false,
-   "added": "0.x"
-  },
-  "SamplerLookAheadBack": {
-   "section": "Sampler Look-Ahead / Look-Back",
-   "original": false,
-   "added": "0.x"
-  },
-  "SpectralBlockReweight": {
-   "section": "Spectral Block Reweight (FreeU for DiT)",
-   "original": true,
-   "added": "0.x"
-  },
-  "ESTRASparseAttention": {
-   "section": "ESTRA Sparse Attention",
-   "original": false,
-   "added": "1.0.0"
-  },
-  "QUASARSparseAttention": {
-   "section": "QUASAR Sparse Attention",
-   "original": false,
-   "added": "1.0.0"
-  },
-  "GroupedResidualCache": {
-   "section": "Grouped Residual Cache (LiteCa)",
-   "original": false,
-   "added": "1.0.0"
-  },
-  "ImageRAGRetrieve": {
-   "section": "ImageRAG Retrieve",
-   "original": false,
-   "added": "0.x"
-  },
-  "ExperienceMemoryPlan": {
-   "section": "Experience Memory Plan / Record (MemoGen)",
-   "original": false,
-   "added": "0.x"
-  },
-  "ExperienceMemoryRecord": {
-   "section": "Experience Memory Plan / Record (MemoGen)",
-   "original": false,
-   "added": "0.x"
-  },
-  "TrajectoryCacheSampler": {
-   "section": "Trajectory Cache Sampler",
-   "original": false,
-   "added": "0.x"
-  },
-  "RetrievalGuidance": {
-   "section": "Retrieval Guidance",
-   "original": false,
-   "added": "0.x"
-  },
-  "RevisitMemoryBank": {
-   "section": "Revisit Memory Bank / Revisit Memory Guidance",
-   "original": true,
-   "added": "1.0.0"
-  },
-  "RevisitMemoryGuidance": {
-   "section": "Revisit Memory Bank / Revisit Memory Guidance",
-   "original": true,
-   "added": "1.0.0"
-  },
-  "AudioToSpectrogramImage": {
-   "section": "Audio to Spectrogram Image",
-   "original": false,
-   "added": "1.0.0"
-  },
-  "SpectrogramEditPrompt": {
-   "section": "Spectrogram Edit Prompt",
-   "original": false,
-   "added": "1.0.0"
-  },
-  "SpectrogramStemsToAudio": {
-   "section": "Spectrogram Stems to Audio",
-   "original": false,
-   "added": "1.0.0"
-  },
-  "SpectrogramImageToAudio": {
-   "section": "Spectrogram Image to Audio",
-   "original": false,
-   "added": "1.0.0"
-  },
-  "SelectiveCFGGuider": {
-   "section": "Selective CFG Guider",
-   "original": false,
-   "added": "0.x"
-  },
-  "NoiseReferenceAudio": {
-   "section": "Noise Reference Audio / Noise Reference Image",
-   "original": false,
-   "added": "0.x"
-  },
-  "NoiseReferenceImage": {
-   "section": "Noise Reference Audio / Noise Reference Image",
-   "original": false,
-   "added": "0.x"
-  },
-  "MelodiaGuider": {
-   "section": "Melodia Guider",
-   "original": false,
-   "added": "0.x"
-  },
-  "RegionEditGuider": {
-   "section": "Region Edit Guider (AST)",
-   "original": false,
-   "added": "0.x"
-  },
-  "TimedPromptGuider": {
-   "section": "Timed Prompt Guider (FreeAudio)",
-   "original": false,
-   "added": "0.x"
-  },
-  "InteractionSyncGuider": {
-   "section": "Interaction Sync Guider",
-   "original": true,
-   "added": "0.x"
-  },
-  "SplatResampleLatent": {
-   "section": "Splat Resample Latent",
-   "original": true,
-   "added": "0.x"
-  },
-  "SteeredNoiseSampler": {
-   "section": "Steered Noise Sampler",
-   "original": false,
-   "added": "1.0.0"
-  },
-  "X0LiftSampler": {
-   "section": "X0 Lift Sampler",
-   "original": false,
-   "added": "1.0.0"
-  },
-  "ProgressiveCanvasSampler": {
-   "section": "Progressive Canvas Sampler",
-   "original": true,
-   "added": "1.0.0"
-  },
-  "CanvasDriftSampler": {
-   "section": "CanvasDrift Sampler",
-   "original": false,
-   "added": "1.0.0"
-  },
-  "SplatVAEDecode": {
-   "section": "Splat VAE Decode",
-   "original": true,
-   "added": "1.0.0"
-  },
-  "SamplerSecantTeleport": {
-   "section": "Sampler Secant Teleport",
-   "original": true,
-   "added": "0.x"
-  },
-  "SamplerCATFlow": {
-   "section": "Sampler CAT-Flow",
-   "original": false,
-   "added": "0.x"
-  },
-  "CheckerboardSplatSampler": {
-   "section": "Checkerboard Splat Sampler",
-   "original": true,
-   "added": "0.x"
-  },
-  "PromptSplat": {
-   "section": "Prompt Splat / Prompt Splat Guider / Prompt Splats Preview",
-   "original": true,
-   "added": "1.0.0"
-  },
-  "PromptSplatGuider": {
-   "section": "Prompt Splat / Prompt Splat Guider / Prompt Splats Preview",
-   "original": true,
-   "added": "1.0.0"
-  },
-  "PromptSplatsPreview": {
-   "section": "Prompt Splat / Prompt Splat Guider / Prompt Splats Preview",
-   "original": true,
-   "added": "1.0.0"
-  },
-  "FlowSplatConsistency": {
-   "section": "Flow Splat Consistency",
-   "original": true,
-   "added": "1.0.0"
-  },
-  "UncertaintySplatNoise": {
-   "section": "Uncertainty Splat Noise",
-   "original": true,
-   "added": "1.0.0"
-  },
-  "SplatTokens": {
-   "section": "Splat Tokens",
-   "original": true,
-   "added": "1.0.0"
-  },
-  "VMGCalibrate": {
-   "section": "VMG Calibrate / Load CFG Schedule / CFG Guider (Variance-Matched)",
-   "original": false,
-   "added": "0.x"
-  },
-  "LoadCFGSchedule": {
-   "section": "VMG Calibrate / Load CFG Schedule / CFG Guider (Variance-Matched)",
-   "original": false,
-   "added": "0.x"
-  },
-  "VMGGuider": {
-   "section": "VMG Calibrate / Load CFG Schedule / CFG Guider (Variance-Matched)",
-   "original": false,
-   "added": "0.x"
-  },
-  "ApplyCFGSchedule": {
-   "section": "Apply CFG Schedule to Guider",
-   "original": true,
-   "added": "0.x"
-  },
-  "RangedGuider": {
-   "section": "Ranged Guider",
-   "original": true,
-   "added": "0.x"
-  },
-  "ZLDSigmasPreview": {
-   "section": "Sigmas Preview",
-   "original": true,
-   "added": "0.x"
-  },
-  "LateActivationGuider": {
-   "section": "Late Activation Guider",
-   "original": false,
-   "added": "0.x"
-  },
-  "CaPPauseSampler": {
-   "section": "CaP Pause Sampler / CaP Re-entry Sampler",
-   "original": false,
-   "added": "1.0.0"
-  },
-  "CaPReentrySampler": {
-   "section": "CaP Pause Sampler / CaP Re-entry Sampler",
-   "original": false,
-   "added": "1.0.0"
-  },
-  "CaPEditLatent": {
-   "section": "CaP Edit Latent / CaP Edit Sampler / CaP Composite",
-   "original": false,
-   "added": "1.0.0"
-  },
-  "CaPEditSampler": {
-   "section": "CaP Edit Latent / CaP Edit Sampler / CaP Composite",
-   "original": false,
-   "added": "1.0.0"
-  },
-  "CaPComposite": {
-   "section": "CaP Edit Latent / CaP Edit Sampler / CaP Composite",
-   "original": false,
-   "added": "1.0.0"
-  },
-  "NoiseBankNoise": {
-   "section": "Noise Bank Noise / Noise Bank Store",
-   "original": false,
-   "added": "1.0.0"
-  },
-  "NoiseBankStore": {
-   "section": "Noise Bank Noise / Noise Bank Store",
-   "original": false,
-   "added": "1.0.0"
-  },
-  "MIDSSampler": {
-   "section": "MIDS Sampler",
-   "original": false,
-   "added": "1.0.0"
+  "_about": "Release tags for README.md, applied by tools/tag_readme.py. One entry per node key (NODE_CLASS_MAPPINGS). 'section' is the README heading that documents the node. 'original': true = a ZLD method (designed here, not a port of a paper or repo); shown as a permanent badge. 'added': the pack version (pyproject.toml) that first shipped the node; a node is tagged NEW while 'added' equals the current version. '0.x' = shipped before the first registry release.",
+  "nodes": {
+    "EMAGGuider": {
+      "section": "EMAG Guider",
+      "original": false,
+      "added": "0.x"
+    },
+    "EMASyncGuider": {
+      "section": "EMAG + SyncCFG Hybrid Guider",
+      "original": false,
+      "added": "0.x"
+    },
+    "TrajCFGGuider": {
+      "section": "TrajCFG Guider",
+      "original": false,
+      "added": "0.x"
+    },
+    "MotionCFGGuider": {
+      "section": "MotionCFG Guider",
+      "original": false,
+      "added": "0.x"
+    },
+    "MotionCFGTextEncode": {
+      "section": "MotionCFG Guider",
+      "original": false,
+      "added": "0.x"
+    },
+    "TrajectoryProbe": {
+      "section": "Trajectory Probe",
+      "original": true,
+      "added": "0.x"
+    },
+    "TrajectoryProbeView": {
+      "section": "Trajectory Probe",
+      "original": true,
+      "added": "0.x"
+    },
+    "LTX2ScheduledEnhanceVideo": {
+      "section": "LTX-2 Scheduled Enhance-A-Video",
+      "original": false,
+      "added": "0.x"
+    },
+    "FreqDecompTemporalGuidance": {
+      "section": "Frequency-Decomposed Temporal Guidance",
+      "original": false,
+      "added": "0.x"
+    },
+    "SARFSolverSampler": {
+      "section": "SA-RF-Solver Sampler",
+      "original": false,
+      "added": "0.x"
+    },
+    "RFSolverSampler": {
+      "section": "RF-Solver Sampler",
+      "original": false,
+      "added": "0.x"
+    },
+    "LTXVImgToVideoInplaceNoCrop": {
+      "section": "LTXV Img2Vid Inplace (No Crop)",
+      "original": true,
+      "added": "0.x"
+    },
+    "H3DualClockSolver": {
+      "section": "H3 Dual-Clock SA-RF-Solver",
+      "original": false,
+      "added": "0.x"
+    },
+    "H3FreqDecompTemporalGuidance": {
+      "section": "H3 Freq-Decomp Temporal Guidance",
+      "original": false,
+      "added": "0.x"
+    },
+    "H3ScheduledEnhanceVideo": {
+      "section": "H3 Scheduled Enhance-A-Video",
+      "original": false,
+      "added": "0.x"
+    },
+    "H3ArchitectureInfo": {
+      "section": "H3 Architecture Info",
+      "original": true,
+      "added": "0.x"
+    },
+    "H3SplitDetailSampler": {
+      "section": "H3 Split Detail Sampler (SAM3 Face)",
+      "original": true,
+      "added": "0.x"
+    },
+    "H3EncodeToTemplate": {
+      "section": "H3 Encode To Template (V2V Init)",
+      "original": true,
+      "added": "0.x"
+    },
+    "ReferenceLoaderSAM3": {
+      "section": "Reference Loader (SAM3)",
+      "original": true,
+      "added": "0.x"
+    },
+    "MOSSSplitDetailSampler": {
+      "section": "MOSS Split Detail Sampler (MOSS + Klein)",
+      "original": true,
+      "added": "0.x"
+    },
+    "TemperatureSampler": {
+      "section": "Temperature Sampler (TSR + VCTS)",
+      "original": false,
+      "added": "0.x"
+    },
+    "DiFASampler": {
+      "section": "DiFA Sampler",
+      "original": false,
+      "added": "0.x"
+    },
+    "NoiseShapingSampler": {
+      "section": "Noise Shaping Sampler (Seed Shaping + NLG)",
+      "original": false,
+      "added": "0.x"
+    },
+    "SeedPruningSampler": {
+      "section": "Seed Pruning Sampler (PSP / TTSnap)",
+      "original": false,
+      "added": "0.x"
+    },
+    "RACFGCacheGuider": {
+      "section": "RA-CFGCache Guider",
+      "original": false,
+      "added": "0.x"
+    },
+    "DeltaSamplingGuider": {
+      "section": "Delta Sampling Guider",
+      "original": false,
+      "added": "0.x"
+    },
+    "TRACKCalibrateGuider": {
+      "section": "TRACK Calibrate / TRACK Router Guider",
+      "original": false,
+      "added": "0.x"
+    },
+    "TRACKRouterGuider": {
+      "section": "TRACK Calibrate / TRACK Router Guider",
+      "original": false,
+      "added": "0.x"
+    },
+    "HybridStitchGuider": {
+      "section": "HybridStitch Guider",
+      "original": false,
+      "added": "0.x"
+    },
+    "IntermediateLayerTextEncode": {
+      "section": "Intermediate-Layer Text Encode + Guidance Guider",
+      "original": false,
+      "added": "0.x"
+    },
+    "IRGuidanceGuider": {
+      "section": "Intermediate-Layer Text Encode + Guidance Guider",
+      "original": false,
+      "added": "0.x"
+    },
+    "SyncphonyGuider": {
+      "section": "Syncphony Sync Guider",
+      "original": false,
+      "added": "0.x"
+    },
+    "CounterFlowGuider": {
+      "section": "CounterFlow Guider",
+      "original": false,
+      "added": "0.x"
+    },
+    "LTX2AudioVisualCache": {
+      "section": "LTX-2 Audio-Visual Cache (CAVC)",
+      "original": false,
+      "added": "0.x"
+    },
+    "AVAttentionTriangle": {
+      "section": "AV Attention Triangle",
+      "original": false,
+      "added": "0.x"
+    },
+    "V2VZeroEncode": {
+      "section": "V2V-Zero Visual Prompt Encode",
+      "original": false,
+      "added": "0.x"
+    },
+    "LatentColorSteer": {
+      "section": "Latent Color Steer (LCS)",
+      "original": false,
+      "added": "0.x"
+    },
+    "VicoEditGuider": {
+      "section": "VicoEdit Guider",
+      "original": false,
+      "added": "0.x"
+    },
+    "DivideDenoiseGuider": {
+      "section": "Divide-and-Denoise Guider",
+      "original": false,
+      "added": "0.x"
+    },
+    "RefAMSegment": {
+      "section": "RefAM Segment (Attention Magnets)",
+      "original": false,
+      "added": "0.x"
+    },
+    "HeterogeneousExpertGuider": {
+      "section": "Heterogeneous Expert Guider (HDD)",
+      "original": false,
+      "added": "0.x"
+    },
+    "EncapsulatedVideoRefine": {
+      "section": "Encapsulated Video Refine (EVS)",
+      "original": false,
+      "added": "0.x"
+    },
+    "LoopBlocks": {
+      "section": "Loop Blocks (Hidden-State Refinement)",
+      "original": false,
+      "added": "0.x"
+    },
+    "AudioToMelImage": {
+      "section": "Audio to Mel Image / Mel Image to Audio",
+      "original": false,
+      "added": "0.x"
+    },
+    "MelImageToAudio": {
+      "section": "Audio to Mel Image / Mel Image to Audio",
+      "original": false,
+      "added": "0.x"
+    },
+    "StylusGuider": {
+      "section": "Stylus Style Guider",
+      "original": false,
+      "added": "0.x"
+    },
+    "NRSMCSampler": {
+      "section": "NR-SMC Sampler",
+      "original": false,
+      "added": "0.x"
+    },
+    "SearchRecycler": {
+      "section": "Search Recycler (GEARS)",
+      "original": false,
+      "added": "0.x"
+    },
+    "MotionFloor": {
+      "section": "Motion Floor",
+      "original": false,
+      "added": "1.0.0"
+    },
+    "OrderedEventsGuider": {
+      "section": "Ordered Events Guider",
+      "original": true,
+      "added": "1.0.0"
+    },
+    "EventOrderVerifier": {
+      "section": "Event Order Verifier",
+      "original": true,
+      "added": "1.0.0"
+    },
+    "LiveSeedCalibrateSampler": {
+      "section": "LiveSeed Calibrate Sampler",
+      "original": false,
+      "added": "0.x"
+    },
+    "SpeculativeDraftGuider": {
+      "section": "Speculative Draft Guider",
+      "original": true,
+      "added": "0.x"
+    },
+    "SoftPAGGuider": {
+      "section": "SoftPAG Guider (HeadHunter)",
+      "original": false,
+      "added": "0.x"
+    },
+    "HeadHunterSearch": {
+      "section": "HeadHunter Search",
+      "original": false,
+      "added": "0.x"
+    },
+    "ERGTextEncode": {
+      "section": "ERG Text Encode / Entropy Rectifying Guider (ERG)",
+      "original": false,
+      "added": "0.x"
+    },
+    "ERGGuider": {
+      "section": "ERG Text Encode / Entropy Rectifying Guider (ERG)",
+      "original": false,
+      "added": "0.x"
+    },
+    "MixtureOfGuidanceGuider": {
+      "section": "Mixture of Guidance (AudioMoG)",
+      "original": false,
+      "added": "0.x"
+    },
+    "ZeResFDGGuider": {
+      "section": "ZeResFDG Guider (CADE 2.5)",
+      "original": false,
+      "added": "0.x"
+    },
+    "SamplerLookAheadBack": {
+      "section": "Sampler Look-Ahead / Look-Back",
+      "original": false,
+      "added": "0.x"
+    },
+    "SpectralBlockReweight": {
+      "section": "Spectral Block Reweight (FreeU for DiT)",
+      "original": true,
+      "added": "0.x"
+    },
+    "ESTRASparseAttention": {
+      "section": "ESTRA Sparse Attention",
+      "original": false,
+      "added": "1.0.0"
+    },
+    "QUASARSparseAttention": {
+      "section": "QUASAR Sparse Attention",
+      "original": false,
+      "added": "1.0.0"
+    },
+    "GroupedResidualCache": {
+      "section": "Grouped Residual Cache (LiteCa)",
+      "original": false,
+      "added": "1.0.0"
+    },
+    "ImageRAGRetrieve": {
+      "section": "ImageRAG Retrieve",
+      "original": false,
+      "added": "0.x"
+    },
+    "ExperienceMemoryPlan": {
+      "section": "Experience Memory Plan / Record (MemoGen)",
+      "original": false,
+      "added": "0.x"
+    },
+    "ExperienceMemoryRecord": {
+      "section": "Experience Memory Plan / Record (MemoGen)",
+      "original": false,
+      "added": "0.x"
+    },
+    "TrajectoryCacheSampler": {
+      "section": "Trajectory Cache Sampler",
+      "original": false,
+      "added": "0.x"
+    },
+    "RetrievalGuidance": {
+      "section": "Retrieval Guidance",
+      "original": false,
+      "added": "0.x"
+    },
+    "RevisitMemoryBank": {
+      "section": "Revisit Memory Bank / Revisit Memory Guidance",
+      "original": true,
+      "added": "1.0.0"
+    },
+    "RevisitMemoryGuidance": {
+      "section": "Revisit Memory Bank / Revisit Memory Guidance",
+      "original": true,
+      "added": "1.0.0"
+    },
+    "AudioToSpectrogramImage": {
+      "section": "Audio to Spectrogram Image",
+      "original": false,
+      "added": "1.0.0"
+    },
+    "SpectrogramEditPrompt": {
+      "section": "Spectrogram Edit Prompt",
+      "original": false,
+      "added": "1.0.0"
+    },
+    "SpectrogramStemsToAudio": {
+      "section": "Spectrogram Stems to Audio",
+      "original": false,
+      "added": "1.0.0"
+    },
+    "SpectrogramImageToAudio": {
+      "section": "Spectrogram Image to Audio",
+      "original": false,
+      "added": "1.0.0"
+    },
+    "SelectiveCFGGuider": {
+      "section": "Selective CFG Guider",
+      "original": false,
+      "added": "0.x"
+    },
+    "NoiseReferenceAudio": {
+      "section": "Noise Reference Audio / Noise Reference Image",
+      "original": false,
+      "added": "0.x"
+    },
+    "NoiseReferenceImage": {
+      "section": "Noise Reference Audio / Noise Reference Image",
+      "original": false,
+      "added": "0.x"
+    },
+    "MelodiaGuider": {
+      "section": "Melodia Guider",
+      "original": false,
+      "added": "0.x"
+    },
+    "RegionEditGuider": {
+      "section": "Region Edit Guider (AST)",
+      "original": false,
+      "added": "0.x"
+    },
+    "TimedPromptGuider": {
+      "section": "Timed Prompt Guider (FreeAudio)",
+      "original": false,
+      "added": "0.x"
+    },
+    "InteractionSyncGuider": {
+      "section": "Interaction Sync Guider",
+      "original": true,
+      "added": "0.x"
+    },
+    "SplatResampleLatent": {
+      "section": "Splat Resample Latent",
+      "original": true,
+      "added": "0.x"
+    },
+    "SteeredNoiseSampler": {
+      "section": "Steered Noise Sampler",
+      "original": false,
+      "added": "1.0.0"
+    },
+    "X0LiftSampler": {
+      "section": "X0 Lift Sampler",
+      "original": false,
+      "added": "1.0.0"
+    },
+    "ProgressiveCanvasSampler": {
+      "section": "Progressive Canvas Sampler",
+      "original": true,
+      "added": "1.0.0"
+    },
+    "CanvasDriftSampler": {
+      "section": "CanvasDrift Sampler",
+      "original": false,
+      "added": "1.0.0"
+    },
+    "SplatVAEDecode": {
+      "section": "Splat VAE Decode",
+      "original": true,
+      "added": "1.0.0"
+    },
+    "SamplerSecantTeleport": {
+      "section": "Sampler Secant Teleport",
+      "original": true,
+      "added": "0.x"
+    },
+    "SamplerCATFlow": {
+      "section": "Sampler CAT-Flow",
+      "original": false,
+      "added": "0.x"
+    },
+    "CheckerboardSplatSampler": {
+      "section": "Checkerboard Splat Sampler",
+      "original": true,
+      "added": "0.x"
+    },
+    "PromptSplat": {
+      "section": "Prompt Splat / Prompt Splat Guider / Prompt Splats Preview",
+      "original": true,
+      "added": "1.0.0"
+    },
+    "PromptSplatGuider": {
+      "section": "Prompt Splat / Prompt Splat Guider / Prompt Splats Preview",
+      "original": true,
+      "added": "1.0.0"
+    },
+    "PromptSplatsPreview": {
+      "section": "Prompt Splat / Prompt Splat Guider / Prompt Splats Preview",
+      "original": true,
+      "added": "1.0.0"
+    },
+    "FlowSplatConsistency": {
+      "section": "Flow Splat Consistency",
+      "original": true,
+      "added": "1.0.0"
+    },
+    "UncertaintySplatNoise": {
+      "section": "Uncertainty Splat Noise",
+      "original": true,
+      "added": "1.0.0"
+    },
+    "SplatTokens": {
+      "section": "Splat Tokens",
+      "original": true,
+      "added": "1.0.0"
+    },
+    "VMGCalibrate": {
+      "section": "VMG Calibrate / Load CFG Schedule / CFG Guider (Variance-Matched)",
+      "original": false,
+      "added": "0.x"
+    },
+    "LoadCFGSchedule": {
+      "section": "VMG Calibrate / Load CFG Schedule / CFG Guider (Variance-Matched)",
+      "original": false,
+      "added": "0.x"
+    },
+    "VMGGuider": {
+      "section": "VMG Calibrate / Load CFG Schedule / CFG Guider (Variance-Matched)",
+      "original": false,
+      "added": "0.x"
+    },
+    "ApplyCFGSchedule": {
+      "section": "Apply CFG Schedule to Guider",
+      "original": true,
+      "added": "0.x"
+    },
+    "RangedGuider": {
+      "section": "Ranged Guider",
+      "original": true,
+      "added": "0.x"
+    },
+    "ZLDSigmasPreview": {
+      "section": "Sigmas Preview",
+      "original": true,
+      "added": "0.x"
+    },
+    "LateActivationGuider": {
+      "section": "Late Activation Guider",
+      "original": false,
+      "added": "0.x"
+    },
+    "CaPPauseSampler": {
+      "section": "CaP Pause Sampler / CaP Re-entry Sampler",
+      "original": false,
+      "added": "1.0.0"
+    },
+    "CaPReentrySampler": {
+      "section": "CaP Pause Sampler / CaP Re-entry Sampler",
+      "original": false,
+      "added": "1.0.0"
+    },
+    "CaPEditLatent": {
+      "section": "CaP Edit Latent / CaP Edit Sampler / CaP Composite",
+      "original": false,
+      "added": "1.0.0"
+    },
+    "CaPEditSampler": {
+      "section": "CaP Edit Latent / CaP Edit Sampler / CaP Composite",
+      "original": false,
+      "added": "1.0.0"
+    },
+    "CaPComposite": {
+      "section": "CaP Edit Latent / CaP Edit Sampler / CaP Composite",
+      "original": false,
+      "added": "1.0.0"
+    },
+    "NoiseBankNoise": {
+      "section": "Noise Bank Noise / Noise Bank Store",
+      "original": false,
+      "added": "1.0.0"
+    },
+    "NoiseBankStore": {
+      "section": "Noise Bank Noise / Noise Bank Store",
+      "original": false,
+      "added": "1.0.0"
+    },
+    "MIDSSampler": {
+      "section": "MIDS Sampler",
+      "original": false,
+      "added": "1.0.0"
+    },
+    "RoSIEEncode": {
+      "section": "RoSIE Encode",
+      "original": false,
+      "added": "1.0.0"
+    },
+    "RoSIESteer": {
+      "section": "RoSIE Steer",
+      "original": false,
+      "added": "1.0.0"
+    },
+    "SurfShotCameraPath": {
+      "section": "SurfShot Camera Path",
+      "original": false,
+      "added": "1.0.0"
+    },
+    "SurfShotReproject": {
+      "section": "SurfShot Reproject",
+      "original": false,
+      "added": "1.0.0"
+    },
+    "SurfShotInitNoise": {
+      "section": "SurfShot Init Noise",
+      "original": false,
+      "added": "1.0.0"
+    },
+    "SpeedTimer": {
+      "section": "Speed measurement",
+      "original": true,
+      "added": "1.0.0"
+    },
+    "SpeedErrorProbe": {
+      "section": "Speed measurement",
+      "original": true,
+      "added": "1.0.0"
+    },
+    "SpeedParetoView": {
+      "section": "Speed measurement",
+      "original": true,
+      "added": "1.0.0"
+    },
+    "ConduitGateProbe": {
+      "section": "Conduit Gate Probe",
+      "original": true,
+      "added": "1.0.0"
+    },
+    "VLSpliceEncode": {
+      "section": "VL Splice Encode (Z-Image, Klein)",
+      "original": false,
+      "added": "1.0.0"
+    },
+    "LTXMediaPromptEncode": {
+      "section": "LTX Media Prompt Encode",
+      "original": true,
+      "added": "1.0.0"
+    },
+    "LTXSplitRoute": {
+      "section": "LTX Split Route",
+      "original": true,
+      "added": "1.0.0"
+    },
+    "AGPRLikenessScore": {
+      "section": "AGPR Likeness Score",
+      "original": true,
+      "added": "1.0.0"
+    }
   }
- }
 }
