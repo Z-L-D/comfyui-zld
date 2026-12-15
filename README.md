@@ -426,12 +426,17 @@ RescaleFDG with both weights 1.0, rescale 0 and no clamp equals CFG.
 
 <img src="docs/diagrams/vmg-calibrate.svg" alt="VMG Calibrate wiring diagram" width="100%">
 
+<<<<<<< HEAD
 **Example workflow:** [vmg-calibrate.json](https://github.com/Z-L-D/comfyui-zld/blob/main/example_workflows/vmg-calibrate.json)
 
 <img src="docs/diagrams/vmg-guider.svg" alt="CFG Guider (Variance-Matched) wiring diagram" width="100%">
 
 **Example workflow:** [vmg-guider.json](https://github.com/Z-L-D/comfyui-zld/blob/main/example_workflows/vmg-guider.json)
 
+=======
+<img src="docs/diagrams/vmg-guider.svg" alt="CFG Guider (Variance-Matched) wiring diagram" width="100%">
+
+>>>>>>> 40a8fae8507e48f4e9ac0c03ee04f3eee4206f3c
 VMG Calibrate:
 
 | Parameter | Range (default) | What it controls | Raising / lowering, on / off |
@@ -466,8 +471,11 @@ The report lists w per noise level and marks levels with no real root (`[*]`, wh
 
 <img src="docs/diagrams/apply-cfg-schedule.svg" alt="Apply CFG Schedule to Guider wiring diagram" width="100%">
 
+<<<<<<< HEAD
 **Example workflow:** [apply-cfg-schedule.json](https://github.com/Z-L-D/comfyui-zld/blob/main/example_workflows/apply-cfg-schedule.json)
 
+=======
+>>>>>>> 40a8fae8507e48f4e9ac0c03ee04f3eee4206f3c
 | Parameter | Range (default) | What it controls | Raising / lowering, on / off |
 |---|---|---|---|
 | guider | GUIDER | Any CFG-based guider (EMAG, EMASync, TrajCFG, MotionCFG, plain CFG and so on). | Its own cfg value is replaced at every model call; everything else it does runs unchanged. |
@@ -482,8 +490,11 @@ The report lists w per noise level and marks levels with no real root (`[*]`, wh
 
 <img src="docs/diagrams/late-activation-guider.svg" alt="Late Activation Guider wiring diagram" width="100%">
 
+<<<<<<< HEAD
 **Example workflow:** [late-activation-guider.json](https://github.com/Z-L-D/comfyui-zld/blob/main/example_workflows/late-activation-guider.json)
 
+=======
+>>>>>>> 40a8fae8507e48f4e9ac0c03ee04f3eee4206f3c
 | Parameter | Range (default) | What it controls | Raising / lowering, on / off |
 |---|---|---|---|
 | model_tuned | MODEL | The tuned model, or LoraLoader's output. | — |
@@ -513,8 +524,11 @@ The node draws the run as a graph: the sigma curve, the step numbers along the b
 
 <img src="docs/diagrams/ranged-guider.svg" alt="Ranged Guider wiring diagram" width="100%">
 
+<<<<<<< HEAD
 **Example workflow:** [ranged-guider.json](https://github.com/Z-L-D/comfyui-zld/blob/main/example_workflows/ranged-guider.json)
 
+=======
+>>>>>>> 40a8fae8507e48f4e9ac0c03ee04f3eee4206f3c
 | Parameter | Range (default) | What it controls | Raising / lowering, on / off |
 |---|---|---|---|
 | guider_1 … guider_100 | GUIDER | The guiders. A new input appears below the last connected one. | All of them must use models with the same latent space (the first guider's model handles previews). |
@@ -538,8 +552,11 @@ Samplers, solvers and SAMPLER wrappers. They work with any guider unless noted.
 
 <img src="docs/diagrams/sa-rf-solver.svg" alt="SA-RF-Solver Sampler wiring diagram" width="100%">
 
+<<<<<<< HEAD
 **Example workflow:** [sa-rf-solver.json](https://github.com/Z-L-D/comfyui-zld/blob/main/example_workflows/sa-rf-solver.json)
 
+=======
+>>>>>>> 40a8fae8507e48f4e9ac0c03ee04f3eee4206f3c
 | Parameter | Range (default) | What it controls | Raising / lowering |
 |---|---|---|---|
 | eta | 0–2 (1.0) | Share of fresh noise injected each step. 0 is a deterministic ODE (like Euler), and 1 replaces all predicted noise with fresh noise (ancestral). | Higher gives more variety and self-correction (better on LTX-2), with less carry-over of early mistakes, but slightly softer results and less seed reproducibility between step counts. Lower is more deterministic and follows the trajectory tightly. Above 1 adds extra noise (experimental): grainier output that needs more steps. |
@@ -556,8 +573,11 @@ Samplers, solvers and SAMPLER wrappers. They work with any guider unless noted.
 
 <img src="docs/diagrams/rf-solver.svg" alt="RF-Solver Sampler wiring diagram" width="100%">
 
+<<<<<<< HEAD
 **Example workflow:** [rf-solver.json](https://github.com/Z-L-D/comfyui-zld/blob/main/example_workflows/rf-solver.json)
 
+=======
+>>>>>>> 40a8fae8507e48f4e9ac0c03ee04f3eee4206f3c
 | Parameter | Range (default) | What it controls | Raising / lowering |
 |---|---|---|---|
 | order | 1–2 (2) | 1 is Euler (1 model call per step). 2 is RF-Solver-2 (2 calls per step, second-order accurate). | 2 gives cleaner results at the same step count, or the same quality in fewer steps, at about twice the cost per step. 1 is fastest. |
@@ -574,8 +594,11 @@ These four nodes take any SAMPLER (KSamplerSelect, SA-RF-Solver, ...) and return
 
 <img src="docs/diagrams/temperature-sampler.svg" alt="Temperature Sampler wiring diagram" width="100%">
 
+<<<<<<< HEAD
 **Example workflow:** [temperature-sampler.json](https://github.com/Z-L-D/comfyui-zld/blob/main/example_workflows/temperature-sampler.json)
 
+=======
+>>>>>>> 40a8fae8507e48f4e9ac0c03ee04f3eee4206f3c
 | Parameter | Range (default) | What it controls | Raising / lowering, on / off |
 |---|---|---|---|
 | sampler | input | The sampler that does the stepping. It is wrapped, not replaced. | — |
@@ -592,8 +615,11 @@ These four nodes take any SAMPLER (KSamplerSelect, SA-RF-Solver, ...) and return
 
 <img src="docs/diagrams/difa-sampler.svg" alt="DiFA Sampler wiring diagram" width="100%">
 
+<<<<<<< HEAD
 **Example workflow:** [difa-sampler.json](https://github.com/Z-L-D/comfyui-zld/blob/main/example_workflows/difa-sampler.json)
 
+=======
+>>>>>>> 40a8fae8507e48f4e9ac0c03ee04f3eee4206f3c
 | Parameter | Range (default) | What it controls | Raising / lowering, on / off |
 |---|---|---|---|
 | omega | 0–3 (0.7) | Refinement strength. 0 is off. | Higher sharpens and restores more detail that the history agrees on; too high gives crunchy, over-defined texture. The paper used 0.7. |
@@ -609,8 +635,11 @@ These four nodes take any SAMPLER (KSamplerSelect, SA-RF-Solver, ...) and return
 
 <img src="docs/diagrams/noise-shaping-sampler.svg" alt="Noise Shaping Sampler wiring diagram" width="100%">
 
+<<<<<<< HEAD
 **Example workflow:** [noise-shaping-sampler.json](https://github.com/Z-L-D/comfyui-zld/blob/main/example_workflows/noise-shaping-sampler.json)
 
+=======
+>>>>>>> 40a8fae8507e48f4e9ac0c03ee04f3eee4206f3c
 | Parameter | Range (default) | What it controls | Raising / lowering, on / off |
 |---|---|---|---|
 | mode | seed shaping / NLG / seed shaping + NLG (seed shaping) | Which method runs. | Seed shaping costs 2 model calls in total. NLG costs 2 per iteration. |
@@ -626,8 +655,11 @@ These four nodes take any SAMPLER (KSamplerSelect, SA-RF-Solver, ...) and return
 
 <img src="docs/diagrams/seed-pruning-sampler.svg" alt="Seed Pruning Sampler wiring diagram" width="100%">
 
+<<<<<<< HEAD
 **Example workflow:** [seed-pruning-sampler.json](https://github.com/Z-L-D/comfyui-zld/blob/main/example_workflows/seed-pruning-sampler.json)
 
+=======
+>>>>>>> 40a8fae8507e48f4e9ac0c03ee04f3eee4206f3c
 | Parameter | Range (default) | What it controls | Raising / lowering, on / off |
 |---|---|---|---|
 | candidates | 1–64 (8) | Seeds tried at the start. The others use seed + offset. | More finds better seeds more often but costs more. With 8 candidates, the PSP schedule and keep_ratio 0.5, the total cost is about 4 full runs. |
@@ -652,8 +684,11 @@ The scorers here are simple local stand-ins for the reward models used in the pa
 
 <img src="docs/diagrams/lookahead-lookback.svg" alt="Sampler Look-Ahead / Look-Back wiring diagram" width="100%">
 
+<<<<<<< HEAD
 **Example workflow:** [lookahead-lookback.json](https://github.com/Z-L-D/comfyui-zld/blob/main/example_workflows/lookahead-lookback.json)
 
+=======
+>>>>>>> 40a8fae8507e48f4e9ac0c03ee04f3eee4206f3c
 | Parameter | Range (default) | What it controls | Raising / lowering, on / off |
 |---|---|---|---|
 | look_ahead | on/off (on) | Shorten steps on bends. | — |
@@ -673,8 +708,11 @@ With both switches off it is plain Euler.
 
 <img src="docs/diagrams/secant-teleport.svg" alt="Sampler Secant Teleport wiring diagram" width="100%">
 
+<<<<<<< HEAD
 **Example workflow:** [secant-teleport.json](https://github.com/Z-L-D/comfyui-zld/blob/main/example_workflows/secant-teleport.json)
 
+=======
+>>>>>>> 40a8fae8507e48f4e9ac0c03ee04f3eee4206f3c
 | Parameter | Range (default) | What it controls | Raising / lowering, on / off |
 |---|---|---|---|
 | max_span | 1–16 (4) | Most schedule steps one jump may cover. | Higher saves more calls when the path is smooth. 1 = plain Euler. |
@@ -705,8 +743,11 @@ clipped to the remaining interval, so the last step lands exactly on the schedul
 
 <img src="docs/diagrams/cat-flow.svg" alt="Sampler CAT-Flow wiring diagram" width="100%">
 
+<<<<<<< HEAD
 **Example workflow:** [cat-flow.json](https://github.com/Z-L-D/comfyui-zld/blob/main/example_workflows/cat-flow.json)
 
+=======
+>>>>>>> 40a8fae8507e48f4e9ac0c03ee04f3eee4206f3c
 | Parameter | Range (default) | What it controls | Raising / lowering, on / off |
 |---|---|---|---|
 | variant | OV / OT (OV) | Step rule. | OV is the paper's recommended variant. OT reacts to the change of velocity directly and needs its own λ. |
@@ -728,8 +769,11 @@ On a perfectly straight flow it lands on the clean target exactly in 3–4 calls
 
 <img src="docs/diagrams/x0-lift-sampler.svg" alt="X0 Lift Sampler wiring diagram" width="100%">
 
+<<<<<<< HEAD
 **Example workflow:** [x0-lift-sampler.json](https://github.com/Z-L-D/comfyui-zld/blob/main/example_workflows/x0-lift-sampler.json)
 
+=======
+>>>>>>> 40a8fae8507e48f4e9ac0c03ee04f3eee4206f3c
 | Parameter | Range (default) | What it controls | Raising / lowering, on / off |
 |---|---|---|---|
 | noise | NOISE | The run's noise. | — |
@@ -755,8 +799,11 @@ On a perfectly straight flow it lands on the clean target exactly in 3–4 calls
 
 <img src="docs/diagrams/progressive-canvas-sampler.svg" alt="Progressive Canvas Sampler wiring diagram" width="100%">
 
+<<<<<<< HEAD
 **Example workflow:** [progressive-canvas-sampler.json](https://github.com/Z-L-D/comfyui-zld/blob/main/example_workflows/progressive-canvas-sampler.json)
 
+=======
+>>>>>>> 40a8fae8507e48f4e9ac0c03ee04f3eee4206f3c
 | Parameter | Range (default) | What it controls | Raising / lowering, on / off |
 |---|---|---|---|
 | noise | NOISE | The run's noise. | — |
@@ -788,8 +835,11 @@ The canvas grows by the plan. The paper checks with early-block features; this v
 
 <img src="docs/diagrams/canvas-drift-sampler.svg" alt="CanvasDrift Sampler wiring diagram" width="100%">
 
+<<<<<<< HEAD
 **Example workflow:** [canvas-drift-sampler.json](https://github.com/Z-L-D/comfyui-zld/blob/main/example_workflows/canvas-drift-sampler.json)
 
+=======
+>>>>>>> 40a8fae8507e48f4e9ac0c03ee04f3eee4206f3c
 | Parameter | Range (default) | What it controls | Raising / lowering, on / off |
 |---|---|---|---|
 | noise | NOISE | The run's noise. | — |
@@ -813,8 +863,11 @@ These samplers spend extra model calls on trying more than one trajectory and ke
 
 <img src="docs/diagrams/nrsmc-sampler.svg" alt="NR-SMC Sampler wiring diagram" width="100%">
 
+<<<<<<< HEAD
 **Example workflow:** [nrsmc-sampler.json](https://github.com/Z-L-D/comfyui-zld/blob/main/example_workflows/nrsmc-sampler.json)
 
+=======
+>>>>>>> 40a8fae8507e48f4e9ac0c03ee04f3eee4206f3c
 | Parameter | Range (default) | What it controls | Raising / lowering, on / off |
 |---|---|---|---|
 | particles | 1–32 (4) | N, the number of trajectories. | Cost is about N normal runs. The paper uses 4. 1 is a normal Euler run. |
@@ -839,8 +892,11 @@ The scorers are local stand-ins for the paper's reward models (ImageReward, aest
 
 <img src="docs/diagrams/search-recycler.svg" alt="Search Recycler wiring diagram (with NR-SMC; Seed Pruning takes it the same way)" width="100%">
 
+<<<<<<< HEAD
 **Example workflow:** [search-recycler.json](https://github.com/Z-L-D/comfyui-zld/blob/main/example_workflows/search-recycler.json)
 
+=======
+>>>>>>> 40a8fae8507e48f4e9ac0c03ee04f3eee4206f3c
 | Parameter | Range (default) | What it controls | Raising / lowering, on / off |
 |---|---|---|---|
 | count | 0–16 (1) | Losers recycled at each ranking. | More keeps the search wider and costs more. GEARS recycles the bottom half. 0 turns recycling off. |
@@ -866,8 +922,11 @@ Then set Seed Pruning Sampler's `scorer` to **attention entropy (LiveSeed)** and
 
 <img src="docs/diagrams/liveseed-calibrate-sampler.svg" alt="LiveSeed Calibrate Sampler wiring diagram" width="100%">
 
+<<<<<<< HEAD
 **Example workflow:** [liveseed-calibrate-sampler.json](https://github.com/Z-L-D/comfyui-zld/blob/main/example_workflows/liveseed-calibrate-sampler.json)
 
+=======
+>>>>>>> 40a8fae8507e48f4e9ac0c03ee04f3eee4206f3c
 | Parameter | Range (default) | What it controls | Raising / lowering, on / off |
 |---|---|---|---|
 | candidates | 2–64 (10) | Seeds per prompt, all run to the end. | More gives the fit more contrast per prompt and costs more. Paper: 10. |
@@ -893,8 +952,11 @@ Connect it to Seed Pruning Sampler's or NR-SMC's `motion_gate` input.
 
 <img src="docs/diagrams/motion-floor.svg" alt="Motion Floor wiring diagram" width="100%">
 
+<<<<<<< HEAD
 **Example workflow:** [motion-floor.json](https://github.com/Z-L-D/comfyui-zld/blob/main/example_workflows/motion-floor.json)
 
+=======
+>>>>>>> 40a8fae8507e48f4e9ac0c03ee04f3eee4206f3c
 | Parameter | Range (default) | What it controls | Raising / lowering, on / off |
 |---|---|---|---|
 | floor_ratio | 0.0–1.0 (0.5) | A candidate is gated when its motion energy is below this fraction of the pool's median. 0 = only min_energy counts. | — |
@@ -914,8 +976,11 @@ Seed Pruning Sampler has three new optional inputs. `cache_threshold` (0–1, de
 
 <img src="docs/diagrams/steered-noise-sampler.svg" alt="Steered Noise Sampler wiring diagram" width="100%">
 
+<<<<<<< HEAD
 **Example workflow:** [steered-noise-sampler.json](https://github.com/Z-L-D/comfyui-zld/blob/main/example_workflows/steered-noise-sampler.json)
 
+=======
+>>>>>>> 40a8fae8507e48f4e9ac0c03ee04f3eee4206f3c
 | Parameter | Range (default) | What it controls | Raising / lowering, on / off |
 |---|---|---|---|
 | eta | 0.0–1.0 (0.5) | Share of fresh noise injected per step (eps' = sqrt(1-eta^2) eps_hat + eta z). 0 = deterministic flow step (Euler). | — |
@@ -934,8 +999,11 @@ Seed Pruning Sampler has three new optional inputs. `cache_threshold` (0–1, de
 
 <img src="docs/diagrams/ordered-events-guider.svg" alt="Ordered Events Guider wiring diagram" width="100%">
 
+<<<<<<< HEAD
 **Example workflow:** [ordered-events-guider.json](https://github.com/Z-L-D/comfyui-zld/blob/main/example_workflows/ordered-events-guider.json)
 
+=======
+>>>>>>> 40a8fae8507e48f4e9ac0c03ee04f3eee4206f3c
 | Parameter | Range (default) | What it controls | Raising / lowering, on / off |
 |---|---|---|---|
 | model | MODEL | The model to patch. | — |
@@ -960,8 +1028,11 @@ The *repair* step is Search Recycler's `event_repair`: a recycled candidate keep
 
 <img src="docs/diagrams/event-order-verifier.svg" alt="Event Order Verifier with Seed Pruning wiring diagram" width="100%">
 
+<<<<<<< HEAD
 **Example workflow:** [event-order-verifier.json](https://github.com/Z-L-D/comfyui-zld/blob/main/example_workflows/event-order-verifier.json)
 
+=======
+>>>>>>> 40a8fae8507e48f4e9ac0c03ee04f3eee4206f3c
 | Parameter | Range (default) | What it controls | Raising / lowering, on / off |
 |---|---|---|---|
 | probe_sigma | 0.05–1.0 (0.6) | Noise level the candidate is re-noised to before the event prompts are compared. Mid values judge layout and motion; lower values judge detail. | — |
@@ -983,8 +1054,11 @@ Tested on tiny random models (mechanics, scoring on synthetic evidence, repair d
 
 <img src="docs/diagrams/noise-bank.svg" alt="Noise Bank wiring diagram" width="100%">
 
+<<<<<<< HEAD
 **Example workflow:** [noise-bank.json](https://github.com/Z-L-D/comfyui-zld/blob/main/example_workflows/noise-bank.json)
 
+=======
+>>>>>>> 40a8fae8507e48f4e9ac0c03ee04f3eee4206f3c
 **Noise Bank Noise**
 
 | Parameter | Range (default) | What it controls | Raising / lowering, on / off |
@@ -1023,8 +1097,11 @@ Tested on tiny random models (mechanics, scoring on synthetic evidence, repair d
 
 <img src="docs/diagrams/mids-sampler.svg" alt="MIDS Sampler wiring diagram" width="100%">
 
+<<<<<<< HEAD
 **Example workflow:** [mids-sampler.json](https://github.com/Z-L-D/comfyui-zld/blob/main/example_workflows/mids-sampler.json)
 
+=======
+>>>>>>> 40a8fae8507e48f4e9ac0c03ee04f3eee4206f3c
 | Parameter | Range (default) | What it controls | Raising / lowering, on / off |
 |---|---|---|---|
 | candidates | 1–64 (4) | Starting noises tried (N). The first is the run's own noise; the others come from the bank (or fresh). | More = better best-of-N, linear cost. |
@@ -1064,8 +1141,11 @@ Caching, sparse attention, drafting, and handing steps between models.
 
 <img src="docs/diagrams/ra-cfgcache-guider.svg" alt="RA-CFGCache Guider wiring diagram" width="100%">
 
+<<<<<<< HEAD
 **Example workflow:** [ra-cfgcache-guider.json](https://github.com/Z-L-D/comfyui-zld/blob/main/example_workflows/ra-cfgcache-guider.json)
 
+=======
+>>>>>>> 40a8fae8507e48f4e9ac0c03ee04f3eee4206f3c
 | Parameter | Range (default) | What it controls | Raising / lowering, on / off |
 |---|---|---|---|
 | model, positive, negative, cfg | inputs | As for CFGGuider. | — |
@@ -1083,8 +1163,11 @@ The console reports how many calls ran the model at the end of each run.
 
 <img src="docs/diagrams/delta-sampling-guider.svg" alt="Delta Sampling Guider wiring diagram" width="100%">
 
+<<<<<<< HEAD
 **Example workflow:** [delta-sampling-guider.json](https://github.com/Z-L-D/comfyui-zld/blob/main/example_workflows/delta-sampling-guider.json)
 
+=======
+>>>>>>> 40a8fae8507e48f4e9ac0c03ee04f3eee4206f3c
 | Parameter | Range (default) | What it controls | Raising / lowering, on / off |
 |---|---|---|---|
 | model | input | The target: the new base you want to sample with. | — |
@@ -1106,12 +1189,17 @@ All three models stay registered with ComfyUI's memory manager. When `model_adap
 
 <img src="docs/diagrams/track-calibrate-guider.svg" alt="TRACK Calibrate Guider wiring diagram" width="100%">
 
+<<<<<<< HEAD
 **Example workflow:** [track-calibrate-guider.json](https://github.com/Z-L-D/comfyui-zld/blob/main/example_workflows/track-calibrate-guider.json)
 
 <img src="docs/diagrams/track-router-guider.svg" alt="TRACK Router Guider wiring diagram" width="100%">
 
 **Example workflow:** [track-router-guider.json](https://github.com/Z-L-D/comfyui-zld/blob/main/example_workflows/track-router-guider.json)
 
+=======
+<img src="docs/diagrams/track-router-guider.svg" alt="TRACK Router Guider wiring diagram" width="100%">
+
+>>>>>>> 40a8fae8507e48f4e9ac0c03ee04f3eee4206f3c
 | Parameter | Range (default) | What it controls | Raising / lowering, on / off |
 |---|---|---|---|
 | model_large, model_small | inputs | The two models. They must share a latent space. | — |
@@ -1128,8 +1216,11 @@ All three models stay registered with ComfyUI's memory manager. When `model_adap
 
 <img src="docs/diagrams/hybridstitch-guider.svg" alt="HybridStitch Guider wiring diagram" width="100%">
 
+<<<<<<< HEAD
 **Example workflow:** [hybridstitch-guider.json](https://github.com/Z-L-D/comfyui-zld/blob/main/example_workflows/hybridstitch-guider.json)
 
+=======
+>>>>>>> 40a8fae8507e48f4e9ac0c03ee04f3eee4206f3c
 | Parameter | Range (default) | What it controls | Raising / lowering, on / off |
 |---|---|---|---|
 | model_large, model_small, positive_small, negative_small, cfg, cfg_small | as TRACK | As for TRACK. | — |
@@ -1147,8 +1238,11 @@ The paper saves time in the hybrid stage by running the large model only on the 
 
 <img src="docs/diagrams/ltx2-cavc.svg" alt="LTX-2 Audio-Visual Cache wiring diagram" width="100%">
 
+<<<<<<< HEAD
 **Example workflow:** [ltx2-cavc.json](https://github.com/Z-L-D/comfyui-zld/blob/main/example_workflows/ltx2-cavc.json)
 
+=======
+>>>>>>> 40a8fae8507e48f4e9ac0c03ee04f3eee4206f3c
 | Parameter | Range (default) | What it controls | Raising / lowering, on / off |
 |---|---|---|---|
 | threshold | 0–5 (0.3) | Mean change of the audio prediction between steps below which audio counts as settled. | Higher freezes earlier: faster, with more risk of audio drifting out of sync or losing detail. |
@@ -1165,8 +1259,11 @@ Works with any guider and sampler. The paper reports 1.1–1.35× on LTX-2.3. Th
 
 <img src="docs/diagrams/heterogeneous-expert-guider.svg" alt="Heterogeneous Expert Guider wiring diagram" width="100%">
 
+<<<<<<< HEAD
 **Example workflow:** [heterogeneous-expert-guider.json](https://github.com/Z-L-D/comfyui-zld/blob/main/example_workflows/heterogeneous-expert-guider.json)
 
+=======
+>>>>>>> 40a8fae8507e48f4e9ac0c03ee04f3eee4206f3c
 | Parameter | Range (default) | What it controls | Raising / lowering, on / off |
 |---|---|---|---|
 | model | input | The flow model for the high-noise steps. | — |
@@ -1191,8 +1288,11 @@ The node checks at the start that the expert's latent has the same channels and 
 
 <img src="docs/diagrams/encapsulated-video-refine.svg" alt="Encapsulated Video Refine wiring diagram" width="100%">
 
+<<<<<<< HEAD
 **Example workflow:** [encapsulated-video-refine.json](https://github.com/Z-L-D/comfyui-zld/blob/main/example_workflows/encapsulated-video-refine.json)
 
+=======
+>>>>>>> 40a8fae8507e48f4e9ac0c03ee04f3eee4206f3c
 | Parameter | Range (default) | What it controls | Raising / lowering, on / off |
 |---|---|---|---|
 | frames | input | The video to refine, as IMAGE frames. | — |
@@ -1223,8 +1323,11 @@ Returns the frames and the image model's latent. In the paper both models share 
 
 <img src="docs/diagrams/speculative-draft-guider.svg" alt="Speculative Draft Guider wiring diagram" width="100%">
 
+<<<<<<< HEAD
 **Example workflow:** [speculative-draft-guider.json](https://github.com/Z-L-D/comfyui-zld/blob/main/example_workflows/speculative-draft-guider.json)
 
+=======
+>>>>>>> 40a8fae8507e48f4e9ac0c03ee04f3eee4206f3c
 | Parameter | Range (default) | What it controls | Raising / lowering, on / off |
 |---|---|---|---|
 | model | input | The large model, whose result you want. | — |
@@ -1256,8 +1359,11 @@ It is a model patch, so any sampler and guider work with it. The first and last 
 
 <img src="docs/diagrams/checkerboard-splat-sampler.svg" alt="Checkerboard Splat Sampler wiring diagram" width="100%">
 
+<<<<<<< HEAD
 **Example workflow:** [checkerboard-splat-sampler.json](https://github.com/Z-L-D/comfyui-zld/blob/main/example_workflows/checkerboard-splat-sampler.json)
 
+=======
+>>>>>>> 40a8fae8507e48f4e9ac0c03ee04f3eee4206f3c
 | Parameter | Range (default) | What it controls | Raising / lowering, on / off |
 |---|---|---|---|
 | model | input | Qwen-Image 2.1, LTX-2.x or MiniMax H3. | Other models pass through unchanged, with a console note. |
@@ -1303,8 +1409,11 @@ This is a reference PyTorch implementation with no fused kernels. Quality should
 
 <img src="docs/diagrams/estra-sparse-attention.svg" alt="ESTRA Sparse Attention wiring diagram" width="100%">
 
+<<<<<<< HEAD
 **Example workflow:** [estra-sparse-attention.json](https://github.com/Z-L-D/comfyui-zld/blob/main/example_workflows/estra-sparse-attention.json)
 
+=======
+>>>>>>> 40a8fae8507e48f4e9ac0c03ee04f3eee4206f3c
 | Parameter | Range (default) | What it controls | Raising / lowering, on / off |
 |---|---|---|---|
 | model | MODEL | The model to patch. | — |
@@ -1333,8 +1442,11 @@ It works through ComfyUI's block-replace patches (MOSS, Qwen-Image 2.1, FIBO 2, 
 
 <img src="docs/diagrams/grouped-residual-cache.svg" alt="Grouped Residual Cache wiring diagram" width="100%">
 
+<<<<<<< HEAD
 **Example workflow:** [grouped-residual-cache.json](https://github.com/Z-L-D/comfyui-zld/blob/main/example_workflows/grouped-residual-cache.json)
 
+=======
+>>>>>>> 40a8fae8507e48f4e9ac0c03ee04f3eee4206f3c
 | Parameter | Range (default) | What it controls | Raising / lowering, on / off |
 |---|---|---|---|
 | model | MODEL | Any model with a transformer block list: MOSS, Qwen-Image 2.1, FIBO 2, LTX-2, MiniMax H3, Flux family, ACE-Step 1.5, YuE 2. | — |
@@ -1357,8 +1469,11 @@ The reference backend (gathers + SDPA) is the correctness path and is usually sl
 
 <img src="docs/diagrams/quasar-sparse-attention.svg" alt="QUASAR Sparse Attention wiring diagram" width="100%">
 
+<<<<<<< HEAD
 **Example workflow:** [quasar-sparse-attention.json](https://github.com/Z-L-D/comfyui-zld/blob/main/example_workflows/quasar-sparse-attention.json)
 
+=======
+>>>>>>> 40a8fae8507e48f4e9ac0c03ee04f3eee4206f3c
 | Parameter | Range (default) | What it controls | Raising / lowering, on / off |
 |---|---|---|---|
 | model | MODEL | The model to patch: Wan 2.x, LTX-2, MiniMax H3 (any DiT whose video self-attention goes through ComfyUI's attention). | — |
@@ -1406,8 +1521,11 @@ Checks, tiny random models only: the timer leaves outputs bit-identical; repeati
 
 <img src="docs/diagrams/speed-measurement.svg" alt="Speed measurement wiring diagram" width="100%">
 
+<<<<<<< HEAD
 **Example workflow:** [speed-measurement.json](https://github.com/Z-L-D/comfyui-zld/blob/main/example_workflows/speed-measurement.json)
 
+=======
+>>>>>>> 40a8fae8507e48f4e9ac0c03ee04f3eee4206f3c
 **Speed Timer**
 
 | Parameter | Range (default) | What it controls | Raising / lowering, on / off |
@@ -1455,8 +1573,11 @@ SAM3 finds a category, not an identity. It will find a face in the generated ima
 
 <img src="docs/diagrams/reference-loader-sam3.svg" alt="Reference Loader (SAM3) wiring diagram" width="100%">
 
+<<<<<<< HEAD
 **Example workflow:** [reference-loader-sam3.json](https://github.com/Z-L-D/comfyui-zld/blob/main/example_workflows/reference-loader-sam3.json)
 
+=======
+>>>>>>> 40a8fae8507e48f4e9ac0c03ee04f3eee4206f3c
 | Parameter | Range (default) | What it controls | Raising / lowering, on / off |
 |---|---|---|---|
 | image | upload | The reference image. PNG transparency is used for the cut-out when SAM3 is not connected. | — |
@@ -1497,8 +1618,11 @@ Both models are used on every stage-2 step. If they don't fit in VRAM together, 
 
 <img src="docs/diagrams/moss-split-detail-sampler.svg" alt="MOSS Split Detail Sampler wiring diagram" width="100%">
 
+<<<<<<< HEAD
 **Example workflow:** [moss-split-detail-sampler.json](https://github.com/Z-L-D/comfyui-zld/blob/main/example_workflows/moss-split-detail-sampler.json)
 
+=======
+>>>>>>> 40a8fae8507e48f4e9ac0c03ee04f3eee4206f3c
 | Parameter | Range (default) | What it controls | Raising / lowering, on / off |
 |---|---|---|---|
 | noise, sampler, sigmas, latent_image | inputs | The usual SamplerCustomAdvanced inputs. `sigmas` is MOSS's full schedule (8-step DMD LoRA: simple, 8 steps). Use a single-step sampler such as euler, because stage 2 restarts the sampler at every sync. | — |
@@ -1537,8 +1661,11 @@ Outputs: `latent` (final), `klein_latent` (Klein's branch on its own), `image` (
 
 <img src="docs/diagrams/latent-color-steer.svg" alt="Latent Color Steer wiring diagram" width="100%">
 
+<<<<<<< HEAD
 **Example workflow:** [latent-color-steer.json](https://github.com/Z-L-D/comfyui-zld/blob/main/example_workflows/latent-color-steer.json)
 
+=======
+>>>>>>> 40a8fae8507e48f4e9ac0c03ee04f3eee4206f3c
 | Parameter | Range (default) | What it controls | Raising / lowering, on / off |
 |---|---|---|---|
 | vae | input | The workflow's VAE, used once for calibration. | — |
@@ -1560,8 +1687,11 @@ On an audio-video latent only the video part is steered. Calibrating at run time
 
 <img src="docs/diagrams/v2v-zero-encode.svg" alt="V2V-Zero Visual Prompt Encode wiring diagram" width="100%">
 
+<<<<<<< HEAD
 **Example workflow:** [v2v-zero-encode.json](https://github.com/Z-L-D/comfyui-zld/blob/main/example_workflows/v2v-zero-encode.json)
 
+=======
+>>>>>>> 40a8fae8507e48f4e9ac0c03ee04f3eee4206f3c
 | Parameter | Range (default) | What it controls | Raising / lowering, on / off |
 |---|---|---|---|
 | clip | input | A VLM text encoder that accepts images (Qwen-Image 2.1, H3, LTX-2's Gemma 3 or MOSS's Qwen3.5). | On LTX-2 and MOSS, '+ reasoning' keeps everything after the image (instruction and description), since their templates put the text after the picture. |
@@ -1583,8 +1713,11 @@ Outputs: `conditioning` (use it as the positive), `page` (the image that was enc
 
 <img src="docs/diagrams/vicoedit-guider.svg" alt="VicoEdit Guider wiring diagram" width="100%">
 
+<<<<<<< HEAD
 **Example workflow:** [vicoedit-guider.json](https://github.com/Z-L-D/comfyui-zld/blob/main/example_workflows/vicoedit-guider.json)
 
+=======
+>>>>>>> 40a8fae8507e48f4e9ac0c03ee04f3eee4206f3c
 | Parameter | Range (default) | What it controls | Raising / lowering, on / off |
 |---|---|---|---|
 | positive | input | The edit: target prompt, ideally with the source as a context image (TextEncodeQwenImageEdit or the model's own edit encoder). | — |
@@ -1607,8 +1740,11 @@ Feed the VAE-encoded source image as the sampler's latent. The paper's backgroun
 
 <img src="docs/diagrams/divide-denoise-guider.svg" alt="Divide-and-Denoise Guider wiring diagram" width="100%">
 
+<<<<<<< HEAD
 **Example workflow:** [divide-denoise-guider.json](https://github.com/Z-L-D/comfyui-zld/blob/main/example_workflows/divide-denoise-guider.json)
 
+=======
+>>>>>>> 40a8fae8507e48f4e9ac0c03ee04f3eee4206f3c
 | Parameter | Range (default) | What it controls | Raising / lowering, on / off |
 |---|---|---|---|
 | positive_1, positive_2 | input | One prompt per subject, e.g. "a red sports car" and "a golden retriever". | — |
@@ -1630,8 +1766,11 @@ The paper adds a gradient term that pushes the regions apart. It needs a backwar
 
 <img src="docs/diagrams/refam-segment.svg" alt="RefAM Segment wiring diagram" width="100%">
 
+<<<<<<< HEAD
 **Example workflow:** [refam-segment.json](https://github.com/Z-L-D/comfyui-zld/blob/main/example_workflows/refam-segment.json)
 
+=======
+>>>>>>> 40a8fae8507e48f4e9ac0c03ee04f3eee4206f3c
 | Parameter | Range (default) | What it controls | Raising / lowering, on / off |
 |---|---|---|---|
 | model, clip | input | The image or video model and its text encoder. | — |
@@ -1669,8 +1808,11 @@ Checks: the footprint is 0.5 at the stated size for any hardness, and a 90° rot
 
 <img src="docs/diagrams/prompt-splat-guider.svg" alt="Prompt Splat Guider wiring diagram" width="100%">
 
+<<<<<<< HEAD
 **Example workflow:** [prompt-splat-guider.json](https://github.com/Z-L-D/comfyui-zld/blob/main/example_workflows/prompt-splat-guider.json)
 
+=======
+>>>>>>> 40a8fae8507e48f4e9ac0c03ee04f3eee4206f3c
 **Prompt Splat**
 
 | Parameter | Range (default) | What it controls | Raising / lowering, on / off |
@@ -1718,8 +1860,11 @@ Checks: block matching recovers integer and sub-cell shifts to within 0.02 cells
 
 <img src="docs/diagrams/flow-splat-consistency.svg" alt="Flow Splat Consistency wiring diagram" width="100%">
 
+<<<<<<< HEAD
 **Example workflow:** [flow-splat-consistency.json](https://github.com/Z-L-D/comfyui-zld/blob/main/example_workflows/flow-splat-consistency.json)
 
+=======
+>>>>>>> 40a8fae8507e48f4e9ac0c03ee04f3eee4206f3c
 | Parameter | Range (default) | What it controls | Raising / lowering, on / off |
 |---|---|---|---|
 | model | MODEL | The model to patch. | — |
@@ -1743,8 +1888,11 @@ It works with any k-diffusion sampler that takes a noise sampler: euler_ancestra
 
 <img src="docs/diagrams/uncertainty-splat-noise.svg" alt="Uncertainty Splat Noise wiring diagram" width="100%">
 
+<<<<<<< HEAD
 **Example workflow:** [uncertainty-splat-noise.json](https://github.com/Z-L-D/comfyui-zld/blob/main/example_workflows/uncertainty-splat-noise.json)
 
+=======
+>>>>>>> 40a8fae8507e48f4e9ac0c03ee04f3eee4206f3c
 | Parameter | Range (default) | What it controls | Raising / lowering, on / off |
 |---|---|---|---|
 | sampler | SAMPLER | A stochastic sampler (euler_ancestral, dpmpp_2m_sde, er_sde, ...). Deterministic samplers inject no noise and pass through unchanged. | — |
@@ -1772,8 +1920,11 @@ Checks: the planner merges only calm cells. The merged noise variance is 0.81 wi
 
 <img src="docs/diagrams/splat-tokens.svg" alt="Splat Tokens wiring diagram" width="100%">
 
+<<<<<<< HEAD
 **Example workflow:** [splat-tokens.json](https://github.com/Z-L-D/comfyui-zld/blob/main/example_workflows/splat-tokens.json)
 
+=======
+>>>>>>> 40a8fae8507e48f4e9ac0c03ee04f3eee4206f3c
 | Parameter | Range (default) | What it controls | Raising / lowering, on / off |
 |---|---|---|---|
 | model | MODEL | The model to patch. | — |
@@ -1795,8 +1946,11 @@ The generic FlowEdit ports that exist (`raindrop313/ComfyUI_SD3_Flowedit`, `davi
 
 <img src="docs/diagrams/cap-pause-reentry.svg" alt="CaP Pause / Re-entry wiring diagram" width="100%">
 
+<<<<<<< HEAD
 **Example workflow:** [cap-pause-reentry.json](https://github.com/Z-L-D/comfyui-zld/blob/main/example_workflows/cap-pause-reentry.json)
 
+=======
+>>>>>>> 40a8fae8507e48f4e9ac0c03ee04f3eee4206f3c
 **CaP Pause Sampler**
 
 | Parameter | Range (default) | What it controls | Raising / lowering, on / off |
@@ -1827,8 +1981,11 @@ Code as Pixels editing mode, following the official `ti2i/renderer.py` (`unified
 
 <img src="docs/diagrams/cap-edit.svg" alt="CaP edit wiring diagram" width="100%">
 
+<<<<<<< HEAD
 **Example workflow:** [cap-edit.json](https://github.com/Z-L-D/comfyui-zld/blob/main/example_workflows/cap-edit.json)
 
+=======
+>>>>>>> 40a8fae8507e48f4e9ac0c03ee04f3eee4206f3c
 **CaP Edit Latent**
 
 | Parameter | Range (default) | What it controls | Raising / lowering, on / off |
@@ -1868,16 +2025,22 @@ Supported models: **FLUX.2 Klein 4B / 9B** (the paper's model), and ports to **Q
 
 <img src="docs/diagrams/rosie.svg" alt="RoSIE wiring diagram" width="100%">
 
+<<<<<<< HEAD
 **Example workflow:** [rosie.json](https://github.com/Z-L-D/comfyui-zld/blob/main/example_workflows/rosie.json)
 
+=======
+>>>>>>> 40a8fae8507e48f4e9ac0c03ee04f3eee4206f3c
 Connect the source image the way the model expects it (ReferenceLatent for Klein, Ideogram 4.6 and FIBO 2; TextEncodeQwenImage21 with the VAE for Qwen-Image 2.1). The paper's Klein settings are 4 steps without CFG. With CFG, only the conditional pass is steered. The paper leaves a few details open; this port takes the reference deviation over the source's own tokens, matches source and target tokens by position, area-downsamples the masks to the token grid, and scales strengths by the sampler's sigma.
 
 #### RoSIE Encode
 
 <!--zld-tags--><img alt="NEW in 1.0.0" src="https://img.shields.io/badge/NEW-1.0.0-2ea043?style=flat-square"><!--/zld-tags-->
 
+<<<<<<< HEAD
 **Example workflow:** [rosie.json](https://github.com/Z-L-D/comfyui-zld/blob/main/example_workflows/rosie.json)
 
+=======
+>>>>>>> 40a8fae8507e48f4e9ac0c03ee04f3eee4206f3c
 | Parameter | Range (default) | What it controls | Raising / lowering, on / off |
 |---|---|---|---|
 | clip | CLIP | The model's text encoder. It finds each instance's target words by encoding the prompt three times (with a marker word before and after the words) and seeing which rows change, so it works through chat templates and padding. | — |
@@ -1894,8 +2057,11 @@ Connect the source image the way the model expects it (ReferenceLatent for Klein
 
 <!--zld-tags--><img alt="NEW in 1.0.0" src="https://img.shields.io/badge/NEW-1.0.0-2ea043?style=flat-square"><!--/zld-tags-->
 
+<<<<<<< HEAD
 **Example workflow:** [rosie.json](https://github.com/Z-L-D/comfyui-zld/blob/main/example_workflows/rosie.json)
 
+=======
+>>>>>>> 40a8fae8507e48f4e9ac0c03ee04f3eee4206f3c
 | Parameter | Range (default) | What it controls | Raising / lowering, on / off |
 |---|---|---|---|
 | model, plan | MODEL, ROSIE_PLAN | The edit model and the plan from RoSIE Encode. | — |
@@ -1921,8 +2087,11 @@ Training-free ways to prompt a generator with a picture or a sound by sending it
 
 <img src="docs/diagrams/vl-splice-encode.svg" alt="VL Splice Encode wiring diagram" width="100%">
 
+<<<<<<< HEAD
 **Example workflow:** [vl-splice-encode.json](https://github.com/Z-L-D/comfyui-zld/blob/main/example_workflows/vl-splice-encode.json)
 
+=======
+>>>>>>> 40a8fae8507e48f4e9ac0c03ee04f3eee4206f3c
 | Parameter | Range (default) | What it controls | Raising / lowering, on / off |
 |---|---|---|---|
 | clip | input | Z-Image (Qwen3-4B) or Klein (Qwen3-4B / 8B) text encoder. | — |
@@ -1948,8 +2117,11 @@ Outputs: `positive`, `negative` and `report` (donor, rows kept by kind, position
 
 <img src="docs/diagrams/ltx-sound-prompt.svg" alt="LTX Media Prompt Encode and LTX Split Route wiring diagram" width="100%">
 
+<<<<<<< HEAD
 **Example workflow:** [ltx-sound-prompt.json](https://github.com/Z-L-D/comfyui-zld/blob/main/example_workflows/ltx-sound-prompt.json)
 
+=======
+>>>>>>> 40a8fae8507e48f4e9ac0c03ee04f3eee4206f3c
 | Parameter | Range (default) | What it controls | Raising / lowering, on / off |
 |---|---|---|---|
 | clip | input | LTX-2.x text encoder. | — |
@@ -1968,8 +2140,11 @@ Output: `conditioning` and `report`. Not yet checked: whether the released LTX-2
 
 `ZLD/conditioning`. LTX-2.x projects the encoder output into two separate streams, one read by the video blocks and one by the audio blocks. This node builds a positive whose video stream comes from one conditioning and whose audio stream comes from another. A sound prompt can then shape only the soundtrack while your text prompt keeps the picture.
 
+<<<<<<< HEAD
 **Example workflow:** [ltx-sound-prompt.json](https://github.com/Z-L-D/comfyui-zld/blob/main/example_workflows/ltx-sound-prompt.json)
 
+=======
+>>>>>>> 40a8fae8507e48f4e9ac0c03ee04f3eee4206f3c
 | Parameter | Range (default) | What it controls | Raising / lowering, on / off |
 |---|---|---|---|
 | model | MODEL | The LTX-2.x model; its caption connectors are run here. | — |
@@ -1988,8 +2163,11 @@ Helpers for LTX-2.x and MiniMax H3. The sync guiders need a joint audio-video mo
 
 <img src="docs/diagrams/ltx2-scheduled-eav.svg" alt="LTX-2 Scheduled Enhance-A-Video wiring diagram" width="100%">
 
+<<<<<<< HEAD
 **Example workflow:** [ltx2-scheduled-eav.json](https://github.com/Z-L-D/comfyui-zld/blob/main/example_workflows/ltx2-scheduled-eav.json)
 
+=======
+>>>>>>> 40a8fae8507e48f4e9ac0c03ee04f3eee4206f3c
 | Parameter | Range (default) | What it controls | Raising / lowering, on / off |
 |---|---|---|---|
 | schedule | comma list (`3.0, 2.5, 2.0, 1.5, 1.0, 0.8, 0.6, 0.5`) | τ for each sampling step, first to last. If the sampler runs a different number of steps, the list is stretched over the real steps. | Higher values raise the cross-frame boost: steadier motion and less flicker, but too much late in the run smears fine texture and can look over-sharpened. 0 (or any value small enough that the factor clamps at 1) turns that step off. |
@@ -2011,8 +2189,11 @@ Only the video self-attention (`attn1`) of each block is touched. Text cross-att
 
 <img src="docs/diagrams/freq-decomp-temporal-guidance.svg" alt="Frequency-Decomposed Temporal Guidance wiring diagram" width="100%">
 
+<<<<<<< HEAD
 **Example workflow:** [freq-decomp-temporal-guidance.json](https://github.com/Z-L-D/comfyui-zld/blob/main/example_workflows/freq-decomp-temporal-guidance.json)
 
+=======
+>>>>>>> 40a8fae8507e48f4e9ac0c03ee04f3eee4206f3c
 | Parameter | Range (default) | What it controls | Raising / lowering |
 |---|---|---|---|
 | hf_guidance_scale | 0–5 (1.5) | Multiplier on the high-frequency sub-bands at the start of the window. | Higher gives more texture, edge definition and micro-contrast, then crunchy edges, ringing and sparkle noise. 1.0 means no boost. Below 1 smooths detail away (softer, plasticky). |
@@ -2032,8 +2213,11 @@ Needs an even latent height and width. The H3 version below handles odd sizes.
 
 <img src="docs/diagrams/ltxv-img2vid-nocrop.svg" alt="LTXV Img2Vid Inplace (No Crop) wiring diagram" width="100%">
 
+<<<<<<< HEAD
 **Example workflow:** [ltxv-img2vid-nocrop.json](https://github.com/Z-L-D/comfyui-zld/blob/main/example_workflows/ltxv-img2vid-nocrop.json)
 
+=======
+>>>>>>> 40a8fae8507e48f4e9ac0c03ee04f3eee4206f3c
 | Parameter | Range (default) | What it controls | Raising / lowering, on / off |
 |---|---|---|---|
 | vae, image, latent | inputs | LTX-2 video VAE, the start image, and the empty video latent that sets size and length. | — |
@@ -2054,8 +2238,11 @@ All architecture-aware nodes (EMAG, EMASync, SA-RF-Solver, RF-Solver) detect Min
 
 <img src="docs/diagrams/h3-dual-clock-solver.svg" alt="H3 Dual-Clock SA-RF-Solver wiring diagram" width="100%">
 
+<<<<<<< HEAD
 **Example workflow:** [h3-dual-clock-solver.json](https://github.com/Z-L-D/comfyui-zld/blob/main/example_workflows/h3-dual-clock-solver.json)
 
+=======
+>>>>>>> 40a8fae8507e48f4e9ac0c03ee04f3eee4206f3c
 | Parameter | Range (default) | What it controls | Raising / lowering |
 |---|---|---|---|
 | eta | 0–2 (1.0) | Fresh-noise share per step, as in SA-RF-Solver. | Higher gives more variety and self-correction. Lower is more deterministic. |
@@ -2068,8 +2255,11 @@ All architecture-aware nodes (EMAG, EMASync, SA-RF-Solver, RF-Solver) detect Min
 
 <img src="docs/diagrams/h3-freq-decomp-temporal-guidance.svg" alt="H3 Freq-Decomp Temporal Guidance wiring diagram" width="100%">
 
+<<<<<<< HEAD
 **Example workflow:** [h3-freq-decomp-temporal-guidance.json](https://github.com/Z-L-D/comfyui-zld/blob/main/example_workflows/h3-freq-decomp-temporal-guidance.json)
 
+=======
+>>>>>>> 40a8fae8507e48f4e9ac0c03ee04f3eee4206f3c
 | Parameter | Range (default) | What it controls | Raising / lowering |
 |---|---|---|---|
 | hf_guidance_scale | 0–5 (1.3) | High-frequency boost at the start of the window. | As for FDTG. Go up in small steps on H3, because ringing appears sooner. |
@@ -2082,8 +2272,11 @@ All architecture-aware nodes (EMAG, EMASync, SA-RF-Solver, RF-Solver) detect Min
 
 <img src="docs/diagrams/h3-scheduled-eav.svg" alt="H3 Scheduled Enhance-A-Video wiring diagram" width="100%">
 
+<<<<<<< HEAD
 **Example workflow:** [h3-scheduled-eav.json](https://github.com/Z-L-D/comfyui-zld/blob/main/example_workflows/h3-scheduled-eav.json)
 
+=======
+>>>>>>> 40a8fae8507e48f4e9ac0c03ee04f3eee4206f3c
 | Parameter | Range (default) | What it controls | Raising / lowering, on / off |
 |---|---|---|---|
 | schedule | comma list (`3.0, 2.5, 2.0, 1.5, 1.0, 0.8, 0.6, 0.5`) | τ for each sampling step, stretched over the real step count if it differs. | As for the LTX-2 node. H3 is already temporally steady, so start lower (for example `2.0, 1.5, 1.0, 0.5`) and raise it if you still see flicker. |
@@ -2101,8 +2294,11 @@ It applies to all 50 blocks. Put it after `ModelSamplingMiniMaxH3`, and before t
 
 <img src="docs/diagrams/h3-architecture-info.svg" alt="H3 Architecture Info wiring diagram" width="100%">
 
+<<<<<<< HEAD
 **Example workflow:** [h3-architecture-info.json](https://github.com/Z-L-D/comfyui-zld/blob/main/example_workflows/h3-architecture-info.json)
 
+=======
+>>>>>>> 40a8fae8507e48f4e9ac0c03ee04f3eee4206f3c
 | Parameter | Range (default) | What it controls | Notes |
 |---|---|---|---|
 | model | input | The model to inspect. It is passed through unchanged on the `model` output. | `arch_info` is a text report; it is also printed to the console. |
@@ -2129,8 +2325,11 @@ Needs a ComfyUI build with native H3 (`comfy_extras/nodes_minimax_h3.py`) and na
 
 <img src="docs/diagrams/h3-split-detail-sampler.svg" alt="H3 Split Detail Sampler wiring diagram" width="100%">
 
+<<<<<<< HEAD
 **Example workflow:** [h3-split-detail-sampler.json](https://github.com/Z-L-D/comfyui-zld/blob/main/example_workflows/h3-split-detail-sampler.json)
 
+=======
+>>>>>>> 40a8fae8507e48f4e9ac0c03ee04f3eee4206f3c
 | Parameter | Range (default) | What it controls | Raising / lowering, on / off |
 |---|---|---|---|
 | noise, guider, sampler, sigmas, latent_image | inputs | The usual SamplerCustomAdvanced inputs. Any guider works, including EMAG. Use a single-step sampler such as euler: stage 2 runs in chunks, and multistep samplers lose their history at every sync. | — |
@@ -2165,8 +2364,11 @@ Outputs: `latent` (full branch, with audio; decode the soundtrack from this), `f
 
 <img src="docs/diagrams/h3-encode-to-template.svg" alt="H3 Encode To Template wiring diagram" width="100%">
 
+<<<<<<< HEAD
 **Example workflow:** [h3-encode-to-template.json](https://github.com/Z-L-D/comfyui-zld/blob/main/example_workflows/h3-encode-to-template.json)
 
+=======
+>>>>>>> 40a8fae8507e48f4e9ac0c03ee04f3eee4206f3c
 | Parameter | Range (default) | What it controls | Raising / lowering, options |
 |---|---|---|---|
 | pixels | input | Source frames. Longer clips are trimmed to the template's length (a warning is printed). | — |
@@ -2185,8 +2387,11 @@ The second output, `source_frames`, is the original frame count, so you can trim
 
 <img src="docs/diagrams/syncphony-guider.svg" alt="Syncphony Sync Guider wiring diagram" width="100%">
 
+<<<<<<< HEAD
 **Example workflow:** [syncphony-guider.json](https://github.com/Z-L-D/comfyui-zld/blob/main/example_workflows/syncphony-guider.json)
 
+=======
+>>>>>>> 40a8fae8507e48f4e9ac0c03ee04f3eee4206f3c
 | Parameter | Range (default) | What it controls | Raising / lowering, on / off |
 |---|---|---|---|
 | cfg | 0–100 (5.0) | Text guidance, as CFGGuider. | — |
@@ -2202,8 +2407,11 @@ Costs 3 model calls per step. Other models fall back to plain CFG with a console
 
 <img src="docs/diagrams/counterflow-guider.svg" alt="CounterFlow Guider wiring diagram" width="100%">
 
+<<<<<<< HEAD
 **Example workflow:** [counterflow-guider.json](https://github.com/Z-L-D/comfyui-zld/blob/main/example_workflows/counterflow-guider.json)
 
+=======
+>>>>>>> 40a8fae8507e48f4e9ac0c03ee04f3eee4206f3c
 | Parameter | Range (default) | What it controls | Raising / lowering, on / off |
 |---|---|---|---|
 | target_positive | input | What it should become ("a dog barking"). | — |
@@ -2224,8 +2432,11 @@ For an edit, pair it with a latent that fixes the modality you want to keep (for
 
 <img src="docs/diagrams/av-attention-triangle.svg" alt="AV Attention Triangle wiring diagram" width="100%">
 
+<<<<<<< HEAD
 **Example workflow:** [av-attention-triangle.json](https://github.com/Z-L-D/comfyui-zld/blob/main/example_workflows/av-attention-triangle.json)
 
+=======
+>>>>>>> 40a8fae8507e48f4e9ac0c03ee04f3eee4206f3c
 | Parameter | Range (default) | What it controls | Raising / lowering, on / off |
 |---|---|---|---|
 | clip, prompt | inputs | The text encoder and the positive prompt, exactly as encoded. Used to find the word positions. | — |
@@ -2254,8 +2465,11 @@ W comes from the AV Attention Triangle's source and sound masks when the model w
 
 <img src="docs/diagrams/interaction-sync-guider.svg" alt="Interaction Sync Guider wiring diagram" width="100%">
 
+<<<<<<< HEAD
 **Example workflow:** [interaction-sync-guider.json](https://github.com/Z-L-D/comfyui-zld/blob/main/example_workflows/interaction-sync-guider.json)
 
+=======
+>>>>>>> 40a8fae8507e48f4e9ac0c03ee04f3eee4206f3c
 | Parameter | Range (default) | What it controls | Raising / lowering, on / off |
 |---|---|---|---|
 | model | input | LTX-2 / LTX-2.x or MiniMax H3. | Patch it with AV Attention Triangle first to use its masks. |
@@ -2283,16 +2497,22 @@ The paper also trains a camera-geometry adapter for Wan2.1. That adapter is not 
 
 <img src="docs/diagrams/surfshot.svg" alt="SurfShot wiring diagram" width="100%">
 
+<<<<<<< HEAD
 **Example workflow:** [surfshot.json](https://github.com/Z-L-D/comfyui-zld/blob/main/example_workflows/surfshot.json)
 
+=======
+>>>>>>> 40a8fae8507e48f4e9ac0c03ee04f3eee4206f3c
 Run Depth Anything 3 in **multiview** mode for moving shots (it estimates a camera per frame); mono mode treats the camera as locked off. Sample with SamplerCustomAdvanced: pass the Init Noise output as the noise, the same empty latent, and sigmas cut to start at `start_sigma` (for example SplitSigmasDenoise with denoise = start_sigma). The paper leaves a few details open; here the source noise for each frame is the previous frame's noise carried along the static reprojection, a latent frame stands for every 4th (Wan, H3) or 8th (LTX) pixel frame, and magnified surfaces are splatted with a footprint so the surface behind cannot leak through. Moving objects are not flow-warped: mark them with a dynamic mask (any segmentation node) so they get fresh noise each frame.
 
 #### SurfShot Camera Path
 
 <!--zld-tags--><img alt="NEW in 1.0.0" src="https://img.shields.io/badge/NEW-1.0.0-2ea043?style=flat-square"><!--/zld-tags-->
 
+<<<<<<< HEAD
 **Example workflow:** [surfshot.json](https://github.com/Z-L-D/comfyui-zld/blob/main/example_workflows/surfshot.json)
 
+=======
+>>>>>>> 40a8fae8507e48f4e9ac0c03ee04f3eee4206f3c
 | Parameter | Range (default) | What it controls | Raising / lowering, on / off |
 |---|---|---|---|
 | yaw, pitch, roll | −180–180° (15, 0, 0) | Orbit around the pivot (yaw, pitch) and roll, reached at the last frame. Positive yaw turns the camera to its right. | Larger moves reveal more unseen area for the model to invent. |
@@ -2306,8 +2526,11 @@ Run Depth Anything 3 in **multiview** mode for moving shots (it estimates a came
 
 <!--zld-tags--><img alt="NEW in 1.0.0" src="https://img.shields.io/badge/NEW-1.0.0-2ea043?style=flat-square"><!--/zld-tags-->
 
+<<<<<<< HEAD
 **Example workflow:** [surfshot.json](https://github.com/Z-L-D/comfyui-zld/blob/main/example_workflows/surfshot.json)
 
+=======
+>>>>>>> 40a8fae8507e48f4e9ac0c03ee04f3eee4206f3c
 | Parameter | Range (default) | What it controls | Raising / lowering, on / off |
 |---|---|---|---|
 | images, da3_geometry, path | IMAGE, DA3_GEOMETRY, SURFSHOT_PATH | The source frames, Depth Anything 3 on the same frames, and the camera move. | — |
@@ -2322,8 +2545,11 @@ Run Depth Anything 3 in **multiview** mode for moving shots (it estimates a came
 
 <!--zld-tags--><img alt="NEW in 1.0.0" src="https://img.shields.io/badge/NEW-1.0.0-2ea043?style=flat-square"><!--/zld-tags-->
 
+<<<<<<< HEAD
 **Example workflow:** [surfshot.json](https://github.com/Z-L-D/comfyui-zld/blob/main/example_workflows/surfshot.json)
 
+=======
+>>>>>>> 40a8fae8507e48f4e9ac0c03ee04f3eee4206f3c
 | Parameter | Range (default) | What it controls | Raising / lowering, on / off |
 |---|---|---|---|
 | model, vae | MODEL, VAE | The video model that will sample, and its VAE (encodes the render). | — |
@@ -2351,8 +2577,11 @@ Audio guiders, music style transfer and spectrogram editing with image models.
 
 <img src="docs/diagrams/audio-mel.svg" alt="Audio to Mel Image / Mel Image to Audio wiring diagram" width="100%">
 
+<<<<<<< HEAD
 **Example workflow:** [audio-mel.json](https://github.com/Z-L-D/comfyui-zld/blob/main/example_workflows/audio-mel.json)
 
+=======
+>>>>>>> 40a8fae8507e48f4e9ac0c03ee04f3eee4206f3c
 | Parameter | Range (default) | What it controls | Raising / lowering, on / off |
 |---|---|---|---|
 | audio | AUDIO | Audio to Mel Image: the clip to convert. | — |
@@ -2368,8 +2597,11 @@ Audio guiders, music style transfer and spectrogram editing with image models.
 
 <img src="docs/diagrams/stylus-guider.svg" alt="Stylus Style Guider wiring diagram" width="100%">
 
+<<<<<<< HEAD
 **Example workflow:** [stylus-guider.json](https://github.com/Z-L-D/comfyui-zld/blob/main/example_workflows/stylus-guider.json)
 
+=======
+>>>>>>> 40a8fae8507e48f4e9ac0c03ee04f3eee4206f3c
 | Parameter | Range (default) | What it controls | Raising / lowering, on / off |
 |---|---|---|---|
 | positive | input | Prompt. The paper uses an empty prompt. | — |
@@ -2394,8 +2626,11 @@ Feed the content clip's encoded mel picture as the sampler's latent. The sampler
 
 <img src="docs/diagrams/selective-cfg-guider.svg" alt="Selective CFG Guider wiring diagram" width="100%">
 
+<<<<<<< HEAD
 **Example workflow:** [selective-cfg-guider.json](https://github.com/Z-L-D/comfyui-zld/blob/main/example_workflows/selective-cfg-guider.json)
 
+=======
+>>>>>>> 40a8fae8507e48f4e9ac0c03ee04f3eee4206f3c
 | Parameter | Range (default) | What it controls | Raising / lowering, on / off |
 |---|---|---|---|
 | positive | input | Text and reference. | — |
@@ -2412,8 +2647,11 @@ Feed the content clip's encoded mel picture as the sampler's latent. The sampler
 
 <img src="docs/diagrams/melodia-guider.svg" alt="Melodia Guider wiring diagram" width="100%">
 
+<<<<<<< HEAD
 **Example workflow:** [melodia-guider.json](https://github.com/Z-L-D/comfyui-zld/blob/main/example_workflows/melodia-guider.json)
 
+=======
+>>>>>>> 40a8fae8507e48f4e9ac0c03ee04f3eee4206f3c
 | Parameter | Range (default) | What it controls | Raising / lowering, on / off |
 |---|---|---|---|
 | positive | input | The target description. | — |
@@ -2430,8 +2668,11 @@ Connect the source latent (VAE Encode Audio) as the latent. The guider runs its 
 
 <img src="docs/diagrams/region-edit-guider.svg" alt="Region Edit Guider wiring diagram" width="100%">
 
+<<<<<<< HEAD
 **Example workflow:** [region-edit-guider.json](https://github.com/Z-L-D/comfyui-zld/blob/main/example_workflows/region-edit-guider.json)
 
+=======
+>>>>>>> 40a8fae8507e48f4e9ac0c03ee04f3eee4206f3c
 | Parameter | Range (default) | What it controls | Raising / lowering, on / off |
 |---|---|---|---|
 | positive | input | The target: new words, lyrics or content. | — |
@@ -2452,8 +2693,11 @@ Connect the source latent as the latent; the sampler input is not used.
 
 <img src="docs/diagrams/timed-prompt-guider.svg" alt="Timed Prompt Guider wiring diagram" width="100%">
 
+<<<<<<< HEAD
 **Example workflow:** [timed-prompt-guider.json](https://github.com/Z-L-D/comfyui-zld/blob/main/example_workflows/timed-prompt-guider.json)
 
+=======
+>>>>>>> 40a8fae8507e48f4e9ac0c03ee04f3eee4206f3c
 | Parameter | Range (default) | What it controls | Raising / lowering, on / off |
 |---|---|---|---|
 | clip | input | Encodes each window's caption. | — |
@@ -2475,8 +2719,11 @@ Connect the source latent as the latent; the sampler input is not used.
 
 <img src="docs/diagrams/noise-reference-image.svg" alt="Noise Reference Image wiring diagram" width="100%">
 
+<<<<<<< HEAD
 **Example workflow:** [noise-reference-image.json](https://github.com/Z-L-D/comfyui-zld/blob/main/example_workflows/noise-reference-image.json)
 
+=======
+>>>>>>> 40a8fae8507e48f4e9ac0c03ee04f3eee4206f3c
 | Parameter | Range (default) | What it controls | Raising / lowering, on / off |
 |---|---|---|---|
 | kind | audio: white / pink / brown; image: gaussian / uniform / shuffled patches / blurred | Type of noise. | — |
@@ -2499,16 +2746,22 @@ For image models that take reference latents directly (FLUX Kontext, Qwen-Image 
 
 <img src="docs/diagrams/spectrogram-bridge.svg" alt="Spectrogram Image Bridge wiring diagram" width="100%">
 
+<<<<<<< HEAD
 **Example workflow:** [spectrogram-bridge.json](https://github.com/Z-L-D/comfyui-zld/blob/main/example_workflows/spectrogram-bridge.json)
 
+=======
+>>>>>>> 40a8fae8507e48f4e9ac0c03ee04f3eee4206f3c
 Differences from the reference scripts: the STFT runs at the clip's own sample rate (the window and hop are scaled from 2048 / 204 at 22.05 kHz, so the bins keep their frequencies), stems keep the mix's stereo image, frames are centred (the reference's uncentred frames make masked stems blow up at the clip edges; centring raised the oracle-stem SNR in the tests from about 15 dB to about 30 dB), a white pixel is read as "at least −21 dB" (otherwise every loud cell is cut to the ceiling), and the `direct` and `cap1` modes compare the picture and the mix on the same scale (the reference script shrinks their gains about 500×). The reference does not say what to do above f_max beyond dropping it: `high_band` lets you drop it, send it to the residual, or extend each stem's top-row share. Local editors may change the picture size. The picture is resized back to the STFT grid, as the reference does.
 
 #### Audio to Spectrogram Image
 
 <!--zld-tags--><img alt="NEW in 1.0.0" src="https://img.shields.io/badge/NEW-1.0.0-2ea043?style=flat-square"><!--/zld-tags-->
 
+<<<<<<< HEAD
 **Example workflow:** [spectrogram-bridge.json](https://github.com/Z-L-D/comfyui-zld/blob/main/example_workflows/spectrogram-bridge.json)
 
+=======
+>>>>>>> 40a8fae8507e48f4e9ac0c03ee04f3eee4206f3c
 | Parameter | Range (default) | What it controls | Raising / lowering, on / off |
 |---|---|---|---|
 | audio | AUDIO | The mix (or any clip). | — |
@@ -2523,8 +2776,11 @@ Differences from the reference scripts: the STFT runs at the clip's own sample r
 
 <!--zld-tags--><img alt="NEW in 1.0.0" src="https://img.shields.io/badge/NEW-1.0.0-2ea043?style=flat-square"><!--/zld-tags-->
 
+<<<<<<< HEAD
 **Example workflow:** [spectrogram-bridge.json](https://github.com/Z-L-D/comfyui-zld/blob/main/example_workflows/spectrogram-bridge.json)
 
+=======
+>>>>>>> 40a8fae8507e48f4e9ac0c03ee04f3eee4206f3c
 | Parameter | Range (default) | What it controls | Raising / lowering, on / off |
 |---|---|---|---|
 | spectrogram | input | Supplies the duration and frequency axis for the text. | — |
@@ -2536,8 +2792,11 @@ Differences from the reference scripts: the STFT runs at the clip's own sample r
 
 <!--zld-tags--><img alt="NEW in 1.0.0" src="https://img.shields.io/badge/NEW-1.0.0-2ea043?style=flat-square"><!--/zld-tags-->
 
+<<<<<<< HEAD
 **Example workflow:** [spectrogram-bridge.json](https://github.com/Z-L-D/comfyui-zld/blob/main/example_workflows/spectrogram-bridge.json)
 
+=======
+>>>>>>> 40a8fae8507e48f4e9ac0c03ee04f3eee4206f3c
 | Parameter | Range (default) | What it controls | Raising / lowering, on / off |
 |---|---|---|---|
 | spectrogram | input | The mix, from Audio to Spectrogram Image. | — |
@@ -2552,8 +2811,11 @@ Differences from the reference scripts: the STFT runs at the clip's own sample r
 
 <!--zld-tags--><img alt="NEW in 1.0.0" src="https://img.shields.io/badge/NEW-1.0.0-2ea043?style=flat-square"><!--/zld-tags-->
 
+<<<<<<< HEAD
 **Example workflow:** [spectrogram-bridge.json](https://github.com/Z-L-D/comfyui-zld/blob/main/example_workflows/spectrogram-bridge.json)
 
+=======
+>>>>>>> 40a8fae8507e48f4e9ac0c03ee04f3eee4206f3c
 | Parameter | Range (default) | What it controls | Raising / lowering, on / off |
 |---|---|---|---|
 | spectrogram | input | The original clip. | — |
@@ -2574,8 +2836,11 @@ Retrieval-augmented generation and memories that carry over between runs.
 
 <img src="docs/diagrams/imagerag-retrieve.svg" alt="ImageRAG Retrieve wiring diagram" width="100%">
 
+<<<<<<< HEAD
 **Example workflow:** [imagerag-retrieve.json](https://github.com/Z-L-D/comfyui-zld/blob/main/example_workflows/imagerag-retrieve.json)
 
+=======
+>>>>>>> 40a8fae8507e48f4e9ac0c03ee04f3eee4206f3c
 | Parameter | Range (default) | What it controls | Raising / lowering, on / off |
 |---|---|---|---|
 | clip | input | A text encoder that can see images and generate: Qwen3.5 (MOSS), Gemma 3 (LTX-2), Qwen3-VL (Qwen-Image 2.1, H3). | — |
@@ -2595,8 +2860,11 @@ Outputs: `references`, `rag_prompt`, `concepts` and `log`.
 
 <img src="docs/diagrams/experience-memory.svg" alt="Experience Memory wiring diagram" width="100%">
 
+<<<<<<< HEAD
 **Example workflow:** [experience-memory.json](https://github.com/Z-L-D/comfyui-zld/blob/main/example_workflows/experience-memory.json)
 
+=======
+>>>>>>> 40a8fae8507e48f4e9ac0c03ee04f3eee4206f3c
 | Parameter | Range (default) | What it controls | Raising / lowering, on / off |
 |---|---|---|---|
 | clip | input | A text encoder that can generate (the model's own LLM encoder). | Record's VLM judge needs one that can also see images. |
@@ -2614,8 +2882,11 @@ The paper's version has no public code; this follows the paper's description.
 
 <img src="docs/diagrams/trajectory-cache-sampler.svg" alt="Trajectory Cache Sampler wiring diagram" width="100%">
 
+<<<<<<< HEAD
 **Example workflow:** [trajectory-cache-sampler.json](https://github.com/Z-L-D/comfyui-zld/blob/main/example_workflows/trajectory-cache-sampler.json)
 
+=======
+>>>>>>> 40a8fae8507e48f4e9ac0c03ee04f3eee4206f3c
 | Parameter | Range (default) | What it controls | Raising / lowering, on / off |
 |---|---|---|---|
 | cache_name | text (default) | Folder under `output/zld_trajectory_cache`. | Use one per model. |
@@ -2631,8 +2902,11 @@ The paper's version has no public code; this follows the paper's description.
 
 <img src="docs/diagrams/retrieval-guidance.svg" alt="Retrieval Guidance wiring diagram" width="100%">
 
+<<<<<<< HEAD
 **Example workflow:** [retrieval-guidance.json](https://github.com/Z-L-D/comfyui-zld/blob/main/example_workflows/retrieval-guidance.json)
 
+=======
+>>>>>>> 40a8fae8507e48f4e9ac0c03ee04f3eee4206f3c
 | Parameter | Range (default) | What it controls | Raising / lowering, on / off |
 |---|---|---|---|
 | references | LATENT | VAE-encoded reference images (a batch), same VAE and aspect as the output. | For example ImageRAG's references through VAE Encode. |
@@ -2660,8 +2934,11 @@ For audio-video latents only the video part is pulled.
 
 <img src="docs/diagrams/revisit-memory.svg" alt="Revisit Memory wiring diagram" width="100%">
 
+<<<<<<< HEAD
 **Example workflow:** [revisit-memory.json](https://github.com/Z-L-D/comfyui-zld/blob/main/example_workflows/revisit-memory.json)
 
+=======
+>>>>>>> 40a8fae8507e48f4e9ac0c03ee04f3eee4206f3c
 **Revisit Memory Bank**
 
 | Parameter | Range (default) | What it controls | Raising / lowering, on / off |
@@ -2705,8 +2982,11 @@ The question it answers: do these maps line up with where artifacts appear in th
 
 <img src="docs/diagrams/trajectory-probe.svg" alt="Trajectory Probe wiring diagram" width="100%">
 
+<<<<<<< HEAD
 **Example workflow:** [trajectory-probe.json](https://github.com/Z-L-D/comfyui-zld/blob/main/example_workflows/trajectory-probe.json)
 
+=======
+>>>>>>> 40a8fae8507e48f4e9ac0c03ee04f3eee4206f3c
 **Trajectory Probe** takes a GUIDER and returns the wrapped GUIDER plus a `probe` handle. Feed the wrapped guider to the sampler. **Trajectory Probe View** turns the recordings into images. It waits for `samples`, so it runs after sampling.
 
 | Parameter | Range (default) | What it controls | Raising / lowering, on / off |
@@ -2731,8 +3011,11 @@ The `report` output (also printed to the console) lists, per step and per stream
 
 <img src="docs/diagrams/loop-blocks.svg" alt="Loop Blocks wiring diagram" width="100%">
 
+<<<<<<< HEAD
 **Example workflow:** [loop-blocks.json](https://github.com/Z-L-D/comfyui-zld/blob/main/example_workflows/loop-blocks.json)
 
+=======
+>>>>>>> 40a8fae8507e48f4e9ac0c03ee04f3eee4206f3c
 | Parameter | Range (default) | What it controls | Raising / lowering, on / off |
 |---|---|---|---|
 | blocks | auto / all / `12-27,3` (auto) | Blocks that are looped. | auto takes the blocks from 37.5% to 87.5% of the depth. |
@@ -2753,8 +3036,11 @@ Works on MOSS, Qwen-Image 2.1, LTX-2, H3, ACE-Step XL and YuE 2. The paper saw n
 
 <img src="docs/diagrams/spectral-block-reweight.svg" alt="Spectral Block Reweight wiring diagram" width="100%">
 
+<<<<<<< HEAD
 **Example workflow:** [spectral-block-reweight.json](https://github.com/Z-L-D/comfyui-zld/blob/main/example_workflows/spectral-block-reweight.json)
 
+=======
+>>>>>>> 40a8fae8507e48f4e9ac0c03ee04f3eee4206f3c
 | Parameter | Range (default) | What it controls | Raising / lowering, on / off |
 |---|---|---|---|
 | blocks | text (auto) | Blocks patched. | auto = 37.5%–87.5% of the depth. |
@@ -2776,8 +3062,11 @@ All gains at 1.0 equal the plain model exactly. The defaults are a mild starting
 
 <img src="docs/diagrams/conduit-gate-probe.svg" alt="Conduit Gate Probe wiring diagram" width="100%">
 
+<<<<<<< HEAD
 **Example workflow:** [conduit-gate-probe.json](https://github.com/Z-L-D/comfyui-zld/blob/main/example_workflows/conduit-gate-probe.json)
 
+=======
+>>>>>>> 40a8fae8507e48f4e9ac0c03ee04f3eee4206f3c
 | Parameter | Range (default) | What it controls | Raising / lowering, on / off |
 |---|---|---|---|
 | clip | input | The encoder to test. | — |
@@ -2796,8 +3085,11 @@ Outputs: `report` (per-block table), `rescale` (the suggested factor, 1.0 when n
 
 <img src="docs/diagrams/agpr-likeness-score.svg" alt="AGPR Likeness Score wiring diagram" width="100%">
 
+<<<<<<< HEAD
 **Example workflow:** [agpr-likeness-score.json](https://github.com/Z-L-D/comfyui-zld/blob/main/example_workflows/agpr-likeness-score.json)
 
+=======
+>>>>>>> 40a8fae8507e48f4e9ac0c03ee04f3eee4206f3c
 | Parameter | Range (default) | What it controls | Raising / lowering, on / off |
 |---|---|---|---|
 | image | IMAGE | Generated image or video frames (passed through). | — |
@@ -2819,8 +3111,11 @@ Outputs: `image` (unchanged), `score` (the embed score if available, otherwise t
 
 <img src="docs/diagrams/splat-resample-latent.svg" alt="Splat Resample Latent wiring diagram" width="100%">
 
+<<<<<<< HEAD
 **Example workflow:** [splat-resample-latent.json](https://github.com/Z-L-D/comfyui-zld/blob/main/example_workflows/splat-resample-latent.json)
 
+=======
+>>>>>>> 40a8fae8507e48f4e9ac0c03ee04f3eee4206f3c
 | Parameter | Range (default) | What it controls | Raising / lowering, on / off |
 |---|---|---|---|
 | noisy | LATENT | The partly denoised latent: SamplerCustomAdvanced `output` after the high part of a split schedule. | — |
@@ -2847,8 +3142,11 @@ Continue from `noisy` with **DisableNoise** and the low part of the schedule. Th
 
 <img src="docs/diagrams/sigmas-preview.svg" alt="Sigmas Preview wiring diagram" width="100%">
 
+<<<<<<< HEAD
 **Example workflow:** [sigmas-preview.json](https://github.com/Z-L-D/comfyui-zld/blob/main/example_workflows/sigmas-preview.json)
 
+=======
+>>>>>>> 40a8fae8507e48f4e9ac0c03ee04f3eee4206f3c
 | Parameter | Range (default) | What it controls | Raising / lowering, on / off |
 |---|---|---|---|
 | sigmas | SIGMAS | The schedule to show. | — |
@@ -2863,8 +3161,11 @@ Spatial only. Convs with stride 1 and "same" padding are splatted (every k > 1 c
 
 <img src="docs/diagrams/splat-vae-decode.svg" alt="Splat VAE Decode wiring diagram" width="100%">
 
+<<<<<<< HEAD
 **Example workflow:** [splat-vae-decode.json](https://github.com/Z-L-D/comfyui-zld/blob/main/example_workflows/splat-vae-decode.json)
 
+=======
+>>>>>>> 40a8fae8507e48f4e9ac0c03ee04f3eee4206f3c
 | Parameter | Range (default) | What it controls | Raising / lowering, on / off |
 |---|---|---|---|
 | samples | LATENT | The finished latent. | — |
