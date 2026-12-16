@@ -1,5 +1,5 @@
 {
-  "id": "8e41a0ec-1555-40ee-810c-3c43813fb5ad",
+  "id": "a95d0040-1dfe-4d18-a8d8-9e892a2e197e",
   "revision": 0,
   "last_node_id": 14,
   "last_link_id": 14,
@@ -106,7 +106,7 @@
       ],
       "size": [
         270,
-        102
+        174
       ],
       "flags": {},
       "order": 12,
@@ -137,11 +137,17 @@
       ],
       "widgets_values": [
         2,
+        0.5,
+        1,
+        4,
         0.5
       ],
       "widgets_values_named": {
         "scale": 2,
-        "footprint": 0.5
+        "footprint": 0.5,
+        "frame_scale": 1,
+        "motion_radius": 4,
+        "motion_footprint": 0.5
       }
     },
     {

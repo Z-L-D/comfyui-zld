@@ -3,7 +3,9 @@
     python tools/tag_readme.py            # rewrite README.md in place
     python tools/tag_readme.py --check    # exit 1 if README.md is out of date
 
-Two badges:
+Badges:
+  version       the node's own version (docs/node_tags.json `version`),
+                with a collapsible update history when the node has one.
   NEW           the node first shipped in the current pack version
                 (pyproject.toml `version` == the node's `added`).
   ZLD original  the node is a ZLD method, designed here rather than
@@ -14,6 +16,9 @@ so its #anchor, never changes) and after the node's link in the Contents
 index. Everything the script writes sits between <!--zld-tags--> and
 <!--/zld-tags--> markers and is stripped and rewritten on every run, so the
 script is safe to rerun.
+
+When a node changes: bump its `version` in docs/node_tags.json and add a
+history entry {version, date, change}; rerun this script.
 
 For a release: add every new node to docs/node_tags.json with
 "added": "<new version>", bump `version` in pyproject.toml, run this script.
@@ -29,6 +34,39 @@ PYPROJECT = os.path.join(ROOT, "pyproject.toml")
 OPEN, CLOSE = "<!--zld-tags-->", "<!--/zld-tags-->"
 STYLE = "?style=flat-square"
 ORIG_BADGE = f"![ZLD original](https://img.shields.io/badge/ZLD-original-7b3fe4{STYLE})"
+
+
+def version_badge(v):
+    return f"![v{v}](https://img.shields.io/badge/version-{v.replace('-', '--')}-57606a{STYLE})"
+
+
+def _vkey(v):
+    return tuple(int(x) if x.isdigit() else 0 for x in re.split(r"[.\-]", v))
+
+
+def _html(s):
+    s = s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+    return re.sub(r"`([^`]+)`", r"<code>\1</code>", s)
+
+
+def _when(h):
+    """'pack 1.1.0, 2026-12-16' (pack = the pack release that first ships the change)."""
+    return ", ".join(x for x in (f"pack {h['pack']}" if h.get("pack") else "", h.get("date", "")) if x)
+
+
+def history_html(sec, names):
+    """<details> block listing every history entry of the section's nodes, newest first."""
+    rows = []
+    multi = len(sec["keys"]) > 1
+    for key in sec["keys"]:
+        for h in sec["hist"].get(key, []):
+            who = f"{names.get(key, key)} " if multi else ""
+            rows.append((h.get("date", ""), _vkey(h["version"]),
+                         f"<li><b>{who}{h['version']}</b> ({_when(h)}): {_html(h['change'])}</li>"))
+    if not rows:
+        return ""
+    rows.sort(reverse=True)
+    return "<details><summary>Update history</summary><ul>" + "".join(r[2] for r in rows) + "</ul></details>"
 
 
 def new_badge(version, short=False):
@@ -68,14 +106,21 @@ def legend(version):
             f"or another repository; every other node implements the paper or code it cites.{CLOSE}")
 
 
-def build(text, tags, version):
+def build(text, tags, version, names=None):
+    names = names or {}
     had_legend = "<b>Tags:</b>" in text  # the legend is optional: keep it only if the README has one
     sections = {}
     for key, t in tags["nodes"].items():
-        s = sections.setdefault(t["section"], {"new": False, "original": False, "keys": []})
+        s = sections.setdefault(t["section"], {"new": False, "original": False, "keys": [], "version": "1.0.0",
+                                               "hist": {}})
         s["new"] |= t.get("added") == version
         s["original"] |= bool(t.get("original"))
         s["keys"].append(key)
+        v = t.get("version", "1.0.0")
+        if _vkey(v) > _vkey(s["version"]):
+            s["version"] = v
+        if t.get("history"):
+            s["hist"][key] = t["history"]
 
     def badges(sec, short):
         b = []
@@ -83,6 +128,8 @@ def build(text, tags, version):
             b.append(new_badge(version, short))
         if sec["original"]:
             b.append(ORIG_BADGE)
+        if not short:
+            b.append(version_badge(sec["version"]))
         return " ".join(b)
 
     text = strip(text)
@@ -102,7 +149,7 @@ def build(text, tags, version):
                 # GitHub, so Markdown image syntax there shows as raw text.
                 # Use <img> tags on these lines.
                 out.append("")
-                out.append(f"{OPEN}{md_to_img(b)}{CLOSE}")
+                out.append(f"{OPEN}{md_to_img(b)}{history_html(sections[h], names)}{CLOSE}")
     missing = sorted(set(sections) - found)
     if missing:
         sys.exit("tag_readme: headings in node_tags.json not found in README.md:\n  " + "\n  ".join(missing))
@@ -139,7 +186,14 @@ def main():
     tags = json.load(open(TAGS, encoding="utf-8"))
     version = pack_version()
     old = open(README, encoding="utf-8").read()
-    new, unlinked = build(old, tags, version)
+    names = {}
+    try:  # display names, for history entries of sections that document several nodes
+        src = open(os.path.join(ROOT, "node.py"), encoding="utf-8").read()
+        i = src.rfind("NODE_DISPLAY_NAME_MAPPINGS")
+        names = dict(re.findall(r'"(\w+)":\s*"([^"]+)"', src[i:]))
+    except Exception:
+        pass
+    new, unlinked = build(old, tags, version, names)
     if unlinked:
         print("tag_readme: sections not linked from Contents: " + ", ".join(unlinked))
     if "--check" in sys.argv:

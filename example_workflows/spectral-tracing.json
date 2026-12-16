@@ -1,0 +1,849 @@
+{
+  "id": "dff943ff-3928-4075-b44d-9c3b0e3f5194",
+  "revision": 0,
+  "last_node_id": 17,
+  "last_link_id": 17,
+  "nodes": [
+    {
+      "id": 1,
+      "type": "VAELoader",
+      "pos": [
+        0,
+        30
+      ],
+      "size": [
+        270,
+        58
+      ],
+      "flags": {},
+      "order": 0,
+      "mode": 0,
+      "properties": {
+        "Node name for S&R": "VAELoader"
+      },
+      "inputs": [],
+      "outputs": [
+        {
+          "name": "VAE",
+          "type": "VAE",
+          "links": [
+            1,
+            13
+          ]
+        }
+      ],
+      "widgets_values": [
+        "vae.safetensors"
+      ],
+      "widgets_values_named": {
+        "vae_name": "vae.safetensors"
+      }
+    },
+    {
+      "id": 2,
+      "type": "LoadLatent",
+      "pos": [
+        0,
+        158
+      ],
+      "size": [
+        270,
+        58
+      ],
+      "flags": {},
+      "order": 1,
+      "mode": 0,
+      "properties": {
+        "Node name for S&R": "LoadLatent"
+      },
+      "inputs": [],
+      "outputs": [
+        {
+          "name": "LATENT",
+          "type": "LATENT",
+          "links": [
+            2
+          ]
+        }
+      ],
+      "widgets_values": [
+        "example.latent"
+      ],
+      "widgets_values_named": {
+        "latent": "example.latent"
+      }
+    },
+    {
+      "id": 3,
+      "type": "SpectralTracingCalibrate",
+      "pos": [
+        390.2427734375,
+        30
+      ],
+      "size": [
+        271.3931640625,
+        150
+      ],
+      "flags": {},
+      "order": 9,
+      "mode": 0,
+      "properties": {
+        "Node name for S&R": "SpectralTracingCalibrate"
+      },
+      "inputs": [
+        {
+          "name": "vae",
+          "type": "VAE",
+          "link": 1
+        },
+        {
+          "name": "latents",
+          "type": "LATENT",
+          "link": 2
+        }
+      ],
+      "outputs": [
+        {
+          "name": "calibration",
+          "type": "SPECTRAL_CALIB",
+          "links": [
+            4
+          ]
+        },
+        {
+          "name": "report",
+          "type": "STRING",
+          "links": null
+        }
+      ],
+      "widgets_values": [
+        "klein-2048",
+        0.25,
+        8,
+        0.01
+      ],
+      "widgets_values_named": {
+        "name": "klein-2048",
+        "start_scale": 0.25,
+        "side_step": 8,
+        "delta": 0.01
+      }
+    },
+    {
+      "id": 4,
+      "type": "SpectralTracingLoadCalibration",
+      "pos": [
+        0,
+        286
+      ],
+      "size": [
+        320.2427734375,
+        58
+      ],
+      "flags": {},
+      "order": 2,
+      "mode": 0,
+      "properties": {
+        "Node name for S&R": "SpectralTracingLoadCalibration"
+      },
+      "inputs": [],
+      "outputs": [
+        {
+          "name": "calibration",
+          "type": "SPECTRAL_CALIB",
+          "links": null
+        }
+      ],
+      "widgets_values": [
+        "klein-2048"
+      ],
+      "widgets_values_named": {
+        "name": "klein-2048"
+      }
+    },
+    {
+      "id": 5,
+      "type": "UNETLoader",
+      "pos": [
+        0,
+        414
+      ],
+      "size": [
+        270,
+        82
+      ],
+      "flags": {},
+      "order": 3,
+      "mode": 0,
+      "properties": {
+        "Node name for S&R": "UNETLoader"
+      },
+      "inputs": [],
+      "outputs": [
+        {
+          "name": "MODEL",
+          "type": "MODEL",
+          "links": [
+            3,
+            16
+          ]
+        }
+      ],
+      "widgets_values": [
+        "diffusion_model.safetensors",
+        "default"
+      ],
+      "widgets_values_named": {
+        "unet_name": "diffusion_model.safetensors",
+        "weight_dtype": "default"
+      }
+    },
+    {
+      "id": 6,
+      "type": "CFGGuider",
+      "pos": [
+        860.2427734375,
+        310
+      ],
+      "size": [
+        270,
+        98
+      ],
+      "flags": {},
+      "order": 13,
+      "mode": 0,
+      "properties": {
+        "Node name for S&R": "CFGGuider"
+      },
+      "inputs": [
+        {
+          "name": "model",
+          "type": "MODEL",
+          "link": 3
+        },
+        {
+          "name": "positive",
+          "type": "CONDITIONING",
+          "link": 8
+        },
+        {
+          "name": "negative",
+          "type": "CONDITIONING",
+          "link": 9
+        }
+      ],
+      "outputs": [
+        {
+          "name": "GUIDER",
+          "type": "GUIDER",
+          "links": [
+            5
+          ]
+        }
+      ],
+      "widgets_values": [
+        8
+      ],
+      "widgets_values_named": {
+        "cfg": 8
+      }
+    },
+    {
+      "id": 7,
+      "type": "EmptyLatentImage",
+      "pos": [
+        860.2427734375,
+        478
+      ],
+      "size": [
+        270,
+        106
+      ],
+      "flags": {},
+      "order": 4,
+      "mode": 0,
+      "properties": {
+        "Node name for S&R": "EmptyLatentImage"
+      },
+      "inputs": [],
+      "outputs": [
+        {
+          "name": "LATENT",
+          "type": "LATENT",
+          "links": [
+            6
+          ]
+        }
+      ],
+      "widgets_values": [
+        1024,
+        1024,
+        1
+      ],
+      "widgets_values_named": {
+        "width": 1024,
+        "height": 1024,
+        "batch_size": 1
+      }
+    },
+    {
+      "id": 8,
+      "type": "SpectralTracingSampler",
+      "pos": [
+        1200.2427734375,
+        30
+      ],
+      "size": [
+        270,
+        230
+      ],
+      "flags": {},
+      "order": 14,
+      "mode": 0,
+      "properties": {
+        "Node name for S&R": "SpectralTracingSampler"
+      },
+      "inputs": [
+        {
+          "name": "noise",
+          "type": "NOISE",
+          "link": 10
+        },
+        {
+          "name": "guider",
+          "type": "GUIDER",
+          "link": 5
+        },
+        {
+          "name": "sampler",
+          "type": "SAMPLER",
+          "link": 11
+        },
+        {
+          "name": "sigmas",
+          "type": "SIGMAS",
+          "link": 12
+        },
+        {
+          "name": "latent_image",
+          "type": "LATENT",
+          "link": 6
+        },
+        {
+          "name": "calibration",
+          "shape": 7,
+          "type": "SPECTRAL_CALIB",
+          "link": 4
+        }
+      ],
+      "outputs": [
+        {
+          "name": "latent",
+          "type": "LATENT",
+          "links": [
+            7
+          ]
+        },
+        {
+          "name": "report",
+          "type": "STRING",
+          "links": null
+        }
+      ],
+      "widgets_values": [
+        0.25,
+        0.01,
+        2,
+        0.1
+      ],
+      "widgets_values_named": {
+        "start_scale": 0.25,
+        "delta": 0.01,
+        "side_step": 2,
+        "force_full_sigma": 0.1
+      }
+    },
+    {
+      "id": 9,
+      "type": "VAEDecode",
+      "pos": [
+        1540.2427734375,
+        30
+      ],
+      "size": [
+        140,
+        46
+      ],
+      "flags": {},
+      "order": 15,
+      "mode": 0,
+      "properties": {
+        "Node name for S&R": "VAEDecode"
+      },
+      "inputs": [
+        {
+          "name": "samples",
+          "type": "LATENT",
+          "link": 7
+        },
+        {
+          "name": "vae",
+          "type": "VAE",
+          "link": 13
+        }
+      ],
+      "outputs": [
+        {
+          "name": "IMAGE",
+          "type": "IMAGE",
+          "links": [
+            17
+          ]
+        }
+      ]
+    },
+    {
+      "id": 10,
+      "type": "CLIPTextEncode",
+      "pos": [
+        390.2427734375,
+        426
+      ],
+      "size": [
+        400,
+        160
+      ],
+      "flags": {},
+      "order": 11,
+      "mode": 0,
+      "properties": {
+        "Node name for S&R": "CLIPTextEncode"
+      },
+      "inputs": [
+        {
+          "name": "clip",
+          "type": "CLIP",
+          "link": 14
+        }
+      ],
+      "outputs": [
+        {
+          "name": "CONDITIONING",
+          "type": "CONDITIONING",
+          "links": [
+            8
+          ]
+        }
+      ],
+      "widgets_values": [
+        "a red fox standing in fresh snow at sunrise, detailed fur, soft golden light"
+      ],
+      "widgets_values_named": {
+        "text": "a red fox standing in fresh snow at sunrise, detailed fur, soft golden light"
+      }
+    },
+    {
+      "id": 11,
+      "type": "CLIPTextEncode",
+      "pos": [
+        390.2427734375,
+        656
+      ],
+      "size": [
+        400,
+        160
+      ],
+      "flags": {},
+      "order": 12,
+      "mode": 0,
+      "properties": {
+        "Node name for S&R": "CLIPTextEncode"
+      },
+      "inputs": [
+        {
+          "name": "clip",
+          "type": "CLIP",
+          "link": 15
+        }
+      ],
+      "outputs": [
+        {
+          "name": "CONDITIONING",
+          "type": "CONDITIONING",
+          "links": [
+            9
+          ]
+        }
+      ],
+      "widgets_values": [
+        "blurry, low quality, distorted, watermark"
+      ],
+      "widgets_values_named": {
+        "text": "blurry, low quality, distorted, watermark"
+      }
+    },
+    {
+      "id": 12,
+      "type": "RandomNoise",
+      "pos": [
+        860.2427734375,
+        30
+      ],
+      "size": [
+        270,
+        82
+      ],
+      "flags": {},
+      "order": 5,
+      "mode": 0,
+      "properties": {
+        "Node name for S&R": "RandomNoise"
+      },
+      "inputs": [],
+      "outputs": [
+        {
+          "name": "NOISE",
+          "type": "NOISE",
+          "links": [
+            10
+          ]
+        }
+      ],
+      "widgets_values": [
+        0,
+        "randomize"
+      ],
+      "widgets_values_named": {
+        "noise_seed": 0,
+        "control_after_generate": "randomize"
+      }
+    },
+    {
+      "id": 13,
+      "type": "KSamplerSelect",
+      "pos": [
+        860.2427734375,
+        182
+      ],
+      "size": [
+        270,
+        58
+      ],
+      "flags": {},
+      "order": 6,
+      "mode": 0,
+      "properties": {
+        "Node name for S&R": "KSamplerSelect"
+      },
+      "inputs": [],
+      "outputs": [
+        {
+          "name": "SAMPLER",
+          "type": "SAMPLER",
+          "links": [
+            11
+          ]
+        }
+      ],
+      "widgets_values": [
+        "euler"
+      ],
+      "widgets_values_named": {
+        "sampler_name": "euler"
+      }
+    },
+    {
+      "id": 14,
+      "type": "BasicScheduler",
+      "pos": [
+        390.2427734375,
+        250
+      ],
+      "size": [
+        270,
+        106
+      ],
+      "flags": {},
+      "order": 10,
+      "mode": 0,
+      "properties": {
+        "Node name for S&R": "BasicScheduler"
+      },
+      "inputs": [
+        {
+          "name": "model",
+          "type": "MODEL",
+          "link": 16
+        }
+      ],
+      "outputs": [
+        {
+          "name": "SIGMAS",
+          "type": "SIGMAS",
+          "links": [
+            12
+          ]
+        }
+      ],
+      "widgets_values": [
+        "simple",
+        20,
+        1
+      ],
+      "widgets_values_named": {
+        "scheduler": "simple",
+        "steps": 20,
+        "denoise": 1
+      }
+    },
+    {
+      "id": 15,
+      "type": "CLIPLoader",
+      "pos": [
+        0,
+        566
+      ],
+      "size": [
+        270,
+        106
+      ],
+      "flags": {},
+      "order": 7,
+      "mode": 0,
+      "properties": {
+        "Node name for S&R": "CLIPLoader"
+      },
+      "inputs": [],
+      "outputs": [
+        {
+          "name": "CLIP",
+          "type": "CLIP",
+          "links": [
+            14,
+            15
+          ]
+        }
+      ],
+      "widgets_values": [
+        "text_encoder.safetensors",
+        "stable_diffusion",
+        "default"
+      ],
+      "widgets_values_named": {
+        "clip_name": "text_encoder.safetensors",
+        "type": "stable_diffusion",
+        "device": "default"
+      }
+    },
+    {
+      "id": 16,
+      "type": "PreviewImage",
+      "pos": [
+        1750.2427734375,
+        30
+      ],
+      "size": [
+        140,
+        26
+      ],
+      "flags": {},
+      "order": 16,
+      "mode": 0,
+      "properties": {
+        "Node name for S&R": "PreviewImage"
+      },
+      "inputs": [
+        {
+          "name": "images",
+          "type": "IMAGE",
+          "link": 17
+        }
+      ],
+      "outputs": [
+        {
+          "name": "images",
+          "type": "IMAGE",
+          "links": null
+        }
+      ]
+    },
+    {
+      "id": 17,
+      "type": "MarkdownNote",
+      "pos": [
+        -500,
+        30
+      ],
+      "size": [
+        440,
+        300
+      ],
+      "flags": {},
+      "order": 8,
+      "mode": 0,
+      "properties": {},
+      "inputs": [],
+      "outputs": [],
+      "title": "About this workflow",
+      "widgets_values": [
+        "### Spectral Tracing\n*Spectral Tracing: start small, grow the latent when the sample's detail needs it*\n\nExample workflow from **ZLD Nodes** (comfyui-zld).\n\nThe loader nodes hold placeholder file names. Pick your own model, text encoder and VAE files before you run it, and swap the empty latent for the one your model uses.\n\nEvery control is explained in the README: [Spectral Tracing](https://github.com/Z-L-D/comfyui-zld#spectral-tracing)"
+      ],
+      "widgets_values_named": {
+        "text": "### Spectral Tracing\n*Spectral Tracing: start small, grow the latent when the sample's detail needs it*\n\nExample workflow from **ZLD Nodes** (comfyui-zld).\n\nThe loader nodes hold placeholder file names. Pick your own model, text encoder and VAE files before you run it, and swap the empty latent for the one your model uses.\n\nEvery control is explained in the README: [Spectral Tracing](https://github.com/Z-L-D/comfyui-zld#spectral-tracing)"
+      },
+      "color": "#432",
+      "bgcolor": "#653"
+    }
+  ],
+  "links": [
+    [
+      1,
+      1,
+      0,
+      3,
+      0,
+      "VAE"
+    ],
+    [
+      2,
+      2,
+      0,
+      3,
+      1,
+      "LATENT"
+    ],
+    [
+      3,
+      5,
+      0,
+      6,
+      0,
+      "MODEL"
+    ],
+    [
+      4,
+      3,
+      0,
+      8,
+      5,
+      "SPECTRAL_CALIB"
+    ],
+    [
+      5,
+      6,
+      0,
+      8,
+      1,
+      "GUIDER"
+    ],
+    [
+      6,
+      7,
+      0,
+      8,
+      4,
+      "LATENT"
+    ],
+    [
+      7,
+      8,
+      0,
+      9,
+      0,
+      "LATENT"
+    ],
+    [
+      8,
+      10,
+      0,
+      6,
+      1,
+      "CONDITIONING"
+    ],
+    [
+      9,
+      11,
+      0,
+      6,
+      2,
+      "CONDITIONING"
+    ],
+    [
+      10,
+      12,
+      0,
+      8,
+      0,
+      "NOISE"
+    ],
+    [
+      11,
+      13,
+      0,
+      8,
+      2,
+      "SAMPLER"
+    ],
+    [
+      12,
+      14,
+      0,
+      8,
+      3,
+      "SIGMAS"
+    ],
+    [
+      13,
+      1,
+      0,
+      9,
+      1,
+      "VAE"
+    ],
+    [
+      14,
+      15,
+      0,
+      10,
+      0,
+      "CLIP"
+    ],
+    [
+      15,
+      15,
+      0,
+      11,
+      0,
+      "CLIP"
+    ],
+    [
+      16,
+      5,
+      0,
+      14,
+      0,
+      "MODEL"
+    ],
+    [
+      17,
+      9,
+      0,
+      16,
+      0,
+      "IMAGE"
+    ]
+  ],
+  "groups": [],
+  "config": {},
+  "extra": {
+    "ds": {
+      "scale": 0.9,
+      "offset": [
+        416,
+        110
+      ]
+    },
+    "frontendVersion": "1.61.21"
+  },
+  "version": 0.4
+}

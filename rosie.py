@@ -333,7 +333,9 @@ def apply_steer(call, x_in, x_out, stream, t_in=None, t_out=None):
         dx = (x_out[b, t0:t0 + N] - x_in[b, t0:t0 + N]).float()
         terms = []
         # reference anchor (repulsion inside, preservation outside)
-        if call.ref is not None:
+        if call.ref is not None and call.ref[stream] + call.ref["n"] <= x_out.shape[1]:
+            # (reference tokens can be absent from the sequence, e.g. Krea 2 / Flux with the Flux KV Cache node
+            # after its first step: the reference term is then skipped)
             r0, R = call.ref[stream], call.ref["n"]
             dr = (x_out[b, r0:r0 + R] - x_in[b, r0:r0 + R]).float()
             dr = dr - dr.mean(0, keepdim=True)
@@ -391,6 +393,8 @@ def detect_family(dm):
         return "fibo2"
     if "ideogram4" in mod and hasattr(dm, "layers"):
         return "ideogram4"
+    if "krea2" in mod and hasattr(dm, "blocks") and hasattr(dm, "process_img"):
+        return "krea2"
     if mod.endswith("flux.model") and hasattr(dm, "double_blocks") and hasattr(dm, "single_blocks"):
         return "flux"
     return None
@@ -411,9 +415,9 @@ def _grid(n, p):
 def build_call(st, dm, fam, args, kwargs):
     """Returns (Call or None, attention mask to inject or None)."""
     x = args[0]
-    if not torch.is_tensor(x) or x.ndim != 4:
+    if not torch.is_tensor(x) or not (x.ndim == 4 or (fam == "krea2" and x.ndim == 5 and x.shape[2] == 1)):
         return None, None
-    to_idx = {"flux": 7, "qwen21": 5, "fibo2": 3, "ideogram4": 4}[fam]
+    to_idx = {"flux": 7, "qwen21": 5, "fibo2": 3, "ideogram4": 4, "krea2": 5}[fam]
     topts = _arg(args, kwargs, to_idx, "transformer_options", {}) or {}
     sigma, step = _sigma_and_step(topts)
     if sigma is None:
@@ -424,7 +428,7 @@ def build_call(st, dm, fam, args, kwargs):
     if not steer_rows:
         return None, None
     plan = st.plan
-    ref_key = {"flux": 5, "qwen21": 3}.get(fam)
+    ref_key = {"flux": 5, "qwen21": 3, "krea2": 4}.get(fam)
     refs = _arg(args, kwargs, ref_key, "ref_latents") if ref_key is not None else kwargs.get("ref_latents")
     refs = list(refs or [])
     dev = x.device
@@ -493,6 +497,24 @@ def build_call(st, dm, fam, args, kwargs):
             ref = {"seq": ng + H * W, "n": r.shape[-2] * r.shape[-1], "idx": ref_index(H, W, r.shape[-2], r.shape[-1], dev)}
         if st.k_u != 0:
             st.warn("fibo_text", "FIBO 2 reads text through gist tokens and cross-attention: no word rows, so the instruction term is off.")
+    elif fam == "krea2":
+        # one sequence [text (L rows, 1:1 with the conditioning) | target (h*w patch tokens) | references]
+        p = dm.patch
+        h, w = _grid(x.shape[-2], p), _grid(x.shape[-1], p)
+        N = h * w
+        geo = st.geometry(h, w, dev)
+        tgt = {"seq": L}
+        if refs:
+            r = refs[0]
+            rh, rw = _grid(r.shape[-2], p), _grid(r.shape[-1], p)
+            ref = {"seq": L + N, "n": rh * rw, "idx": ref_index(h, w, rh, rw, dev)}
+        text_pos = {"txt": None, "seq": torch.arange(L, device=dev)}
+        for k in range(plan.count):
+            r_k = plan.runtime_rows(k, L, left_pad_ok=False)
+            if r_k is None:
+                st.warn("rows", f"the conditioning has {L} text rows, the plan expects {plan.ctx_len}; instruction term off.")
+                r_k = []
+            rows[k] = r_k
     elif fam == "ideogram4":
         gh, gw = x.shape[-2:]
         geo = st.geometry(gh, gw, dev)
@@ -573,7 +595,7 @@ def make_wrapper(st):
         if fam is None:
             return executor(*args, **kwargs)
         args = list(args)
-        to_idx = {"flux": 7, "qwen21": 5, "fibo2": 3, "ideogram4": 4}[fam]
+        to_idx = {"flux": 7, "qwen21": 5, "fibo2": 3, "ideogram4": 4, "krea2": 5}[fam]
         try:
             call, mask = build_call(st, dm, fam, args, kwargs)
         except Exception as e:  # never break sampling
@@ -633,7 +655,7 @@ def patch_model(model, plan, k_r=0.25, k_u=0.2, k_g=0.9, k_b=0.35, theta_max_deg
     dm = m.model.diffusion_model
     fam = detect_family(dm)
     if fam is None:
-        print(f"{LOG} {type(dm).__name__} is not supported (FLUX.2 Klein, Qwen-Image 2.1, Ideogram 4.6, FIBO 2); model returned unchanged.")
+        print(f"{LOG} {type(dm).__name__} is not supported (FLUX.2 Klein, Qwen-Image 2.1, Ideogram 4.6, FIBO 2, Krea 2); model returned unchanged.")
         return model
     st = RosieState(plan, k_r, k_u, k_g, k_b, theta_max_deg, sep_steps, tau, mu, tau_b, sigma_scale, binding, fam)
     if plan.mode == "regional" and fam != "flux":
@@ -651,6 +673,10 @@ def patch_model(model, plan, k_r=0.25, k_u=0.2, k_g=0.9, k_b=0.35, theta_max_deg
     elif fam == "ideogram4":
         for i, layer in enumerate(dm.layers):
             m.add_object_patch(f"diffusion_model.layers.{i}.forward", make_object_forward(layer))
+    elif fam == "krea2":
+        # Krea 2's blocks have no patches_replace hook; wrap each block's forward (x is the joint sequence)
+        for i, blk in enumerate(dm.blocks):
+            m.add_object_patch(f"diffusion_model.blocks.{i}.forward", make_object_forward(blk))
     m.remove_wrappers_with_key(comfy.patcher_extension.WrappersMP.DIFFUSION_MODEL, WRAPPER_KEY)
     m.add_wrapper_with_key(comfy.patcher_extension.WrappersMP.DIFFUSION_MODEL, WRAPPER_KEY, make_wrapper(st))
     m.zld_rosie_state = st

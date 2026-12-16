@@ -1,25 +1,14 @@
-# ZLD Nodes 1.0: inference-time research, wired for ComfyUI
+# ZLD Nodes 1.1: box worlds, longer H3 video, faster sampling and Krea 2
 
-ZLD Nodes 1.0 is the first registry release of the pack: 112 nodes that bring recent inference-time methods to LTX-2.x, MiniMax H3, MOSS-Image, Qwen-Image 2.1, FLUX.2 Klein, ACE-Step and YuE 2, with no retraining. It covers guidance, solvers, sparse attention and caching, seed and trajectory search, retrieval, audio-video sync, high-resolution canvases, a family of latent splatting tools, and music editing through image editors. 29 nodes are ZLD originals, designed for this pack; the rest follow the paper or code they cite. 31 nodes are new since the last public update, including the Spectrogram Image Bridge, QUASAR and ESTRA sparse attention, Code as Pixels, MIDS with its Noise Bank, and the latent splatting set. Every node ships with a wiring diagram and a parameter guide, and the search and speed nodes write a standard JSON run log for benchmarking.
+ZLD Nodes 1.1 adds 21 nodes (146 in total) and updates 9. MiniMax H3 gets a box-world toolkit: a 3D planner built into the node for blocking out a scene, JiT-World conditioning and sampling, and guide renders for reference-to-video. Long H3 videos get RH-H3 Infinite support with window anchors and a reference budget. Speed work adds RACE Cache, Spectral Tracing and a velocity-profile scheduler. Editing adds RefKV Look-Ahead Edit and SliderField sweeps, and ReSeed Noise Init places several subjects before sampling starts. SurfShot can now invent unseen sides of a scene (SurfShot Lift, GenMap Geometry) and fill holes from extra photos. Krea 2 joins the supported models across the splat, RoSIE and caching nodes.
+
+Every node now has its own version and update history, shown under its README heading and in its ComfyUI description, and `CHANGELOG.md` lists what changed in each release. Saved 1.0 workflows load unchanged.
 
 ## Short version (for the registry or a social post)
 
-ZLD Nodes 1.0: 112 training-free nodes for LTX-2, MiniMax H3, MOSS, Qwen-Image, FLUX.2 Klein, ACE-Step and YuE 2. Guidance, solvers, sparse attention, search, retrieval, latent splatting and stem separation through image editors, each with a wiring diagram and parameter guide.
-
-## What's new in 1.0
-
-New nodes carry a NEW badge in the README, and ZLD originals carry a ZLD original badge. The tags come from `docs/node_tags.json` and are applied by `tools/tag_readme.py`.
-
-- Music through image editors: Audio to Spectrogram Image, Spectrogram Edit Prompt, Spectrogram Stems to Audio, Spectrogram Image to Audio.
-- Speed: QUASAR Sparse Attention, ESTRA Sparse Attention, Grouped Residual Cache (LiteCa).
-- Search and ordering: Motion Floor, Ordered Events Guider, Event Order Verifier, MIDS Sampler, Noise Bank Noise / Store.
-- High resolution: X0 Lift, Progressive Canvas, CanvasDrift, Splat VAE Decode, Steered Noise.
-- Latent splatting: Prompt Splat (+ Guider, Preview), Flow Splat Consistency, Uncertainty Splat Noise, Splat Tokens.
-- Long video memory: Revisit Memory Bank / Guidance.
-- Code as Pixels: CaP Pause / Re-entry, CaP Edit Latent / Sampler / Composite.
-- Picture and sound prompts (AGPR): VL Splice Encode (Z-Image, Klein), LTX Media Prompt Encode, LTX Split Route, Conduit Gate Probe, AGPR Likeness Score; V2V-Zero Visual Prompt Encode gains template, dropout and norm-match options.
+ZLD Nodes 1.1: 21 new training-free nodes (146 total). Box-world planning for MiniMax H3, longer H3 video, RACE Cache and Spectral Tracing speed-ups, RefKV editing, ReSeed multi-subject noise, and Krea 2 support. Every node is now versioned with an update history.
 
 ## Notes
 
 - All nodes were tested end to end on small random-weight versions of the target models built from ComfyUI's own model code. That checks wiring, shapes and exact reductions, not image or audio quality on real checkpoints.
-- Nodes that need newer ComfyUI internals load lazily, so the pack still loads on older builds.
+- Full list of changes: `CHANGELOG.md`.

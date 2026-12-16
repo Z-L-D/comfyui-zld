@@ -1,0 +1,851 @@
+{
+  "id": "99018056-cdb6-4fb4-a4f2-be659d3bb6ba",
+  "revision": 0,
+  "last_node_id": 14,
+  "last_link_id": 18,
+  "nodes": [
+    {
+      "id": 1,
+      "type": "BoxWorldPlanner",
+      "pos": [
+        0,
+        30
+      ],
+      "size": [
+        380,
+        444
+      ],
+      "flags": {},
+      "order": 0,
+      "mode": 0,
+      "properties": {
+        "Node name for S&R": "BoxWorldPlanner"
+      },
+      "inputs": [
+        {
+          "name": "da3_geometry",
+          "shape": 7,
+          "type": "DA3_GEOMETRY",
+          "link": null
+        },
+        {
+          "name": "images",
+          "shape": 7,
+          "type": "IMAGE",
+          "link": null
+        }
+      ],
+      "outputs": [
+        {
+          "name": "plan",
+          "type": "BOX_PLAN",
+          "links": [
+            1
+          ]
+        },
+        {
+          "name": "box_video",
+          "type": "IMAGE",
+          "links": null
+        },
+        {
+          "name": "surfshot_path",
+          "type": "SURFSHOT_PATH",
+          "links": null
+        },
+        {
+          "name": "annotation",
+          "type": "STRING",
+          "links": null
+        }
+      ],
+      "widgets_values": [
+        "{\"schema\": \"zld-boxworld-v1\", \"fps\": 24, \"frames\": 85, \"boxes\": [{\"id\": \"bench\", \"label\": \"white stone bench\", \"center\": [0.8, 4.0, 0.25], \"size\": [1.6, 0.5, 0.5], \"yaw\": 0, \"color\": \"#e0d7c6\"}, {\"id\": \"person\", \"label\": \"a man in a navy shirt and light trousers\", \"center\": [-0.6, 4.6, 0.9], \"size\": [0.5, 0.35, 1.8], \"yaw\": 0, \"color\": \"#3a5a9a\", \"keys\": [{\"f\": 0, \"center\": [-0.6, 4.6, 0.9]}, {\"f\": 84, \"center\": [0.4, 3.4, 0.9]}]}, {\"id\": \"pavilion\", \"label\": \"stone pavilion with a pitched slate roof\", \"center\": [0.0, 10.0, 2.0], \"size\": [5.0, 4.0, 4.0], \"yaw\": 0, \"color\": \"#a19c92\"}], \"camera\": {\"keys\": [{\"f\": 0, \"position\": [0.0, 0.0, 1.6], \"yaw\": -8.0, \"pitch\": -4.0, \"fov\": 75.0}, {\"f\": 84, \"position\": [0.6, 0.8, 1.6], \"yaw\": 6.0, \"pitch\": -4.0, \"fov\": 75.0}]}}",
+        832,
+        480,
+        true,
+        "metres"
+      ],
+      "widgets_values_named": {
+        "scene": "{\"schema\":\"zld-boxworld-v1\",\"fps\":24,\"frames\":85,\"boxes\":[],\"camera\":{\"keys\":[{\"f\":0,\"position\":[0,-6,1.6],\"yaw\":0,\"pitch\":-5,\"fov\":75}]}}",
+        "width": 832,
+        "height": 480,
+        "occlusion": true,
+        "surfshot_units": "metres"
+      }
+    },
+    {
+      "id": 2,
+      "type": "BoxWorldGuideRender",
+      "pos": [
+        450,
+        30
+      ],
+      "size": [
+        313.64609375,
+        242
+      ],
+      "flags": {},
+      "order": 5,
+      "mode": 0,
+      "properties": {
+        "Node name for S&R": "BoxWorldGuideRender"
+      },
+      "inputs": [
+        {
+          "name": "plan",
+          "type": "BOX_PLAN",
+          "link": 1
+        }
+      ],
+      "outputs": [
+        {
+          "name": "guide_video",
+          "type": "IMAGE",
+          "links": [
+            2
+          ]
+        },
+        {
+          "name": "depth",
+          "type": "IMAGE",
+          "links": [
+            7
+          ]
+        },
+        {
+          "name": "boxes_mask",
+          "type": "MASK",
+          "links": null
+        }
+      ],
+      "widgets_values": [
+        "shaded coarse RGB",
+        "checker",
+        -150,
+        50,
+        0.35,
+        "#8c8a84",
+        "#b9c7d6"
+      ],
+      "widgets_values_named": {
+        "style": "shaded coarse RGB",
+        "ground": "checker",
+        "light_azimuth": -150,
+        "light_elevation": 50,
+        "ambient": 0.35,
+        "ground_color": "#8c8a84",
+        "sky_color": "#b9c7d6"
+      }
+    },
+    {
+      "id": 3,
+      "type": "CheckpointLoaderSimple",
+      "pos": [
+        0,
+        544
+      ],
+      "size": [
+        270,
+        98
+      ],
+      "flags": {},
+      "order": 1,
+      "mode": 0,
+      "properties": {
+        "Node name for S&R": "CheckpointLoaderSimple"
+      },
+      "inputs": [],
+      "outputs": [
+        {
+          "name": "MODEL",
+          "type": "MODEL",
+          "links": [
+            3
+          ]
+        },
+        {
+          "name": "CLIP",
+          "type": "CLIP",
+          "links": [
+            15,
+            16,
+            17
+          ]
+        },
+        {
+          "name": "VAE",
+          "type": "VAE",
+          "links": [
+            10
+          ]
+        }
+      ],
+      "title": "Load Checkpoint (LTX-2.x)",
+      "widgets_values": [
+        "ltx-2.safetensors"
+      ],
+      "widgets_values_named": {
+        "ckpt_name": "sam3.safetensors"
+      }
+    },
+    {
+      "id": 4,
+      "type": "LTXVAddGuide",
+      "pos": [
+        920,
+        30
+      ],
+      "size": [
+        270,
+        202
+      ],
+      "flags": {},
+      "order": 12,
+      "mode": 0,
+      "properties": {
+        "Node name for S&R": "LTXVAddGuide"
+      },
+      "inputs": [
+        {
+          "name": "positive",
+          "type": "CONDITIONING",
+          "link": 8
+        },
+        {
+          "name": "negative",
+          "type": "CONDITIONING",
+          "link": 9
+        },
+        {
+          "name": "vae",
+          "type": "VAE",
+          "link": 10
+        },
+        {
+          "name": "latent",
+          "type": "LATENT",
+          "link": 11
+        },
+        {
+          "name": "image",
+          "type": "IMAGE",
+          "link": 2
+        },
+        {
+          "name": "attention_mask",
+          "shape": 7,
+          "type": "MASK",
+          "link": null
+        },
+        {
+          "name": "iclora_parameters",
+          "shape": 7,
+          "type": "IC_LORA_PARAMETERS",
+          "link": null
+        }
+      ],
+      "outputs": [
+        {
+          "name": "positive",
+          "type": "CONDITIONING",
+          "links": [
+            5
+          ]
+        },
+        {
+          "name": "negative",
+          "type": "CONDITIONING",
+          "links": null
+        },
+        {
+          "name": "latent",
+          "type": "LATENT",
+          "links": [
+            6
+          ]
+        }
+      ],
+      "title": "LTXV Add Guide",
+      "widgets_values": [
+        0,
+        1
+      ],
+      "widgets_values_named": {
+        "frame_idx": 0,
+        "strength": 1
+      }
+    },
+    {
+      "id": 5,
+      "type": "CSVRGuidePriority",
+      "pos": [
+        450,
+        1208
+      ],
+      "size": [
+        270,
+        82
+      ],
+      "flags": {},
+      "order": 6,
+      "mode": 0,
+      "properties": {
+        "Node name for S&R": "CSVRGuidePriority"
+      },
+      "inputs": [
+        {
+          "name": "model",
+          "type": "MODEL",
+          "link": 3
+        }
+      ],
+      "outputs": [
+        {
+          "name": "MODEL",
+          "type": "MODEL",
+          "links": [
+            4,
+            18
+          ]
+        }
+      ],
+      "widgets_values": [
+        "4, 4, 1",
+        "all"
+      ],
+      "widgets_values_named": {
+        "priority": "4, 4, 1",
+        "guides": "all"
+      }
+    },
+    {
+      "id": 6,
+      "type": "SamplerCustom",
+      "pos": [
+        1260,
+        30
+      ],
+      "size": [
+        271.125,
+        230
+      ],
+      "flags": {},
+      "order": 13,
+      "mode": 0,
+      "properties": {
+        "Node name for S&R": "SamplerCustom"
+      },
+      "inputs": [
+        {
+          "name": "model",
+          "type": "MODEL",
+          "link": 4
+        },
+        {
+          "name": "positive",
+          "type": "CONDITIONING",
+          "link": 5
+        },
+        {
+          "name": "negative",
+          "type": "CONDITIONING",
+          "link": 12
+        },
+        {
+          "name": "sampler",
+          "type": "SAMPLER",
+          "link": 13
+        },
+        {
+          "name": "sigmas",
+          "type": "SIGMAS",
+          "link": 14
+        },
+        {
+          "name": "latent_image",
+          "type": "LATENT",
+          "link": 6
+        }
+      ],
+      "outputs": [
+        {
+          "name": "output",
+          "type": "LATENT",
+          "links": null
+        },
+        {
+          "name": "denoised_output",
+          "type": "LATENT",
+          "links": null
+        }
+      ],
+      "widgets_values": [
+        true,
+        0,
+        "randomize",
+        3.0
+      ],
+      "widgets_values_named": {
+        "add_noise": true,
+        "noise_seed": 0,
+        "control_after_generate": "randomize",
+        "cfg": 8
+      }
+    },
+    {
+      "id": 7,
+      "type": "PreviewImage",
+      "pos": [
+        920,
+        606
+      ],
+      "size": [
+        140,
+        26
+      ],
+      "flags": {},
+      "order": 10,
+      "mode": 0,
+      "properties": {
+        "Node name for S&R": "PreviewImage"
+      },
+      "inputs": [
+        {
+          "name": "images",
+          "type": "IMAGE",
+          "link": 7
+        }
+      ],
+      "outputs": [
+        {
+          "name": "images",
+          "type": "IMAGE",
+          "links": null
+        }
+      ]
+    },
+    {
+      "id": 8,
+      "type": "CLIPTextEncode",
+      "pos": [
+        450,
+        342
+      ],
+      "size": [
+        400,
+        160
+      ],
+      "flags": {},
+      "order": 7,
+      "mode": 0,
+      "properties": {
+        "Node name for S&R": "CLIPTextEncode"
+      },
+      "inputs": [
+        {
+          "name": "clip",
+          "type": "CLIP",
+          "link": 15
+        }
+      ],
+      "outputs": [
+        {
+          "name": "CONDITIONING",
+          "type": "CONDITIONING",
+          "links": [
+            8
+          ]
+        }
+      ],
+      "widgets_values": [
+        "a red fox standing in fresh snow at sunrise, detailed fur, soft golden light"
+      ],
+      "widgets_values_named": {
+        "text": "a red fox standing in fresh snow at sunrise, detailed fur, soft golden light"
+      }
+    },
+    {
+      "id": 9,
+      "type": "CLIPTextEncode",
+      "pos": [
+        450,
+        572
+      ],
+      "size": [
+        400,
+        160
+      ],
+      "flags": {},
+      "order": 8,
+      "mode": 0,
+      "properties": {
+        "Node name for S&R": "CLIPTextEncode"
+      },
+      "inputs": [
+        {
+          "name": "clip",
+          "type": "CLIP",
+          "link": 16
+        }
+      ],
+      "outputs": [
+        {
+          "name": "CONDITIONING",
+          "type": "CONDITIONING",
+          "links": [
+            9
+          ]
+        }
+      ],
+      "widgets_values": [
+        "blurry, low quality, distorted, watermark"
+      ],
+      "widgets_values_named": {
+        "text": "blurry, low quality, distorted, watermark"
+      }
+    },
+    {
+      "id": 10,
+      "type": "EmptyLatentImage",
+      "pos": [
+        450,
+        802
+      ],
+      "size": [
+        270,
+        106
+      ],
+      "flags": {},
+      "order": 2,
+      "mode": 0,
+      "properties": {
+        "Node name for S&R": "EmptyLatentImage"
+      },
+      "inputs": [],
+      "outputs": [
+        {
+          "name": "LATENT",
+          "type": "LATENT",
+          "links": [
+            11
+          ]
+        }
+      ],
+      "widgets_values": [
+        1024,
+        1024,
+        1
+      ],
+      "widgets_values_named": {
+        "width": 1024,
+        "height": 1024,
+        "batch_size": 1
+      }
+    },
+    {
+      "id": 11,
+      "type": "CLIPTextEncode",
+      "pos": [
+        450,
+        978
+      ],
+      "size": [
+        400,
+        160
+      ],
+      "flags": {},
+      "order": 9,
+      "mode": 0,
+      "properties": {
+        "Node name for S&R": "CLIPTextEncode"
+      },
+      "inputs": [
+        {
+          "name": "clip",
+          "type": "CLIP",
+          "link": 17
+        }
+      ],
+      "outputs": [
+        {
+          "name": "CONDITIONING",
+          "type": "CONDITIONING",
+          "links": [
+            12
+          ]
+        }
+      ],
+      "widgets_values": [
+        "blurry, low quality, distorted, watermark"
+      ],
+      "widgets_values_named": {
+        "text": "blurry, low quality, distorted, watermark"
+      }
+    },
+    {
+      "id": 12,
+      "type": "KSamplerSelect",
+      "pos": [
+        920,
+        302
+      ],
+      "size": [
+        270,
+        58
+      ],
+      "flags": {},
+      "order": 3,
+      "mode": 0,
+      "properties": {
+        "Node name for S&R": "KSamplerSelect"
+      },
+      "inputs": [],
+      "outputs": [
+        {
+          "name": "SAMPLER",
+          "type": "SAMPLER",
+          "links": [
+            13
+          ]
+        }
+      ],
+      "widgets_values": [
+        "euler"
+      ],
+      "widgets_values_named": {
+        "sampler_name": "euler"
+      }
+    },
+    {
+      "id": 13,
+      "type": "BasicScheduler",
+      "pos": [
+        920,
+        430
+      ],
+      "size": [
+        270,
+        106
+      ],
+      "flags": {},
+      "order": 11,
+      "mode": 0,
+      "properties": {
+        "Node name for S&R": "BasicScheduler"
+      },
+      "inputs": [
+        {
+          "name": "model",
+          "type": "MODEL",
+          "link": 18
+        }
+      ],
+      "outputs": [
+        {
+          "name": "SIGMAS",
+          "type": "SIGMAS",
+          "links": [
+            14
+          ]
+        }
+      ],
+      "widgets_values": [
+        "simple",
+        20,
+        1
+      ],
+      "widgets_values_named": {
+        "scheduler": "simple",
+        "steps": 20,
+        "denoise": 1
+      }
+    },
+    {
+      "id": 14,
+      "type": "MarkdownNote",
+      "pos": [
+        -500,
+        30
+      ],
+      "size": [
+        440,
+        300
+      ],
+      "flags": {},
+      "order": 4,
+      "mode": 0,
+      "properties": {},
+      "inputs": [],
+      "outputs": [],
+      "title": "About this workflow",
+      "widgets_values": [
+        "### CSVR guide videos (Box World)\n*CSVR guide videos: one Box World plan as a shaded guide for LTX-2.x, with early-step guide priority*\n\nExample workflow from **ZLD Nodes** (comfyui-zld).\n\nThe loader nodes hold placeholder file names. Pick your own model, text encoder and VAE files before you run it, and swap the empty latent for the one your model uses.\n\nEvery control is explained in the README: [CSVR guide videos (Box World)](https://github.com/Z-L-D/comfyui-zld#csvr-guide-videos-box-world)"
+      ],
+      "widgets_values_named": {
+        "text": "### CSVR guide videos (Box World)\n*CSVR guide videos: one Box World plan as a shaded guide for LTX-2.x, with early-step guide priority*\n\nExample workflow from **ZLD Nodes** (comfyui-zld).\n\nThe loader nodes hold placeholder file names. Pick your own model, text encoder and VAE files before you run it, and swap the empty latent for the one your model uses.\n\nEvery control is explained in the README: [CSVR guide videos (Box World)](https://github.com/Z-L-D/comfyui-zld#csvr-guide-videos-box-world)"
+      },
+      "color": "#432",
+      "bgcolor": "#653"
+    }
+  ],
+  "links": [
+    [
+      1,
+      1,
+      0,
+      2,
+      0,
+      "BOX_PLAN"
+    ],
+    [
+      2,
+      2,
+      0,
+      4,
+      4,
+      "IMAGE"
+    ],
+    [
+      3,
+      3,
+      0,
+      5,
+      0,
+      "MODEL"
+    ],
+    [
+      4,
+      5,
+      0,
+      6,
+      0,
+      "MODEL"
+    ],
+    [
+      5,
+      4,
+      0,
+      6,
+      1,
+      "CONDITIONING"
+    ],
+    [
+      6,
+      4,
+      2,
+      6,
+      5,
+      "LATENT"
+    ],
+    [
+      7,
+      2,
+      1,
+      7,
+      0,
+      "IMAGE"
+    ],
+    [
+      8,
+      8,
+      0,
+      4,
+      0,
+      "CONDITIONING"
+    ],
+    [
+      9,
+      9,
+      0,
+      4,
+      1,
+      "CONDITIONING"
+    ],
+    [
+      10,
+      3,
+      2,
+      4,
+      2,
+      "VAE"
+    ],
+    [
+      11,
+      10,
+      0,
+      4,
+      3,
+      "LATENT"
+    ],
+    [
+      12,
+      11,
+      0,
+      6,
+      2,
+      "CONDITIONING"
+    ],
+    [
+      13,
+      12,
+      0,
+      6,
+      3,
+      "SAMPLER"
+    ],
+    [
+      14,
+      13,
+      0,
+      6,
+      4,
+      "SIGMAS"
+    ],
+    [
+      15,
+      3,
+      1,
+      8,
+      0,
+      "CLIP"
+    ],
+    [
+      16,
+      3,
+      1,
+      9,
+      0,
+      "CLIP"
+    ],
+    [
+      17,
+      3,
+      1,
+      11,
+      0,
+      "CLIP"
+    ],
+    [
+      18,
+      5,
+      0,
+      13,
+      0,
+      "MODEL"
+    ]
+  ],
+  "groups": [],
+  "config": {},
+  "extra": {
+    "ds": {
+      "scale": 1,
+      "offset": [
+        0,
+        0
+      ]
+    },
+    "frontendVersion": "1.61.21"
+  },
+  "version": 0.4
+}

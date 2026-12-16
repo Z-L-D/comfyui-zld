@@ -23,7 +23,8 @@ import torch.nn.functional as F
 
 import comfy.patcher_extension
 
-from .checkerboard import (to_tokens, from_tokens, detect_family, _IdsOverride, qwen21_ids, _arg, _set_arg)
+from .checkerboard import (to_tokens, from_tokens, detect_family, _IdsOverride, qwen21_ids, _arg, _set_arg,
+                           _Krea2IdsOverride, krea2_target_ids)
 
 LOG = "[ZLD][SplatTokens]"
 WRAPPER_KEY = "zld_splat_tokens"
@@ -196,7 +197,7 @@ def make_wrapper(state):
         if fam is None:
             return executor(*args, **kwargs)
         args = list(args)
-        to_idx = {"qwen21": 5, "ltx": 5, "h3": 3}[fam]
+        to_idx = {"qwen21": 5, "ltx": 5, "h3": 3, "krea2": 5}[fam]
         topts = _arg(args, kwargs, to_idx, "transformer_options", {}) or {}
         sig_t = topts.get("sigmas")
         if sig_t is None:
@@ -210,6 +211,12 @@ def make_wrapper(state):
             if not torch.is_tensor(x) or x.ndim != 4:
                 return executor(*args, **kwargs)
             lat, p = x.unsqueeze(2), 1
+        elif fam == "krea2":
+            if not torch.is_tensor(x) or x.ndim not in (4, 5) or (x.ndim == 5 and x.shape[2] != 1):
+                return executor(*args, **kwargs)
+            lat, p = (x if x.ndim == 5 else x.unsqueeze(2)), dm.patch
+            if lat.shape[-1] % p or lat.shape[-2] % p:
+                return executor(*args, **kwargs)
         elif fam == "ltx":
             vx = x[0] if isinstance(x, (list, tuple)) else x
             if vx.ndim != 5 or tuple(dm.patchifier.patch_size) != (1, 1, 1):
@@ -239,7 +246,7 @@ def make_wrapper(state):
         hs = state.hist.get(key)
         if pl is None or hs is None or hs["x0"].shape != x_tok.shape:
             out = executor(*args, **kwargs)
-            vout = out.unsqueeze(2) if fam == "qwen21" else out[0]
+            vout = _vout(fam, out)
             state.record(key, step, x_tok - sigma * to_tokens(vout.float(), p))
             if new_step:
                 st["tokens"] += T * N
@@ -282,6 +289,13 @@ def make_wrapper(state):
                 qm.prefix_cache_key = lambda _x, c, r, s_, _k=key_fn, _full=x: _k(_full, c, r, s_)
                 restore.append(lambda: setattr(qm, "prefix_cache_key", key_fn))
                 args[0] = sub_lat[:, :, 0]
+            elif fam == "krea2":
+                ctx = _arg(args, kwargs, 2, "context")
+                tgt = sub_attr(krea2_target_ids(h, w, x.device), 0, G)
+                inner = dm.pe_embedder
+                dm.pe_embedder = _Krea2IdsOverride(inner, ctx.shape[1], tgt)
+                restore.append(lambda: setattr(dm, "pe_embedder", inner))
+                args[0] = sub_lat if x.ndim == 5 else sub_lat[:, :, 0]
             elif fam == "ltx":
                 pf = dm.patchifier
                 orig = pf.patchify
@@ -322,7 +336,7 @@ def make_wrapper(state):
             for r in restore:
                 r()
 
-        vsub = out.unsqueeze(2) if fam == "qwen21" else out[0]
+        vsub = _vout(fam, out)
         v_tok = to_tokens(vsub.float(), p).reshape(B, -1, T, K)
         x0_sub = sub.reshape(B, -1, T, K) - sigma * v_tok
         nk = keep.shape[1]
@@ -331,13 +345,23 @@ def make_wrapper(state):
         v_full = (x_tok - est) / sigma
         v_lat = from_tokens(v_full, p, C, h, w).to(vsub.dtype)
         _report(state, step, n)
-        if fam == "qwen21":
+        if fam == "qwen21" or (fam == "krea2" and x.ndim == 4):
             return v_lat[:, :, 0]
+        if fam == "krea2":
+            return v_lat
         res = list(out)
         res[0] = v_lat
         return res
 
     return wrapper
+
+
+def _vout(fam, out):
+    if fam == "qwen21":
+        return out.unsqueeze(2)
+    if fam == "krea2":
+        return out if out.ndim == 5 else out.unsqueeze(2)
+    return out[0]
 
 
 def _report(state, step, n):
@@ -366,7 +390,7 @@ def patch_model(model, ratio=0.5, sigma_max=0.6, sigma_min=0.05, full_first=2, f
                 log_tag=""):
     fam = detect_family(model.model.diffusion_model)
     if fam is None:
-        print(f"{LOG} {type(model.model.diffusion_model).__name__} is not supported (Qwen-Image 2.1, LTX-2, "
+        print(f"{LOG} {type(model.model.diffusion_model).__name__} is not supported (Qwen-Image 2.1, LTX-2, Krea 2, "
               f"MiniMax H3); the model is returned unchanged.")
         return model, None
     m = model.clone()

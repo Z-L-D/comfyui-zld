@@ -1,630 +1,959 @@
 {
-  "_about": "Release tags for README.md, applied by tools/tag_readme.py. One entry per node key (NODE_CLASS_MAPPINGS). 'section' is the README heading that documents the node. 'original': true = a ZLD method (designed here, not a port of a paper or repo); shown as a permanent badge. 'added': the pack version (pyproject.toml) that first shipped the node; a node is tagged NEW while 'added' equals the current version. '0.x' = shipped before the first registry release.",
+  "_about": "Release tags for README.md, applied by tools/tag_readme.py. One entry per node key (NODE_CLASS_MAPPINGS). 'section' is the README heading that documents the node. 'original': true = a ZLD method (designed here, not a port of a paper or repo); shown as a permanent badge. 'added': the pack version (pyproject.toml) that first shipped the node; a node is tagged NEW while 'added' equals the current version. '0.x' = shipped before the first registry release. 'version': the node's own version (semver). Bump the patch number for a fix, the minor number for a new option that keeps old workflows working (new optional inputs at the end), the major number for a change that breaks saved workflows (inputs or outputs reordered or removed). 'history': newest last, one entry per bump: {version, date, change}. The README shows the version and a collapsible update history under each node, and __init__.py adds the version to each node's description in ComfyUI. 'pack' on a history entry: the pack version (pyproject.toml) that first ships that change. The pack's own release-by-release list is CHANGELOG.md.",
   "nodes": {
     "EMAGGuider": {
       "section": "EMAG Guider",
       "original": false,
-      "added": "0.x"
+      "added": "0.x",
+      "version": "1.0.0"
     },
     "EMASyncGuider": {
       "section": "EMAG + SyncCFG Hybrid Guider",
       "original": false,
-      "added": "0.x"
+      "added": "0.x",
+      "version": "1.0.0"
     },
     "TrajCFGGuider": {
       "section": "TrajCFG Guider",
       "original": false,
-      "added": "0.x"
+      "added": "0.x",
+      "version": "1.0.0"
     },
     "MotionCFGGuider": {
       "section": "MotionCFG Guider",
       "original": false,
-      "added": "0.x"
+      "added": "0.x",
+      "version": "1.0.0"
     },
     "MotionCFGTextEncode": {
       "section": "MotionCFG Guider",
       "original": false,
-      "added": "0.x"
+      "added": "0.x",
+      "version": "1.0.0"
     },
     "TrajectoryProbe": {
       "section": "Trajectory Probe",
       "original": true,
-      "added": "0.x"
+      "added": "0.x",
+      "version": "1.0.0"
     },
     "TrajectoryProbeView": {
       "section": "Trajectory Probe",
       "original": true,
-      "added": "0.x"
+      "added": "0.x",
+      "version": "1.0.0"
     },
     "LTX2ScheduledEnhanceVideo": {
       "section": "LTX-2 Scheduled Enhance-A-Video",
       "original": false,
-      "added": "0.x"
+      "added": "0.x",
+      "version": "1.0.0"
     },
     "FreqDecompTemporalGuidance": {
       "section": "Frequency-Decomposed Temporal Guidance",
       "original": false,
-      "added": "0.x"
+      "added": "0.x",
+      "version": "1.0.0"
     },
     "SARFSolverSampler": {
       "section": "SA-RF-Solver Sampler",
       "original": false,
-      "added": "0.x"
+      "added": "0.x",
+      "version": "1.0.0"
     },
     "RFSolverSampler": {
       "section": "RF-Solver Sampler",
       "original": false,
-      "added": "0.x"
+      "added": "0.x",
+      "version": "1.0.0"
     },
     "LTXVImgToVideoInplaceNoCrop": {
       "section": "LTXV Img2Vid Inplace (No Crop)",
       "original": true,
-      "added": "0.x"
+      "added": "0.x",
+      "version": "1.0.0"
     },
     "H3DualClockSolver": {
       "section": "H3 Dual-Clock SA-RF-Solver",
       "original": false,
-      "added": "0.x"
+      "added": "0.x",
+      "version": "1.0.0"
     },
     "H3FreqDecompTemporalGuidance": {
       "section": "H3 Freq-Decomp Temporal Guidance",
       "original": false,
-      "added": "0.x"
+      "added": "0.x",
+      "version": "1.0.0"
     },
     "H3ScheduledEnhanceVideo": {
       "section": "H3 Scheduled Enhance-A-Video",
       "original": false,
-      "added": "0.x"
+      "added": "0.x",
+      "version": "1.0.0"
     },
     "H3ArchitectureInfo": {
       "section": "H3 Architecture Info",
       "original": true,
-      "added": "0.x"
+      "added": "0.x",
+      "version": "1.0.0"
     },
     "H3SplitDetailSampler": {
       "section": "H3 Split Detail Sampler (SAM3 Face)",
       "original": true,
-      "added": "0.x"
+      "added": "0.x",
+      "version": "1.0.0"
     },
     "H3EncodeToTemplate": {
       "section": "H3 Encode To Template (V2V Init)",
       "original": true,
-      "added": "0.x"
+      "added": "0.x",
+      "version": "1.0.0"
     },
     "ReferenceLoaderSAM3": {
       "section": "Reference Loader (SAM3)",
       "original": true,
-      "added": "0.x"
+      "added": "0.x",
+      "version": "1.0.0"
     },
     "MOSSSplitDetailSampler": {
       "section": "MOSS Split Detail Sampler (MOSS + Klein)",
       "original": true,
-      "added": "0.x"
+      "added": "0.x",
+      "version": "1.0.0"
     },
     "TemperatureSampler": {
       "section": "Temperature Sampler (TSR + VCTS)",
       "original": false,
-      "added": "0.x"
+      "added": "0.x",
+      "version": "1.0.0"
     },
     "DiFASampler": {
       "section": "DiFA Sampler",
       "original": false,
-      "added": "0.x"
+      "added": "0.x",
+      "version": "1.0.0"
     },
     "NoiseShapingSampler": {
       "section": "Noise Shaping Sampler (Seed Shaping + NLG)",
       "original": false,
-      "added": "0.x"
+      "added": "0.x",
+      "version": "1.0.0"
     },
     "SeedPruningSampler": {
       "section": "Seed Pruning Sampler (PSP / TTSnap)",
       "original": false,
-      "added": "0.x"
+      "added": "0.x",
+      "version": "1.0.0"
     },
     "RACFGCacheGuider": {
       "section": "RA-CFGCache Guider",
       "original": false,
-      "added": "0.x"
+      "added": "0.x",
+      "version": "1.0.0"
     },
     "DeltaSamplingGuider": {
       "section": "Delta Sampling Guider",
       "original": false,
-      "added": "0.x"
+      "added": "0.x",
+      "version": "1.0.0"
     },
     "TRACKCalibrateGuider": {
       "section": "TRACK Calibrate / TRACK Router Guider",
       "original": false,
-      "added": "0.x"
+      "added": "0.x",
+      "version": "1.0.0"
     },
     "TRACKRouterGuider": {
       "section": "TRACK Calibrate / TRACK Router Guider",
       "original": false,
-      "added": "0.x"
+      "added": "0.x",
+      "version": "1.0.0"
     },
     "HybridStitchGuider": {
       "section": "HybridStitch Guider",
       "original": false,
-      "added": "0.x"
+      "added": "0.x",
+      "version": "1.0.0"
     },
     "IntermediateLayerTextEncode": {
       "section": "Intermediate-Layer Text Encode + Guidance Guider",
       "original": false,
-      "added": "0.x"
+      "added": "0.x",
+      "version": "1.0.0"
     },
     "IRGuidanceGuider": {
       "section": "Intermediate-Layer Text Encode + Guidance Guider",
       "original": false,
-      "added": "0.x"
+      "added": "0.x",
+      "version": "1.0.0"
     },
     "SyncphonyGuider": {
       "section": "Syncphony Sync Guider",
       "original": false,
-      "added": "0.x"
+      "added": "0.x",
+      "version": "1.0.0"
     },
     "CounterFlowGuider": {
       "section": "CounterFlow Guider",
       "original": false,
-      "added": "0.x"
+      "added": "0.x",
+      "version": "1.0.0"
     },
     "LTX2AudioVisualCache": {
       "section": "LTX-2 Audio-Visual Cache (CAVC)",
       "original": false,
-      "added": "0.x"
+      "added": "0.x",
+      "version": "1.0.0"
     },
     "AVAttentionTriangle": {
       "section": "AV Attention Triangle",
       "original": false,
-      "added": "0.x"
+      "added": "0.x",
+      "version": "1.0.0"
     },
     "V2VZeroEncode": {
       "section": "V2V-Zero Visual Prompt Encode",
       "original": false,
-      "added": "0.x"
+      "added": "0.x",
+      "version": "1.0.0"
     },
     "LatentColorSteer": {
       "section": "Latent Color Steer (LCS)",
       "original": false,
-      "added": "0.x"
+      "added": "0.x",
+      "version": "1.0.0"
     },
     "VicoEditGuider": {
       "section": "VicoEdit Guider",
       "original": false,
-      "added": "0.x"
+      "added": "0.x",
+      "version": "1.0.0"
     },
     "DivideDenoiseGuider": {
       "section": "Divide-and-Denoise Guider",
       "original": false,
-      "added": "0.x"
+      "added": "0.x",
+      "version": "1.0.0"
     },
     "RefAMSegment": {
       "section": "RefAM Segment (Attention Magnets)",
       "original": false,
-      "added": "0.x"
+      "added": "0.x",
+      "version": "1.0.0"
     },
     "HeterogeneousExpertGuider": {
       "section": "Heterogeneous Expert Guider (HDD)",
       "original": false,
-      "added": "0.x"
+      "added": "0.x",
+      "version": "1.0.0"
     },
     "EncapsulatedVideoRefine": {
       "section": "Encapsulated Video Refine (EVS)",
       "original": false,
-      "added": "0.x"
+      "added": "0.x",
+      "version": "1.0.0"
     },
     "LoopBlocks": {
       "section": "Loop Blocks (Hidden-State Refinement)",
       "original": false,
-      "added": "0.x"
+      "added": "0.x",
+      "version": "1.1.0",
+      "history": [
+        {
+          "version": "1.1.0",
+          "date": "2026-12-16",
+          "change": "Optional `token_budget` and `complexity` (compressed loops after the first dense loop, from C-Looped-DiTs) and `carry` / `carry_loops` (start each step's loop where the last one ended, from Don't Restart the Loop). Defaults match 1.0.0.",
+          "pack": "1.1.0"
+        }
+      ]
     },
     "AudioToMelImage": {
       "section": "Audio to Mel Image / Mel Image to Audio",
       "original": false,
-      "added": "0.x"
+      "added": "0.x",
+      "version": "1.0.0"
     },
     "MelImageToAudio": {
       "section": "Audio to Mel Image / Mel Image to Audio",
       "original": false,
-      "added": "0.x"
+      "added": "0.x",
+      "version": "1.0.0"
     },
     "StylusGuider": {
       "section": "Stylus Style Guider",
       "original": false,
-      "added": "0.x"
+      "added": "0.x",
+      "version": "1.0.0"
     },
     "NRSMCSampler": {
       "section": "NR-SMC Sampler",
       "original": false,
-      "added": "0.x"
+      "added": "0.x",
+      "version": "1.0.0"
     },
     "SearchRecycler": {
       "section": "Search Recycler (GEARS)",
       "original": false,
-      "added": "0.x"
+      "added": "0.x",
+      "version": "1.0.0"
     },
     "MotionFloor": {
       "section": "Motion Floor",
       "original": false,
-      "added": "1.0.0"
+      "added": "1.0.0",
+      "version": "1.0.0"
     },
     "OrderedEventsGuider": {
       "section": "Ordered Events Guider",
       "original": true,
-      "added": "1.0.0"
+      "added": "1.0.0",
+      "version": "1.0.0"
     },
     "EventOrderVerifier": {
       "section": "Event Order Verifier",
       "original": true,
-      "added": "1.0.0"
+      "added": "1.0.0",
+      "version": "1.0.0"
     },
     "LiveSeedCalibrateSampler": {
       "section": "LiveSeed Calibrate Sampler",
       "original": false,
-      "added": "0.x"
+      "added": "0.x",
+      "version": "1.0.0"
     },
     "SpeculativeDraftGuider": {
       "section": "Speculative Draft Guider",
       "original": true,
-      "added": "0.x"
+      "added": "0.x",
+      "version": "1.0.0"
     },
     "SoftPAGGuider": {
       "section": "SoftPAG Guider (HeadHunter)",
       "original": false,
-      "added": "0.x"
+      "added": "0.x",
+      "version": "1.0.0"
     },
     "HeadHunterSearch": {
       "section": "HeadHunter Search",
       "original": false,
-      "added": "0.x"
+      "added": "0.x",
+      "version": "1.0.0"
     },
     "ERGTextEncode": {
       "section": "ERG Text Encode / Entropy Rectifying Guider (ERG)",
       "original": false,
-      "added": "0.x"
+      "added": "0.x",
+      "version": "1.0.0"
     },
     "ERGGuider": {
       "section": "ERG Text Encode / Entropy Rectifying Guider (ERG)",
       "original": false,
-      "added": "0.x"
+      "added": "0.x",
+      "version": "1.0.0"
     },
     "MixtureOfGuidanceGuider": {
       "section": "Mixture of Guidance (AudioMoG)",
       "original": false,
-      "added": "0.x"
+      "added": "0.x",
+      "version": "1.0.0"
     },
     "ZeResFDGGuider": {
       "section": "ZeResFDG Guider (CADE 2.5)",
       "original": false,
-      "added": "0.x"
+      "added": "0.x",
+      "version": "1.0.0"
     },
     "SamplerLookAheadBack": {
       "section": "Sampler Look-Ahead / Look-Back",
       "original": false,
-      "added": "0.x"
+      "added": "0.x",
+      "version": "1.0.0"
     },
     "SpectralBlockReweight": {
       "section": "Spectral Block Reweight (FreeU for DiT)",
       "original": true,
-      "added": "0.x"
+      "added": "0.x",
+      "version": "1.0.0"
     },
     "ESTRASparseAttention": {
       "section": "ESTRA Sparse Attention",
       "original": false,
-      "added": "1.0.0"
+      "added": "1.0.0",
+      "version": "1.0.0"
     },
     "QUASARSparseAttention": {
       "section": "QUASAR Sparse Attention",
       "original": false,
-      "added": "1.0.0"
+      "added": "1.0.0",
+      "version": "1.0.0"
     },
     "GroupedResidualCache": {
       "section": "Grouped Residual Cache (LiteCa)",
       "original": false,
-      "added": "1.0.0"
+      "added": "1.0.0",
+      "version": "1.1.0",
+      "history": [
+        {
+          "version": "1.1.0",
+          "date": "2026-12-15",
+          "change": "Block groups no longer straddle two block lists (Flux double/single blocks), so groups follow the model's structure. Krea 2 support.",
+          "pack": "1.1.0"
+        }
+      ]
     },
     "ImageRAGRetrieve": {
       "section": "ImageRAG Retrieve",
       "original": false,
-      "added": "0.x"
+      "added": "0.x",
+      "version": "1.0.0"
     },
     "ExperienceMemoryPlan": {
       "section": "Experience Memory Plan / Record (MemoGen)",
       "original": false,
-      "added": "0.x"
+      "added": "0.x",
+      "version": "1.0.0"
     },
     "ExperienceMemoryRecord": {
       "section": "Experience Memory Plan / Record (MemoGen)",
       "original": false,
-      "added": "0.x"
+      "added": "0.x",
+      "version": "1.0.0"
     },
     "TrajectoryCacheSampler": {
       "section": "Trajectory Cache Sampler",
       "original": false,
-      "added": "0.x"
+      "added": "0.x",
+      "version": "1.0.0"
     },
     "RetrievalGuidance": {
       "section": "Retrieval Guidance",
       "original": false,
-      "added": "0.x"
+      "added": "0.x",
+      "version": "1.0.0"
     },
     "RevisitMemoryBank": {
       "section": "Revisit Memory Bank / Revisit Memory Guidance",
       "original": true,
-      "added": "1.0.0"
+      "added": "1.0.0",
+      "version": "1.0.0"
     },
     "RevisitMemoryGuidance": {
       "section": "Revisit Memory Bank / Revisit Memory Guidance",
       "original": true,
-      "added": "1.0.0"
+      "added": "1.0.0",
+      "version": "1.0.0"
     },
     "AudioToSpectrogramImage": {
       "section": "Audio to Spectrogram Image",
       "original": false,
-      "added": "1.0.0"
+      "added": "1.0.0",
+      "version": "1.0.0"
     },
     "SpectrogramEditPrompt": {
       "section": "Spectrogram Edit Prompt",
       "original": false,
-      "added": "1.0.0"
+      "added": "1.0.0",
+      "version": "1.0.0"
     },
     "SpectrogramStemsToAudio": {
       "section": "Spectrogram Stems to Audio",
       "original": false,
-      "added": "1.0.0"
+      "added": "1.0.0",
+      "version": "1.0.0"
     },
     "SpectrogramImageToAudio": {
       "section": "Spectrogram Image to Audio",
       "original": false,
-      "added": "1.0.0"
+      "added": "1.0.0",
+      "version": "1.0.0"
     },
     "SelectiveCFGGuider": {
       "section": "Selective CFG Guider",
       "original": false,
-      "added": "0.x"
+      "added": "0.x",
+      "version": "1.0.0"
     },
     "NoiseReferenceAudio": {
       "section": "Noise Reference Audio / Noise Reference Image",
       "original": false,
-      "added": "0.x"
+      "added": "0.x",
+      "version": "1.0.0"
     },
     "NoiseReferenceImage": {
       "section": "Noise Reference Audio / Noise Reference Image",
       "original": false,
-      "added": "0.x"
+      "added": "0.x",
+      "version": "1.0.0"
     },
     "MelodiaGuider": {
       "section": "Melodia Guider",
       "original": false,
-      "added": "0.x"
+      "added": "0.x",
+      "version": "1.0.0"
     },
     "RegionEditGuider": {
       "section": "Region Edit Guider (AST)",
       "original": false,
-      "added": "0.x"
+      "added": "0.x",
+      "version": "1.0.0"
     },
     "TimedPromptGuider": {
       "section": "Timed Prompt Guider (FreeAudio)",
       "original": false,
-      "added": "0.x"
+      "added": "0.x",
+      "version": "1.0.0"
     },
     "InteractionSyncGuider": {
       "section": "Interaction Sync Guider",
       "original": true,
-      "added": "0.x"
+      "added": "0.x",
+      "version": "1.0.0"
     },
     "SplatResampleLatent": {
       "section": "Splat Resample Latent",
       "original": true,
-      "added": "0.x"
+      "added": "0.x",
+      "version": "1.0.0"
     },
     "SteeredNoiseSampler": {
       "section": "Steered Noise Sampler",
       "original": false,
-      "added": "1.0.0"
+      "added": "1.0.0",
+      "version": "1.0.0"
     },
     "X0LiftSampler": {
       "section": "X0 Lift Sampler",
       "original": false,
-      "added": "1.0.0"
+      "added": "1.0.0",
+      "version": "1.0.0"
     },
     "ProgressiveCanvasSampler": {
       "section": "Progressive Canvas Sampler",
       "original": true,
-      "added": "1.0.0"
+      "added": "1.0.0",
+      "version": "1.0.0"
     },
     "CanvasDriftSampler": {
       "section": "CanvasDrift Sampler",
       "original": false,
-      "added": "1.0.0"
+      "added": "1.0.0",
+      "version": "1.1.0",
+      "history": [
+        {
+          "version": "1.1.0",
+          "date": "2026-12-15",
+          "change": "Krea 2 support (one-frame video latents are handled).",
+          "pack": "1.1.0"
+        }
+      ]
     },
     "SplatVAEDecode": {
       "section": "Splat VAE Decode",
       "original": true,
-      "added": "1.0.0"
+      "added": "1.0.0",
+      "version": "1.1.0",
+      "history": [
+        {
+          "version": "1.1.0",
+          "date": "2026-12-16",
+          "change": "Optional `frame_scale`, `motion_radius`, `motion_footprint`: in-between video frames drawn as motion-moved Gaussian splats (after GaMEnhancer). Defaults match 1.0.0.",
+          "pack": "1.1.0"
+        }
+      ]
     },
     "SamplerSecantTeleport": {
       "section": "Sampler Secant Teleport",
       "original": true,
-      "added": "0.x"
+      "added": "0.x",
+      "version": "1.0.0"
     },
     "SamplerCATFlow": {
       "section": "Sampler CAT-Flow",
       "original": false,
-      "added": "0.x"
+      "added": "0.x",
+      "version": "1.0.0"
     },
     "CheckerboardSplatSampler": {
       "section": "Checkerboard Splat Sampler",
       "original": true,
-      "added": "0.x"
+      "added": "0.x",
+      "version": "1.1.0",
+      "history": [
+        {
+          "version": "1.1.0",
+          "date": "2026-12-15",
+          "change": "Krea 2 support (sparse calls keep the true RoPE positions of the computed tokens).",
+          "pack": "1.1.0"
+        }
+      ]
     },
     "PromptSplat": {
       "section": "Prompt Splat / Prompt Splat Guider / Prompt Splats Preview",
       "original": true,
-      "added": "1.0.0"
+      "added": "1.0.0",
+      "version": "1.0.0"
     },
     "PromptSplatGuider": {
       "section": "Prompt Splat / Prompt Splat Guider / Prompt Splats Preview",
       "original": true,
-      "added": "1.0.0"
+      "added": "1.0.0",
+      "version": "1.0.0"
     },
     "PromptSplatsPreview": {
       "section": "Prompt Splat / Prompt Splat Guider / Prompt Splats Preview",
       "original": true,
-      "added": "1.0.0"
+      "added": "1.0.0",
+      "version": "1.0.0"
     },
     "FlowSplatConsistency": {
       "section": "Flow Splat Consistency",
       "original": true,
-      "added": "1.0.0"
+      "added": "1.0.0",
+      "version": "1.0.0"
     },
     "UncertaintySplatNoise": {
       "section": "Uncertainty Splat Noise",
       "original": true,
-      "added": "1.0.0"
+      "added": "1.0.0",
+      "version": "1.0.0"
     },
     "SplatTokens": {
       "section": "Splat Tokens",
       "original": true,
-      "added": "1.0.0"
+      "added": "1.0.0",
+      "version": "1.1.0",
+      "history": [
+        {
+          "version": "1.1.0",
+          "date": "2026-12-15",
+          "change": "Krea 2 support.",
+          "pack": "1.1.0"
+        }
+      ]
     },
     "VMGCalibrate": {
       "section": "VMG Calibrate / Load CFG Schedule / CFG Guider (Variance-Matched)",
       "original": false,
-      "added": "0.x"
+      "added": "0.x",
+      "version": "1.0.0"
     },
     "LoadCFGSchedule": {
       "section": "VMG Calibrate / Load CFG Schedule / CFG Guider (Variance-Matched)",
       "original": false,
-      "added": "0.x"
+      "added": "0.x",
+      "version": "1.0.0"
     },
     "VMGGuider": {
       "section": "VMG Calibrate / Load CFG Schedule / CFG Guider (Variance-Matched)",
       "original": false,
-      "added": "0.x"
+      "added": "0.x",
+      "version": "1.0.0"
     },
     "ApplyCFGSchedule": {
       "section": "Apply CFG Schedule to Guider",
       "original": true,
-      "added": "0.x"
+      "added": "0.x",
+      "version": "1.0.0"
     },
     "RangedGuider": {
       "section": "Ranged Guider",
       "original": true,
-      "added": "0.x"
+      "added": "0.x",
+      "version": "1.0.0"
     },
     "ZLDSigmasPreview": {
       "section": "Sigmas Preview",
       "original": true,
-      "added": "0.x"
+      "added": "0.x",
+      "version": "1.0.0"
     },
     "LateActivationGuider": {
       "section": "Late Activation Guider",
       "original": false,
-      "added": "0.x"
+      "added": "0.x",
+      "version": "1.0.0"
     },
     "CaPPauseSampler": {
       "section": "CaP Pause Sampler / CaP Re-entry Sampler",
       "original": false,
-      "added": "1.0.0"
+      "added": "1.0.0",
+      "version": "1.0.0"
     },
     "CaPReentrySampler": {
       "section": "CaP Pause Sampler / CaP Re-entry Sampler",
       "original": false,
-      "added": "1.0.0"
+      "added": "1.0.0",
+      "version": "1.0.0"
     },
     "CaPEditLatent": {
       "section": "CaP Edit Latent / CaP Edit Sampler / CaP Composite",
       "original": false,
-      "added": "1.0.0"
+      "added": "1.0.0",
+      "version": "1.0.0"
     },
     "CaPEditSampler": {
       "section": "CaP Edit Latent / CaP Edit Sampler / CaP Composite",
       "original": false,
-      "added": "1.0.0"
+      "added": "1.0.0",
+      "version": "1.0.0"
     },
     "CaPComposite": {
       "section": "CaP Edit Latent / CaP Edit Sampler / CaP Composite",
       "original": false,
-      "added": "1.0.0"
+      "added": "1.0.0",
+      "version": "1.0.0"
     },
     "NoiseBankNoise": {
       "section": "Noise Bank Noise / Noise Bank Store",
       "original": false,
-      "added": "1.0.0"
+      "added": "1.0.0",
+      "version": "1.0.0"
     },
     "NoiseBankStore": {
       "section": "Noise Bank Noise / Noise Bank Store",
       "original": false,
-      "added": "1.0.0"
+      "added": "1.0.0",
+      "version": "1.0.0"
     },
     "MIDSSampler": {
       "section": "MIDS Sampler",
       "original": false,
-      "added": "1.0.0"
+      "added": "1.0.0",
+      "version": "1.0.0"
     },
     "RoSIEEncode": {
       "section": "RoSIE Encode",
       "original": false,
-      "added": "1.0.0"
+      "added": "1.0.0",
+      "version": "1.1.0",
+      "history": [
+        {
+          "version": "1.1.0",
+          "date": "2026-12-15",
+          "change": "Krea 2 support (Qwen3-VL text rows, reference tokens).",
+          "pack": "1.1.0"
+        }
+      ]
     },
     "RoSIESteer": {
       "section": "RoSIE Steer",
       "original": false,
-      "added": "1.0.0"
+      "added": "1.0.0",
+      "version": "1.1.0",
+      "history": [
+        {
+          "version": "1.1.0",
+          "date": "2026-12-15",
+          "change": "Krea 2 support; skips the reference term safely when the reference tokens are missing from a call.",
+          "pack": "1.1.0"
+        }
+      ]
     },
     "SurfShotCameraPath": {
       "section": "SurfShot Camera Path",
       "original": false,
-      "added": "1.0.0"
+      "added": "1.0.0",
+      "version": "1.0.0"
     },
     "SurfShotReproject": {
       "section": "SurfShot Reproject",
       "original": false,
-      "added": "1.0.0"
+      "added": "1.0.0",
+      "version": "1.2.0",
+      "history": [
+        {
+          "version": "1.1.0",
+          "date": "2026-12-15",
+          "change": "Optional `lifted` input: renders the unseen sides that SurfShot Lift adds.",
+          "pack": "1.1.0"
+        },
+        {
+          "version": "1.2.0",
+          "date": "2026-12-16",
+          "change": "Multi-source: optional `shot_frames`, `reference_photos`, `match_colors` fill holes from extra photos in the order shot, reference, support (after WorldTour). New fourth output `source_map`.",
+          "pack": "1.1.0"
+        }
+      ]
     },
     "SurfShotInitNoise": {
       "section": "SurfShot Init Noise",
       "original": false,
-      "added": "1.0.0"
+      "added": "1.0.0",
+      "version": "1.0.0"
     },
     "SpeedTimer": {
       "section": "Speed measurement",
       "original": true,
-      "added": "1.0.0"
+      "added": "1.0.0",
+      "version": "1.0.0"
     },
     "SpeedErrorProbe": {
       "section": "Speed measurement",
       "original": true,
-      "added": "1.0.0"
+      "added": "1.0.0",
+      "version": "1.0.0"
     },
     "SpeedParetoView": {
       "section": "Speed measurement",
       "original": true,
-      "added": "1.0.0"
+      "added": "1.0.0",
+      "version": "1.0.0"
     },
     "ConduitGateProbe": {
       "section": "Conduit Gate Probe",
       "original": true,
-      "added": "1.0.0"
+      "added": "1.0.0",
+      "version": "1.0.0"
     },
     "VLSpliceEncode": {
       "section": "VL Splice Encode (Z-Image, Klein)",
       "original": false,
-      "added": "1.0.0"
+      "added": "1.0.0",
+      "version": "1.0.0"
     },
     "LTXMediaPromptEncode": {
       "section": "LTX Media Prompt Encode",
       "original": true,
-      "added": "1.0.0"
+      "added": "1.0.0",
+      "version": "1.0.0"
     },
     "LTXSplitRoute": {
       "section": "LTX Split Route",
       "original": true,
-      "added": "1.0.0"
+      "added": "1.0.0",
+      "version": "1.0.0"
     },
     "AGPRLikenessScore": {
       "section": "AGPR Likeness Score",
       "original": true,
-      "added": "1.0.0"
+      "added": "1.0.0",
+      "version": "1.0.0"
+    },
+    "RACECache": {
+      "section": "RACE Cache (SGVE + RAIC)",
+      "original": false,
+      "added": "1.1.0",
+      "version": "1.0.0"
+    },
+    "SliderFieldSweepSampler": {
+      "section": "SliderField Sweep Sampler",
+      "original": false,
+      "added": "1.1.0",
+      "version": "1.0.0"
+    },
+    "RefKVLookAheadEdit": {
+      "section": "RefKV Look-Ahead Edit",
+      "original": false,
+      "added": "1.1.0",
+      "version": "1.0.0"
+    },
+    "SpectralTracingSampler": {
+      "section": "Spectral Tracing Sampler",
+      "original": false,
+      "added": "1.1.0",
+      "version": "1.0.0"
+    },
+    "SpectralTracingCalibrate": {
+      "section": "Spectral Tracing Calibrate",
+      "original": false,
+      "added": "1.1.0",
+      "version": "1.0.0"
+    },
+    "SpectralTracingLoadCalibration": {
+      "section": "Spectral Tracing Load Calibration",
+      "original": false,
+      "added": "1.1.0",
+      "version": "1.0.0"
+    },
+    "BoxWorldPlanner": {
+      "section": "Box World Planner",
+      "original": true,
+      "added": "1.1.0",
+      "version": "1.0.0"
+    },
+    "JiTWorldLoRALoader": {
+      "section": "JiT-World LoRA Loader",
+      "original": false,
+      "added": "1.1.0",
+      "version": "1.0.0"
+    },
+    "JiTWorldConditioning": {
+      "section": "JiT-World Conditioning (H3)",
+      "original": false,
+      "added": "1.1.0",
+      "version": "1.0.0"
+    },
+    "JiTWorldSampler": {
+      "section": "JiT-World Block Sampler (H3)",
+      "original": false,
+      "added": "1.1.0",
+      "version": "1.0.0"
+    },
+    "JiTWorldExportRecording": {
+      "section": "JiT-World Export Recording",
+      "original": false,
+      "added": "1.1.0",
+      "version": "1.0.0"
+    },
+    "GenMapGeometry": {
+      "section": "GenMap Geometry (SurfShot)",
+      "original": false,
+      "added": "1.1.0",
+      "version": "1.0.0"
+    },
+    "SurfShotLift": {
+      "section": "SurfShot Lift",
+      "original": false,
+      "added": "1.1.0",
+      "version": "1.0.0"
+    },
+    "RHH3ConvertCheckpoint": {
+      "section": "RH-H3 Infinite Convert Checkpoint",
+      "original": false,
+      "added": "1.1.0",
+      "version": "1.0.0"
+    },
+    "RHH3Sigmas": {
+      "section": "RH-H3 Sigmas",
+      "original": false,
+      "added": "1.1.0",
+      "version": "1.0.0"
+    },
+    "H3WindowAnchor": {
+      "section": "H3 Window Anchor",
+      "original": false,
+      "added": "1.1.0",
+      "version": "1.0.0"
+    },
+    "H3ReferenceBudget": {
+      "section": "H3 Reference to Video (Budget)",
+      "original": false,
+      "added": "1.1.0",
+      "version": "1.0.0"
+    },
+    "BoxWorldGuideRender": {
+      "section": "Box World Guide Render",
+      "original": false,
+      "added": "1.1.0",
+      "version": "1.0.0"
+    },
+    "CSVRGuidePriority": {
+      "section": "CSVR Guide Priority",
+      "original": false,
+      "added": "1.1.0",
+      "version": "1.0.0"
+    },
+    "VelocityProfileScheduler": {
+      "section": "Velocity Profile Scheduler",
+      "original": false,
+      "added": "1.1.0",
+      "version": "1.0.0"
+    },
+    "ReSeedNoiseInit": {
+      "section": "ReSeed Noise Init",
+      "original": false,
+      "added": "1.1.0",
+      "version": "1.0.0"
     }
   }
 }

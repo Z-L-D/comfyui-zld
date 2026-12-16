@@ -673,7 +673,35 @@ def detect_family(dm):
         return "ltx"
     if "minimax" in mod:
         return "h3"
+    if "krea2" in mod and hasattr(dm, "pe_embedder") and hasattr(dm, "process_img"):
+        return "krea2"
     return None
+
+
+class _Krea2IdsOverride(torch.nn.Module):
+    """Krea 2 builds RoPE ids as [text (zeros) | target (0, row, col) | references]. On a sparse call the target
+    part comes from the gathered sub-latent; put the computed tokens' true full-grid positions back."""
+
+    def __init__(self, inner, txt_len, tgt_ids):
+        super().__init__()
+        self.inner = inner
+        self.txt_len = txt_len
+        self.tgt_ids = tgt_ids
+
+    def forward(self, ids):
+        n = self.tgt_ids.shape[0]
+        if ids.shape[-2] >= self.txt_len + n:
+            ids = ids.clone()
+            ids[:, self.txt_len:self.txt_len + n] = self.tgt_ids.to(ids.device, ids.dtype)
+        return self.inner(ids)
+
+
+def krea2_target_ids(h, w, device):
+    """(0, row, col) per target token in raster order, as Krea 2's process_img builds them."""
+    ii = torch.arange(h, device=device, dtype=torch.float32)
+    jj = torch.arange(w, device=device, dtype=torch.float32)
+    return torch.stack([torch.zeros(h, w, device=device), ii[:, None].expand(h, w), jj[None, :].expand(h, w)],
+                       dim=-1).reshape(h * w, 3)
 
 
 class _IdsOverride(torch.nn.Module):
@@ -734,7 +762,7 @@ def make_wrapper(state):
         if fam is None:
             return executor(*args, **kwargs)
         args = list(args)
-        to_idx = {"qwen21": 5, "ltx": 5, "h3": 3}[fam]
+        to_idx = {"qwen21": 5, "ltx": 5, "h3": 3, "krea2": 5}[fam]
         topts = _arg(args, kwargs, to_idx, "transformer_options", {}) or {}
         sig_t = topts.get("sigmas")
         if sig_t is None:
@@ -752,6 +780,14 @@ def make_wrapper(state):
                 return executor(*args, **kwargs)
             lat = x.unsqueeze(2)
             p = 1
+        elif fam == "krea2":
+            # image model with Wan 2.1 latents: [B, C, 1, H, W] (also accepts a plain [B, C, H, W])
+            if not torch.is_tensor(x) or x.ndim not in (4, 5) or (x.ndim == 5 and x.shape[2] != 1):
+                return executor(*args, **kwargs)
+            lat = x if x.ndim == 5 else x.unsqueeze(2)
+            p = dm.patch
+            if lat.shape[-1] % p or lat.shape[-2] % p:
+                return executor(*args, **kwargs)
         elif fam == "ltx":
             vx = x[0] if isinstance(x, (list, tuple)) else x
             if vx.ndim != 5:
@@ -787,6 +823,10 @@ def make_wrapper(state):
             st["sparse"] += 0 if pl is None else 1
 
         kv = state.kv
+        if fam == "krea2" and _arg(args, kwargs, 4, "ref_latents"):
+            # the KV-context modes assume the image tokens end the key sequence; Krea 2 puts reference tokens
+            # after the target, so with references the skipped tokens are dropped instead (JiT style)
+            kv = None
         prev_ov = topts.get("optimized_attention_override")
         n_tok = T * h * w
 
@@ -835,8 +875,11 @@ def make_wrapper(state):
                 ov = kv.capture_override(key, n_tok, ov)
             _install(ov)
             out = executor(*args, **kwargs)
-            vout = out if fam == "qwen21" else out[0]
-            vout5 = vout.unsqueeze(2) if fam == "qwen21" else vout
+            if fam == "krea2":
+                vout5 = out if out.ndim == 5 else out.unsqueeze(2)
+            else:
+                vout = out if fam == "qwen21" else out[0]
+                vout5 = vout.unsqueeze(2) if fam == "qwen21" else vout
             x0 = to_tokens(lat.float() - sigma * vout5.float(), p)
             state.update(key, x0, torch.ones(T, h * w, dtype=torch.bool), sigma, step)
             if new_step:
@@ -885,6 +928,13 @@ def make_wrapper(state):
                 qm.prefix_cache_key = lambda _x, c, r, s_, _k=key_fn, _full=x: _k(_full, c, r, s_)
                 restore.append(lambda: setattr(qm, "prefix_cache_key", key_fn))
                 args[0] = sub_lat[:, :, 0]
+            elif fam == "krea2":
+                ctx = _arg(args, kwargs, 2, "context")
+                tgt = krea2_target_ids(h, w, x.device)[gidx.to(x.device)]
+                inner = dm.pe_embedder
+                dm.pe_embedder = _Krea2IdsOverride(inner, ctx.shape[1], tgt)
+                restore.append(lambda: setattr(dm, "pe_embedder", inner))
+                args[0] = sub_lat if x.ndim == 5 else sub_lat[:, :, 0]
             elif fam == "ltx":
                 pf = dm.patchifier
                 orig = pf.patchify
@@ -922,6 +972,8 @@ def make_wrapper(state):
         # ---- scatter + reconstruct ----
         if fam == "qwen21":
             vsub = out.unsqueeze(2)
+        elif fam == "krea2":
+            vsub = out if out.ndim == 5 else out.unsqueeze(2)
         else:
             vsub = out[0]
         fresh_v = to_tokens(vsub.float(), p)                               # [B, Cp, T, ks]
@@ -955,8 +1007,10 @@ def make_wrapper(state):
         v_full = (x_tok - est) / sigma
         v_lat = from_tokens(v_full, p, C, h, w).to(vsub.dtype)
         _maybe_report(state, step, n)
-        if fam == "qwen21":
+        if fam == "qwen21" or (fam == "krea2" and x.ndim == 4):
             return v_lat[:, :, 0]
+        if fam == "krea2":
+            return v_lat
         res = list(out)
         res[0] = v_lat
         return res
@@ -1065,7 +1119,7 @@ def patch_model(model, pattern="checkerboard", full_first=2, full_last=2, refres
     fam = detect_family(model.model.diffusion_model)
     if fam is None:
         print(f"{LOG} {type(model.model.diffusion_model).__name__} is not supported (Qwen-Image 2.1, LTX-2, "
-              f"MiniMax H3); the model is returned unchanged.")
+              f"MiniMax H3, Krea 2); the model is returned unchanged.")
         return model
     m = model.clone()
     state = CheckerState(opts)

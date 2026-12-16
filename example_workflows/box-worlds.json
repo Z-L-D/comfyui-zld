@@ -1,0 +1,666 @@
+{
+  "id": "46fd1317-95f1-4ba8-a540-ec296c3617db",
+  "revision": 0,
+  "last_node_id": 12,
+  "last_link_id": 12,
+  "nodes": [
+    {
+      "id": 1,
+      "type": "BoxWorldPlanner",
+      "pos": [
+        0,
+        182
+      ],
+      "size": [
+        380,
+        444
+      ],
+      "flags": {},
+      "order": 0,
+      "mode": 0,
+      "properties": {
+        "Node name for S&R": "BoxWorldPlanner"
+      },
+      "inputs": [
+        {
+          "name": "da3_geometry",
+          "shape": 7,
+          "type": "DA3_GEOMETRY",
+          "link": null
+        },
+        {
+          "name": "images",
+          "shape": 7,
+          "type": "IMAGE",
+          "link": null
+        }
+      ],
+      "outputs": [
+        {
+          "name": "plan",
+          "type": "BOX_PLAN",
+          "links": [
+            4,
+            9
+          ]
+        },
+        {
+          "name": "box_video",
+          "type": "IMAGE",
+          "links": null
+        },
+        {
+          "name": "surfshot_path",
+          "type": "SURFSHOT_PATH",
+          "links": null
+        },
+        {
+          "name": "annotation",
+          "type": "STRING",
+          "links": null
+        }
+      ],
+      "widgets_values": [
+        "{\"schema\": \"zld-boxworld-v1\", \"fps\": 24, \"frames\": 85, \"boxes\": [{\"id\": \"bench\", \"label\": \"white stone bench\", \"center\": [0.8, 4.0, 0.25], \"size\": [1.6, 0.5, 0.5], \"yaw\": 0, \"color\": \"#e0d7c6\"}, {\"id\": \"person\", \"label\": \"a man in a navy shirt and light trousers\", \"center\": [-0.6, 4.6, 0.9], \"size\": [0.5, 0.35, 1.8], \"yaw\": 0, \"color\": \"#3a5a9a\", \"keys\": [{\"f\": 0, \"center\": [-0.6, 4.6, 0.9]}, {\"f\": 84, \"center\": [0.4, 3.4, 0.9]}]}, {\"id\": \"pavilion\", \"label\": \"stone pavilion with a pitched slate roof\", \"center\": [0.0, 10.0, 2.0], \"size\": [5.0, 4.0, 4.0], \"yaw\": 0, \"color\": \"#a19c92\"}], \"camera\": {\"keys\": [{\"f\": 0, \"position\": [0.0, 0.0, 1.6], \"yaw\": -8.0, \"pitch\": -4.0, \"fov\": 75.0}, {\"f\": 84, \"position\": [0.6, 0.8, 1.6], \"yaw\": 6.0, \"pitch\": -4.0, \"fov\": 75.0}]}}",
+        832,
+        480,
+        true,
+        "metres"
+      ],
+      "widgets_values_named": {
+        "scene": "{\"schema\":\"zld-boxworld-v1\",\"fps\":24,\"frames\":85,\"boxes\":[],\"camera\":{\"keys\":[{\"f\":0,\"position\":[0,-6,1.6],\"yaw\":0,\"pitch\":-5,\"fov\":75}]}}",
+        "width": 832,
+        "height": 480,
+        "occlusion": true,
+        "surfshot_units": "metres"
+      }
+    },
+    {
+      "id": 2,
+      "type": "UNETLoader",
+      "pos": [
+        0,
+        30
+      ],
+      "size": [
+        270,
+        82
+      ],
+      "flags": {},
+      "order": 1,
+      "mode": 0,
+      "properties": {
+        "Node name for S&R": "UNETLoader"
+      },
+      "inputs": [],
+      "outputs": [
+        {
+          "name": "MODEL",
+          "type": "MODEL",
+          "links": [
+            1
+          ]
+        }
+      ],
+      "widgets_values": [
+        "diffusion_model.safetensors",
+        "default"
+      ],
+      "widgets_values_named": {
+        "unet_name": "diffusion_model.safetensors",
+        "weight_dtype": "default"
+      }
+    },
+    {
+      "id": 3,
+      "type": "JiTWorldLoRALoader",
+      "pos": [
+        450,
+        30
+      ],
+      "size": [
+        270,
+        82
+      ],
+      "flags": {},
+      "order": 6,
+      "mode": 0,
+      "properties": {
+        "Node name for S&R": "JiTWorldLoRALoader"
+      },
+      "inputs": [
+        {
+          "name": "model",
+          "type": "MODEL",
+          "link": 1
+        }
+      ],
+      "outputs": [
+        {
+          "name": "MODEL",
+          "type": "MODEL",
+          "links": [
+            6
+          ]
+        }
+      ],
+      "widgets_values": [
+        "jit_world_lora.safetensors",
+        1
+      ],
+      "widgets_values_named": {
+        "lora_name": "jit_world_lora.safetensors",
+        "strength": 1
+      }
+    },
+    {
+      "id": 4,
+      "type": "CLIPLoader",
+      "pos": [
+        0,
+        696
+      ],
+      "size": [
+        270,
+        106
+      ],
+      "flags": {},
+      "order": 2,
+      "mode": 0,
+      "properties": {
+        "Node name for S&R": "CLIPLoader"
+      },
+      "inputs": [],
+      "outputs": [
+        {
+          "name": "CLIP",
+          "type": "CLIP",
+          "links": [
+            2
+          ]
+        }
+      ],
+      "widgets_values": [
+        "text_encoder.safetensors",
+        "minimax",
+        "default"
+      ],
+      "widgets_values_named": {
+        "clip_name": "text_encoder.safetensors",
+        "type": "minimax",
+        "device": "default"
+      }
+    },
+    {
+      "id": 5,
+      "type": "VAELoader",
+      "pos": [
+        0,
+        872
+      ],
+      "size": [
+        270,
+        58
+      ],
+      "flags": {},
+      "order": 3,
+      "mode": 0,
+      "properties": {
+        "Node name for S&R": "VAELoader"
+      },
+      "inputs": [],
+      "outputs": [
+        {
+          "name": "VAE",
+          "type": "VAE",
+          "links": [
+            3,
+            11
+          ]
+        }
+      ],
+      "widgets_values": [
+        "vae.safetensors"
+      ],
+      "widgets_values_named": {
+        "vae_name": "vae.safetensors"
+      }
+    },
+    {
+      "id": 6,
+      "type": "LoadImage",
+      "pos": [
+        0,
+        1000
+      ],
+      "size": [
+        320,
+        360
+      ],
+      "flags": {},
+      "order": 4,
+      "mode": 0,
+      "properties": {
+        "Node name for S&R": "LoadImage"
+      },
+      "inputs": [],
+      "outputs": [
+        {
+          "name": "IMAGE",
+          "type": "IMAGE",
+          "links": [
+            5,
+            10
+          ]
+        },
+        {
+          "name": "MASK",
+          "type": "MASK",
+          "links": null
+        }
+      ],
+      "widgets_values": [
+        "example.png",
+        "image"
+      ],
+      "widgets_values_named": {
+        "image": "example.png",
+        "upload": "image"
+      }
+    },
+    {
+      "id": 7,
+      "type": "JiTWorldConditioning",
+      "pos": [
+        450,
+        182
+      ],
+      "size": [
+        400,
+        200
+      ],
+      "flags": {},
+      "order": 7,
+      "mode": 0,
+      "properties": {
+        "Node name for S&R": "JiTWorldConditioning"
+      },
+      "inputs": [
+        {
+          "name": "clip",
+          "type": "CLIP",
+          "link": 2
+        },
+        {
+          "name": "vae",
+          "type": "VAE",
+          "link": 3
+        },
+        {
+          "name": "plan",
+          "type": "BOX_PLAN",
+          "link": 4
+        },
+        {
+          "name": "first_frame",
+          "shape": 7,
+          "type": "IMAGE",
+          "link": 5
+        },
+        {
+          "name": "audio_vae",
+          "shape": 7,
+          "type": "VAE",
+          "link": null
+        }
+      ],
+      "outputs": [
+        {
+          "name": "jit_cond",
+          "type": "JITWORLD_COND",
+          "links": [
+            7
+          ]
+        },
+        {
+          "name": "box_video",
+          "type": "IMAGE",
+          "links": null
+        }
+      ],
+      "widgets_values": [
+        "A realistic open grassy garden with a stone pavilion and a white stone bench. One continuous shot, no cuts.",
+        512
+      ],
+      "widgets_values_named": {
+        "prompt": "A realistic open grassy garden with a stone pavilion and a white stone bench. One continuous shot, no cuts.",
+        "label_tokens": 512
+      }
+    },
+    {
+      "id": 8,
+      "type": "JiTWorldSampler",
+      "pos": [
+        920,
+        30
+      ],
+      "size": [
+        296.1529296875,
+        266
+      ],
+      "flags": {},
+      "order": 9,
+      "mode": 0,
+      "properties": {
+        "Node name for S&R": "JiTWorldSampler"
+      },
+      "inputs": [
+        {
+          "name": "model",
+          "type": "MODEL",
+          "link": 6
+        },
+        {
+          "name": "jit_cond",
+          "type": "JITWORLD_COND",
+          "link": 7
+        },
+        {
+          "name": "world_state",
+          "shape": 7,
+          "type": "JITWORLD_STATE",
+          "link": null
+        }
+      ],
+      "outputs": [
+        {
+          "name": "latent",
+          "type": "LATENT",
+          "links": [
+            8
+          ]
+        },
+        {
+          "name": "world_state",
+          "type": "JITWORLD_STATE",
+          "links": null
+        }
+      ],
+      "widgets_values": [
+        42,
+        "randomize",
+        4,
+        3,
+        "camera retrieval",
+        0,
+        0.25,
+        1024
+      ],
+      "widgets_values_named": {
+        "seed": 42,
+        "control_after_generate": "randomize",
+        "steps": 4,
+        "shift": 3,
+        "history": "camera retrieval",
+        "blocks": 0,
+        "delta_mix": 0.25,
+        "attention_chunk": 1024
+      }
+    },
+    {
+      "id": 9,
+      "type": "VAEDecode",
+      "pos": [
+        1286.1529296875,
+        30
+      ],
+      "size": [
+        140,
+        46
+      ],
+      "flags": {},
+      "order": 10,
+      "mode": 0,
+      "properties": {
+        "Node name for S&R": "VAEDecode"
+      },
+      "inputs": [
+        {
+          "name": "samples",
+          "type": "LATENT",
+          "link": 8
+        },
+        {
+          "name": "vae",
+          "type": "VAE",
+          "link": 11
+        }
+      ],
+      "outputs": [
+        {
+          "name": "IMAGE",
+          "type": "IMAGE",
+          "links": [
+            12
+          ]
+        }
+      ]
+    },
+    {
+      "id": 10,
+      "type": "JiTWorldExportRecording",
+      "pos": [
+        450,
+        452
+      ],
+      "size": [
+        400,
+        200
+      ],
+      "flags": {},
+      "order": 8,
+      "mode": 0,
+      "properties": {
+        "Node name for S&R": "JiTWorldExportRecording"
+      },
+      "inputs": [
+        {
+          "name": "plan",
+          "type": "BOX_PLAN",
+          "link": 9
+        },
+        {
+          "name": "first_frame",
+          "shape": 7,
+          "type": "IMAGE",
+          "link": 10
+        }
+      ],
+      "outputs": [
+        {
+          "name": "folder",
+          "type": "STRING",
+          "links": null
+        }
+      ],
+      "widgets_values": [
+        "",
+        "my-world"
+      ],
+      "widgets_values_named": {
+        "prompt": "",
+        "name": "my-world"
+      }
+    },
+    {
+      "id": 11,
+      "type": "PreviewImage",
+      "pos": [
+        1496.1529296875,
+        30
+      ],
+      "size": [
+        140,
+        26
+      ],
+      "flags": {},
+      "order": 11,
+      "mode": 0,
+      "properties": {
+        "Node name for S&R": "PreviewImage"
+      },
+      "inputs": [
+        {
+          "name": "images",
+          "type": "IMAGE",
+          "link": 12
+        }
+      ],
+      "outputs": [
+        {
+          "name": "images",
+          "type": "IMAGE",
+          "links": null
+        }
+      ]
+    },
+    {
+      "id": 12,
+      "type": "MarkdownNote",
+      "pos": [
+        -500,
+        30
+      ],
+      "size": [
+        440,
+        300
+      ],
+      "flags": {},
+      "order": 5,
+      "mode": 0,
+      "properties": {},
+      "inputs": [],
+      "outputs": [],
+      "title": "About this workflow",
+      "widgets_values": [
+        "### Box worlds (JiT-World)\n*Box worlds: lay out labelled boxes in 3D, render with MiniMax H3 + the JiT-World LoRA*\n\nExample workflow from **ZLD Nodes** (comfyui-zld).\n\nThe loader nodes hold placeholder file names. Pick your own model, text encoder and VAE files before you run it, and swap the empty latent for the one your model uses.\n\nEvery control is explained in the README: [Box worlds (JiT-World)](https://github.com/Z-L-D/comfyui-zld#box-worlds-jit-world)"
+      ],
+      "widgets_values_named": {
+        "text": "### Box worlds (JiT-World)\n*Box worlds: lay out labelled boxes in 3D, render with MiniMax H3 + the JiT-World LoRA*\n\nExample workflow from **ZLD Nodes** (comfyui-zld).\n\nThe loader nodes hold placeholder file names. Pick your own model, text encoder and VAE files before you run it, and swap the empty latent for the one your model uses.\n\nEvery control is explained in the README: [Box worlds (JiT-World)](https://github.com/Z-L-D/comfyui-zld#box-worlds-jit-world)"
+      },
+      "color": "#432",
+      "bgcolor": "#653"
+    }
+  ],
+  "links": [
+    [
+      1,
+      2,
+      0,
+      3,
+      0,
+      "MODEL"
+    ],
+    [
+      2,
+      4,
+      0,
+      7,
+      0,
+      "CLIP"
+    ],
+    [
+      3,
+      5,
+      0,
+      7,
+      1,
+      "VAE"
+    ],
+    [
+      4,
+      1,
+      0,
+      7,
+      2,
+      "BOX_PLAN"
+    ],
+    [
+      5,
+      6,
+      0,
+      7,
+      3,
+      "IMAGE"
+    ],
+    [
+      6,
+      3,
+      0,
+      8,
+      0,
+      "MODEL"
+    ],
+    [
+      7,
+      7,
+      0,
+      8,
+      1,
+      "JITWORLD_COND"
+    ],
+    [
+      8,
+      8,
+      0,
+      9,
+      0,
+      "LATENT"
+    ],
+    [
+      9,
+      1,
+      0,
+      10,
+      0,
+      "BOX_PLAN"
+    ],
+    [
+      10,
+      6,
+      0,
+      10,
+      1,
+      "IMAGE"
+    ],
+    [
+      11,
+      5,
+      0,
+      9,
+      1,
+      "VAE"
+    ],
+    [
+      12,
+      9,
+      0,
+      11,
+      0,
+      "IMAGE"
+    ]
+  ],
+  "groups": [],
+  "config": {},
+  "extra": {
+    "ds": {
+      "scale": 0.9,
+      "offset": [
+        416,
+        110
+      ]
+    },
+    "frontendVersion": "1.61.21"
+  },
+  "version": 0.4
+}

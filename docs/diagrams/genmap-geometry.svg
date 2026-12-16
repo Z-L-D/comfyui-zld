@@ -1,0 +1,98 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 990 666" width="990" height="666" role="img" aria-label="GenMap Geometry: Wan 2.1 14B as a depth + camera source for SurfShot and the Box World Planner wiring">
+<title>GenMap Geometry: Wan 2.1 14B as a depth + camera source for SurfShot and the Box World Planner wiring</title>
+<style>
+svg{--bg:#eef0f4;--grid:#d6dae2;--node:#ffffff;--hdr:#dfe3ea;--line:#c3c9d4;--fg:#1d2230;--muted:#5b6274;--zld:#2f6f5e;--zldhdr:#2f6f5e;--zldfg:#ffffff;--opt:#8a91a2;--wbg:#f2f4f7;--MODEL:#7e57c2;--CLIP:#b58900;--COND:#d9772b;--LATENT:#d6457a;--VAE:#c62828;--IMAGE:#1e78c8;--MASK:#2e8b3e;--NOISE:#6b7a86;--GUIDER:#00897b;--SAMPLER:#9c4fb0;--SIGMAS:#55708a;--AUDIO:#0097a7;--STRING:#8d6e63;--INT:#6d7f3a;--ZLDPROBE:#c2185b}
+@media (prefers-color-scheme: dark){svg{--bg:#1d2027;--grid:#2c3039;--node:#2a2d35;--hdr:#353943;--line:#454a56;--fg:#e6e8ee;--muted:#9aa1b2;--zld:#4fb393;--zldhdr:#24584a;--zldfg:#eafff8;--opt:#7d8494;--wbg:#22252c;--MODEL:#b39ddb;--CLIP:#ffd166;--COND:#f4a261;--LATENT:#ff8fab;--VAE:#ef6b6b;--IMAGE:#64b5f6;--MASK:#81c784;--NOISE:#b0bec5;--GUIDER:#4db6ac;--SAMPLER:#ce93d8;--SIGMAS:#90a4ae;--AUDIO:#4dd0e1;--STRING:#bcaaa4;--INT:#c5d68a;--ZLDPROBE:#f48fb1}}
+text{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif}
+.bg{fill:var(--bg)}.gd{fill:var(--grid)}
+.w{fill:none;stroke-width:2.4;opacity:.92}
+.b{fill:var(--node);stroke:var(--line)}.h{fill:var(--hdr)}
+.tt{font-size:13px;font-weight:600;fill:var(--fg)}
+.p{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:11.5px;fill:var(--fg)}
+.p.o{fill:var(--opt);font-style:italic}
+.nt{font-size:11px;fill:var(--muted)}.cap{font-size:12px;fill:var(--muted)}
+.wb{fill:var(--wbg);stroke:var(--line)}.wn{font-size:10.5px;fill:var(--muted)}.wv{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:10.5px;fill:var(--fg)}
+.k-zld .b{stroke:var(--zld);stroke-width:2}.k-zld .h{fill:var(--zldhdr)}.k-zld .tt{fill:var(--zldfg)}
+.k-opt .b{stroke-dasharray:5 4}
+.d{stroke:var(--node);stroke-width:1.5}
+.w.t-MODEL{stroke:var(--MODEL)}.d.t-MODEL{fill:var(--MODEL)}
+.w.t-CLIP{stroke:var(--CLIP)}.d.t-CLIP{fill:var(--CLIP)}
+.w.t-COND{stroke:var(--COND)}.d.t-COND{fill:var(--COND)}
+.w.t-LATENT{stroke:var(--LATENT)}.d.t-LATENT{fill:var(--LATENT)}
+.w.t-VAE{stroke:var(--VAE)}.d.t-VAE{fill:var(--VAE)}
+.w.t-IMAGE{stroke:var(--IMAGE)}.d.t-IMAGE{fill:var(--IMAGE)}
+.w.t-MASK{stroke:var(--MASK)}.d.t-MASK{fill:var(--MASK)}
+.w.t-NOISE{stroke:var(--NOISE)}.d.t-NOISE{fill:var(--NOISE)}
+.w.t-GUIDER{stroke:var(--GUIDER)}.d.t-GUIDER{fill:var(--GUIDER)}
+.w.t-SAMPLER{stroke:var(--SAMPLER)}.d.t-SAMPLER{fill:var(--SAMPLER)}
+.w.t-SIGMAS{stroke:var(--SIGMAS)}.d.t-SIGMAS{fill:var(--SIGMAS)}
+.w.t-AUDIO{stroke:var(--AUDIO)}.d.t-AUDIO{fill:var(--AUDIO)}
+.w.t-STRING{stroke:var(--STRING)}.d.t-STRING{fill:var(--STRING)}
+.w.t-INT{stroke:var(--INT)}.d.t-INT{fill:var(--INT)}
+.w.t-ZLDPROBE{stroke:var(--ZLDPROBE)}.d.t-ZLDPROBE{fill:var(--ZLDPROBE)}
+</style>
+<defs><pattern id="g" width="20" height="20" patternUnits="userSpaceOnUse"><circle cx="1" cy="1" r="1" class="gd"/></pattern></defs>
+<rect class="bg" x="0" y="0" width="990" height="666" rx="10"/><rect x="0" y="0" width="990" height="666" rx="10" fill="url(#g)"/>
+<path class="w t-IMAGE" d="M260,61 C300,61 280,105 320,105"/>
+<path class="w t-MODEL" d="M260,181 C300,181 280,61 320,61"/>
+<path class="w t-VAE" d="M260,291 C300,291 280,83 320,83"/>
+<path class="w t-IMAGE" d="M630,105 C670,105 680,61 720,61"/>
+<path class="w t-ZLDPROBE" d="M630,61 C670,61 680,83 720,83"/>
+<path class="w t-ZLDPROBE" d="M560,421 C640,421 640,105 720,105"/>
+<path class="w t-IMAGE" d="M630,83 C670,83 680,461 720,461"/>
+<g class="n k-core"><rect class="b" x="20" y="20" width="240" height="80" rx="6"/><path class="h" d="M20,46 v-20 a6,6 0 0 1 6,-6 h228 a6,6 0 0 1 6,6 v20 z"/><text class="tt" x="30" y="38">Load Image (2-4 views or frames)</text>
+<circle class="d t-IMAGE" cx="260" cy="61.0" r="5"/><text class="p" x="248" y="65.0" text-anchor="end">IMAGE</text>
+<text class="nt" x="30" y="90">frame 0 = reference camera</text>
+</g>
+<g class="n k-core"><rect class="b" x="20" y="140" width="240" height="80" rx="6"/><path class="h" d="M20,166 v-20 a6,6 0 0 1 6,-6 h228 a6,6 0 0 1 6,6 v20 z"/><text class="tt" x="30" y="158">Load Diffusion Model</text>
+<circle class="d t-MODEL" cx="260" cy="181.0" r="5"/><text class="p" x="248" y="185.0" text-anchor="end">MODEL</text>
+<text class="nt" x="30" y="210">Wan 2.1 T2V 14B</text>
+</g>
+<g class="n k-core"><rect class="b" x="20" y="250" width="240" height="80" rx="6"/><path class="h" d="M20,276 v-20 a6,6 0 0 1 6,-6 h228 a6,6 0 0 1 6,6 v20 z"/><text class="tt" x="30" y="268">Load VAE</text>
+<circle class="d t-VAE" cx="260" cy="291.0" r="5"/><text class="p" x="248" y="295.0" text-anchor="end">VAE</text>
+<text class="nt" x="30" y="320">Wan 2.1 VAE</text>
+</g>
+<g class="n k-zld"><rect class="b" x="320" y="20" width="310" height="204" rx="6"/><path class="h" d="M320,46 v-20 a6,6 0 0 1 6,-6 h298 a6,6 0 0 1 6,6 v20 z"/><text class="tt" x="330" y="38">GenMap Geometry (SurfShot)</text>
+<circle class="d t-MODEL" cx="320" cy="61.0" r="5"/><text class="p" x="332" y="65.0">model</text>
+<circle class="d t-VAE" cx="320" cy="83.0" r="5"/><text class="p" x="332" y="87.0">vae</text>
+<circle class="d t-IMAGE" cx="320" cy="105.0" r="5"/><text class="p" x="332" y="109.0">images</text>
+<circle class="d t-ZLDPROBE" cx="630" cy="61.0" r="5"/><text class="p" x="618" y="65.0" text-anchor="end">geometry</text>
+<circle class="d t-IMAGE" cx="630" cy="83.0" r="5"/><text class="p" x="618" y="87.0" text-anchor="end">depth_preview</text>
+<circle class="d t-IMAGE" cx="630" cy="105.0" r="5"/><text class="p" x="618" y="109.0" text-anchor="end">images_used</text>
+<rect class="wb" x="328" y="118" width="294" height="17" rx="8"/><text class="wn" x="336" y="130.5">genmap_checkpoint</text><text class="wv" x="614" y="130.5" text-anchor="end">genmap_14b.safetensors</text>
+<rect class="wb" x="328" y="138" width="294" height="17" rx="8"/><text class="wn" x="336" y="150.5">process_long_side</text><text class="wv" x="614" y="150.5" text-anchor="end">512</text>
+<rect class="wb" x="328" y="158" width="294" height="17" rx="8"/><text class="wn" x="336" y="170.5">views_per_chunk</text><text class="wv" x="614" y="170.5" text-anchor="end">4</text>
+<rect class="wb" x="328" y="178" width="294" height="17" rx="8"/><text class="wn" x="336" y="190.5">frame_stride</text><text class="wv" x="614" y="190.5" text-anchor="end">1</text>
+<text class="nt" x="330" y="214">needs the official genmap package</text>
+</g>
+<g class="n k-zld"><rect class="b" x="320" y="380" width="240" height="266" rx="6"/><path class="h" d="M320,406 v-20 a6,6 0 0 1 6,-6 h228 a6,6 0 0 1 6,6 v20 z"/><text class="tt" x="330" y="398">SurfShot Camera Path</text>
+<circle class="d t-ZLDPROBE" cx="560" cy="421.0" r="5"/><text class="p" x="548" y="425.0" text-anchor="end">path</text>
+<rect class="wb" x="328" y="434" width="224" height="17" rx="8"/><text class="wn" x="336" y="446.5">yaw</text><text class="wv" x="544" y="446.5" text-anchor="end">15.0</text>
+<rect class="wb" x="328" y="454" width="224" height="17" rx="8"/><text class="wn" x="336" y="466.5">pitch</text><text class="wv" x="544" y="466.5" text-anchor="end">0.0</text>
+<rect class="wb" x="328" y="474" width="224" height="17" rx="8"/><text class="wn" x="336" y="486.5">roll</text><text class="wv" x="544" y="486.5" text-anchor="end">0.0</text>
+<rect class="wb" x="328" y="494" width="224" height="17" rx="8"/><text class="wn" x="336" y="506.5">dolly</text><text class="wv" x="544" y="506.5" text-anchor="end">0.0</text>
+<rect class="wb" x="328" y="514" width="224" height="17" rx="8"/><text class="wn" x="336" y="526.5">truck</text><text class="wv" x="544" y="526.5" text-anchor="end">0.0</text>
+<rect class="wb" x="328" y="534" width="224" height="17" rx="8"/><text class="wn" x="336" y="546.5">pedestal</text><text class="wv" x="544" y="546.5" text-anchor="end">0.0</text>
+<rect class="wb" x="328" y="554" width="224" height="17" rx="8"/><text class="wn" x="336" y="566.5">zoom</text><text class="wv" x="544" y="566.5" text-anchor="end">1.0</text>
+<rect class="wb" x="328" y="574" width="224" height="17" rx="8"/><text class="wn" x="336" y="586.5">pivot</text><text class="wv" x="544" y="586.5" text-anchor="end">1.0</text>
+<rect class="wb" x="328" y="594" width="224" height="17" rx="8"/><text class="wn" x="336" y="606.5">ramp</text><text class="wv" x="544" y="606.5" text-anchor="end">ease</text>
+<rect class="wb" x="328" y="614" width="224" height="17" rx="8"/><text class="wn" x="336" y="626.5">anchor</text><text class="wv" x="544" y="626.5" text-anchor="end">follow source</text>
+</g>
+<g class="n k-zld"><rect class="b" x="720" y="20" width="250" height="234" rx="6"/><path class="h" d="M720,46 v-20 a6,6 0 0 1 6,-6 h238 a6,6 0 0 1 6,6 v20 z"/><text class="tt" x="730" y="38">SurfShot Reproject</text>
+<circle class="d t-IMAGE" cx="720" cy="61.0" r="5"/><text class="p" x="732" y="65.0">images</text>
+<circle class="d t-ZLDPROBE" cx="720" cy="83.0" r="5"/><text class="p" x="732" y="87.0">da3_geometry</text>
+<circle class="d t-ZLDPROBE" cx="720" cy="105.0" r="5"/><text class="p" x="732" y="109.0">path</text>
+<circle class="d t-MASK" cx="720" cy="127.0" r="5"/><text class="p o" x="732" y="131.0">dynamic_mask</text>
+<circle class="d t-ZLDPROBE" cx="720" cy="149.0" r="5"/><text class="p o" x="732" y="153.0">lifted</text>
+<circle class="d t-IMAGE" cx="970" cy="61.0" r="5"/><text class="p" x="958" y="65.0" text-anchor="end">rendered</text>
+<circle class="d t-MASK" cx="970" cy="83.0" r="5"/><text class="p" x="958" y="87.0" text-anchor="end">coverage</text>
+<circle class="d t-ZLDPROBE" cx="970" cy="105.0" r="5"/><text class="p" x="958" y="109.0" text-anchor="end">reshoot</text>
+<rect class="wb" x="728" y="162" width="234" height="17" rx="8"/><text class="wn" x="736" y="174.5">depth_tolerance</text><text class="wv" x="954" y="174.5" text-anchor="end">0.02</text>
+<rect class="wb" x="728" y="182" width="234" height="17" rx="8"/><text class="wn" x="736" y="194.5">accumulate</text><text class="wv" x="954" y="194.5" text-anchor="end">8</text>
+<rect class="wb" x="728" y="202" width="234" height="17" rx="8"/><text class="wn" x="736" y="214.5">sky_fill</text><text class="wv" x="954" y="214.5" text-anchor="end">true</text>
+<rect class="wb" x="728" y="222" width="234" height="17" rx="8"/><text class="wn" x="736" y="234.5">mono_fov</text><text class="wv" x="954" y="234.5" text-anchor="end">60.0</text>
+</g>
+<g class="n k-core"><rect class="b" x="720" y="420" width="200" height="62" rx="6"/><path class="h" d="M720,446 v-20 a6,6 0 0 1 6,-6 h188 a6,6 0 0 1 6,6 v20 z"/><text class="tt" x="730" y="438">Preview Image</text>
+<circle class="d t-IMAGE" cx="720" cy="461.0" r="5"/><text class="p" x="732" y="465.0">images</text>
+</g>
+</svg>

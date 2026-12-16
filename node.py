@@ -3005,16 +3005,27 @@ class LoopBlocks:
             "end_percent": _pct(0.5, "Last fraction of the run that is looped (paper 0.5; early windows beat late ones)."),
             "loop_guidance": ("FLOAT", {"default": 1.0, "min": 0.0, "max": 12.0, "step": 0.1,
                 "tooltip": "1.0 = off. Above 1: v_base + g (v_loop - v_base), two forwards per call inside the window (paper 2-3)."}),
+        }, "optional": {
+            "token_budget": ("FLOAT", {"default": 1.0, "min": 0.02, "max": 1.0, "step": 0.01,
+                "tooltip": "C-Looped-DiTs: 1.0 = loop every token. Below 1: the first round is dense, the other rounds run on this fraction of tokens (low-complexity regions merged; paper's sweet spot 1/8 = 0.125). Saves compute on loops 2..K."}),
+            "complexity": (["x0 entropy", "loop change"], {"default": "x0 entropy",
+                "tooltip": "How regions are ranked for the token budget: patch entropy of the previous step's x0 (the paper's measure, on latents) or how much the first round changed each token."}),
+            "carry": (["off", "full", "adaptive"], {"default": "off",
+                "tooltip": "Don't Restart the Loop: start each step's loop from where the previous step's loop ended. full = whole carry; adaptive = per token, less carry where the input changed most."}),
+            "carry_loops": ("INT", {"default": 0, "min": 0, "max": 16,
+                "tooltip": "Rounds to run when a carry is available (0 = same as loops). The carry starts nearer the loop's end point, so fewer rounds are needed (paper: 2 instead of 8)."}),
         }}
 
     RETURN_TYPES = ("MODEL",)
     FUNCTION = "patch"
     CATEGORY = "ZLD/model_patches"
-    DESCRIPTION = "Training-free hidden-state refinement (looped flow matching): re-run chosen transformer blocks on their own output K times with a damped update, early in sampling."
+    DESCRIPTION = "Training-free hidden-state refinement (looped flow matching): re-run chosen transformer blocks on their own output K times with a damped update, early in sampling. Optional token budget (compressed loops) and cross-step loop carry."
 
-    def patch(self, model, blocks, loops, strength, start_percent, end_percent, loop_guidance):
+    def patch(self, model, blocks, loops, strength, start_percent, end_percent, loop_guidance,
+              token_budget=1.0, complexity="x0 entropy", carry="off", carry_loops=0):
         from .loop_blocks import apply_loop
-        return (apply_loop(model, blocks, loops, strength, start_percent, end_percent, loop_guidance),)
+        return (apply_loop(model, blocks, loops, strength, start_percent, end_percent, loop_guidance,
+                           token_budget, complexity, carry, carry_loops),)
 
 
 # :: ==========================================================================
@@ -5135,6 +5146,13 @@ class SplatVAEDecode:
                 "tooltip": "Output size relative to a normal decode. The latent is EWA-resampled and every decoder conv kernel is splatted to match, so the same picture is rendered with its nonlinearities at the new size."}),
             "footprint": ("FLOAT", {"default": 0.5, "min": 0.1, "max": 2.0, "step": 0.05,
                 "tooltip": "EWA reconstruction width of the latent resample (cells). Lower = crisper, higher = smoother."}),
+        }, "optional": {
+            "frame_scale": ("INT", {"default": 1, "min": 1, "max": 8,
+                "tooltip": "Video: frames per decoded frame interval (1 = off). 2 doubles the frame rate: each in-between frame is drawn as Gaussian splats moved along the motion between its two neighbours (after GaMEnhancer)."}),
+            "motion_radius": ("INT", {"default": 4, "min": 1, "max": 12,
+                "tooltip": "Search radius of the motion estimate, in pixels at the ~320 px working size (per pyramid level). Raise for fast motion."}),
+            "motion_footprint": ("FLOAT", {"default": 0.5, "min": 0.1, "max": 2.0, "step": 0.05,
+                "tooltip": "Size of each moved pixel's Gaussian. Higher fills gaps more smoothly, lower stays sharper."}),
         }}
 
     RETURN_TYPES = ("IMAGE",)
@@ -5142,13 +5160,19 @@ class SplatVAEDecode:
     CATEGORY = "ZLD/latent"
     DESCRIPTION = ("Splat VAE Decode: decodes at scale x the normal size by resampling the latent (EWA) and splatting the "
                    "decoder's kernels onto the finer grid (each tap spread as a tent, mass kept). No new detail, but edges "
-                   "are rendered at the target resolution instead of interpolated. Spatial only.")
+                   "are rendered at the target resolution instead of interpolated. Optional frame_scale adds in-between "
+                   "frames as motion-moved Gaussian splats.")
 
-    def decode(self, samples, vae, scale, footprint):
-        from .splat_vae import splat_decode
+    def decode(self, samples, vae, scale, footprint, frame_scale=1, motion_radius=4, motion_footprint=0.5):
+        from .splat_vae import splat_decode, temporal_splat
         img = splat_decode(vae, samples["samples"], scale, footprint)
         if img.ndim == 5:
-            img = img.reshape(-1, *img.shape[-3:])
+            if int(frame_scale) > 1:
+                img = torch.cat([temporal_splat(v, frame_scale, motion_radius, motion_footprint) for v in img], 0)
+            else:
+                img = img.reshape(-1, *img.shape[-3:])
+        elif int(frame_scale) > 1 and img.shape[0] > 1:
+            img = temporal_splat(img, frame_scale, motion_radius, motion_footprint)
         return (img,)
 
 
@@ -5784,7 +5808,7 @@ class RoSIEEncode:
     @classmethod
     def INPUT_TYPES(cls):
         return {"required": {
-            "clip": ("CLIP", {"tooltip": "The edit model's text encoder (FLUX.2 Klein: Qwen3; Qwen-Image 2.1 and Ideogram 4.6: Qwen3-VL). Used to find the rows of each instance's target words; in per-instance mode it also encodes the prompts."}),
+            "clip": ("CLIP", {"tooltip": "The edit model's text encoder (FLUX.2 Klein: Qwen3; Qwen-Image 2.1, Ideogram 4.6 and Krea 2: Qwen3-VL). Used to find the rows of each instance's target words; in per-instance mode it also encodes the prompts."}),
             "masks": ("MASK", {"tooltip": "One mask per instance (a mask batch), in the order of the prompt / target-word lines. Any resolution; downsampled to the token grid."}),
             "mode": (["single instruction", "per-instance prompts"], {"default": "single instruction",
                 "tooltip": "single instruction = one edit prompt for the whole image; each instance's target words are found inside it (the paper's LongCat recipe; works on every supported model). per-instance prompts = one prompt per mask line, bound to its region by an attention mask (the paper's FLUX.2 Klein recipe; Flux-family only)."}),
@@ -5820,7 +5844,7 @@ class RoSIESteer:
     @classmethod
     def INPUT_TYPES(cls):
         return {"required": {
-            "model": ("MODEL", {"tooltip": "FLUX.2 Klein 4B/9B (paper), Qwen-Image 2.1, Ideogram 4.6 or FIBO 2 (ports)."}),
+            "model": ("MODEL", {"tooltip": "FLUX.2 Klein 4B/9B (paper), Qwen-Image 2.1, Ideogram 4.6, FIBO 2 or Krea 2 (ports)."}),
             "plan": ("ROSIE_PLAN",),
             "reference_strength": ("FLOAT", {"default": 0.25, "min": 0.0, "max": 2.0, "step": 0.01,
                 "tooltip": "kappa_r: rotates edited tokens away from the source image's update at the same place (scaled by sigma). Higher = the edit departs further from the source; too high gives hazy, grey edits."}),
@@ -5904,24 +5928,38 @@ class SurfShotReproject:
             "mono_fov": ("FLOAT", {"default": 60.0, "min": 10.0, "max": 150.0, "step": 1.0, "tooltip": "Horizontal field of view used when the geometry has no intrinsics (mono mode)."}),
         }, "optional": {
             "dynamic_mask": ("MASK", {"tooltip": "Moving things (white). They come only from their own frame and get fresh noise each frame, since they do not stay on a static surface."}),
+            "lifted": ("SURFSHOT_LIFT", {"tooltip": "From SurfShot Lift: surfaces a previous reshoot invented. They fill cells the source frames leave empty, so a bigger move can borrow them."}),
+            "shot_frames": ("INT", {"default": 0, "min": 0, "max": 100000, "tooltip": "Multi-source: how many of `images` are the shot. The rest are extra photos of the same place, posed in the same Depth Anything 3 run (batch the shot and the photos together). 0 = every image is the shot."}),
+            "reference_photos": ("INT", {"default": 1, "min": 0, "max": 64, "tooltip": "Multi-source: the first this-many extra photos are references (fill holes right after the shot); the rest are supporting photos (fill what is still empty)."}),
+            "match_colors": ("BOOLEAN", {"default": True, "tooltip": "Multi-source: colour-match the supporting photos to the reference photos (or to the shot if there are none) before splatting, so mixed lighting doesn't patch the render."}),
         }}
 
-    RETURN_TYPES = ("IMAGE", "MASK", "SURFSHOT_RESHOOT")
-    RETURN_NAMES = ("rendered", "coverage", "reshoot")
+    RETURN_TYPES = ("IMAGE", "MASK", "SURFSHOT_RESHOOT", "IMAGE")
+    RETURN_NAMES = ("rendered", "coverage", "reshoot", "source_map")
     FUNCTION = "run"
     CATEGORY = "ZLD/latent"
     DESCRIPTION = ("SurfShot (arXiv 2612.18434) geometry pass: splats the source frames into the new camera path, nearest surface "
                    "wins, with static points of neighbouring frames filling disocclusions. rendered and coverage show what the "
                    "new view can borrow; black coverage is what the model must invent.")
 
-    def run(self, images, da3_geometry, path, depth_tolerance, accumulate, sky_fill, mono_fov, dynamic_mask=None):
+    def run(self, images, da3_geometry, path, depth_tolerance, accumulate, sky_fill, mono_fov, dynamic_mask=None, lifted=None,
+            shot_frames=0, reference_photos=1, match_colors=True):
         import comfy.utils
-        from .surfshot import parse_geometry, camera_path, Reshoot
+        from .surfshot import parse_geometry, resolve_path, Reshoot, match_photo_colors
         frames = images[..., :3].float().cpu()
         T, H, W, _ = frames.shape
         depth, K, w2c, sky = parse_geometry(da3_geometry, H, W, mono_fov)
         if depth.shape[0] != T:
             raise ValueError(f"[SurfShot] {T} frames but the geometry has {depth.shape[0]}. Run Depth Anything 3 on the same frames.")
+        photos = None
+        if 0 < int(shot_frames) < T:
+            S = int(shot_frames)
+            photos = (frames[S:], depth[S:], K[S:], w2c[S:], sky[S:] if sky is not None else None)
+            frames, depth, K, w2c = frames[:S], depth[:S], K[:S], w2c[:S]
+            sky = sky[:S] if sky is not None else None
+            if dynamic_mask is not None and dynamic_mask.shape[0] == T:
+                dynamic_mask = dynamic_mask[:S]
+            T = S
         dyn = None
         if dynamic_mask is not None:
             dyn = dynamic_mask.float().cpu()
@@ -5929,12 +5967,27 @@ class SurfShotReproject:
                 dyn = dyn.repeat(T, 1, 1)
             if dyn.shape[-2:] != (H, W):
                 dyn = torch.nn.functional.interpolate(dyn[:, None], size=(H, W), mode="nearest")[:, 0]
-        p = camera_path(T, **path)
+        p = resolve_path(T, path)
         rs = Reshoot(frames, depth, K, w2c, sky, dyn, p, depth_tolerance, accumulate, sky_fill)
+        info = ""
+        if photos is not None:
+            pf, pd, pK, pw, ps = photos
+            R = min(int(reference_photos), pf.shape[0])
+            if match_colors and pf.shape[0] > R:
+                pf = torch.cat([pf[:R], match_photo_colors(pf[R:], pf[:R] if R > 0 else frames)])
+            rs.add_photos(pf[:R], pd[:R], pK[:R], pw[:R], ps[:R] if ps is not None else None, "ref")
+            rs.add_photos(pf[R:], pd[R:], pK[R:], pw[R:], ps[R:] if ps is not None else None, "sup")
+            info = f", {R} reference + {pf.shape[0] - R} supporting photos"
+        if lifted is not None:
+            from .surfshot_lift import attach
+            attach(rs, lifted)
+        rs.track = True
         pbar = comfy.utils.ProgressBar(T)
         img, cov = rs.render(progress=lambda i, n: pbar.update_absolute(i, n))
-        print(f"[SurfShot] reprojected {T} frames, mean coverage {float(cov.mean()):.3f}, median depth {rs.med:.3g}")
-        return (img.clamp(0, 1), cov, rs)
+        smap = rs.source_map_image()
+        rs.track = False
+        print(f"[SurfShot] reprojected {T} frames{info}, mean coverage {float(cov.mean()):.3f}, median depth {rs.med:.3g}")
+        return (img.clamp(0, 1), cov, rs, smap if smap is not None else torch.zeros_like(img))
 
 
 class SurfShotInitNoise:
@@ -6090,3 +6143,1015 @@ NODE_CLASS_MAPPINGS["SpeedErrorProbe"] = SpeedErrorProbe
 NODE_DISPLAY_NAME_MAPPINGS["SpeedErrorProbe"] = "Speed Error Probe"
 NODE_CLASS_MAPPINGS["SpeedParetoView"] = SpeedParetoView
 NODE_DISPLAY_NAME_MAPPINGS["SpeedParetoView"] = "Speed Pareto View"
+
+
+# :: ==========================================================================
+# ::
+# :: RACE Cache (Refresh-Anchored Cache, arXiv 2612.21869): whole-step caching for any model
+# ::
+# :: ==========================================================================
+
+class RACECache:
+    @classmethod
+    def INPUT_TYPES(cls):
+        return {"required": {
+            "model": ("MODEL", {"tooltip": "Any model. AV latents (MiniMax H3, LTX-2) keep separate video and audio fits; each CFG branch keeps its own history."}),
+            "refresh_rule": (["spectral", "interval"], {"default": "spectral",
+                "tooltip": "spectral: SeaCache's spectral filter applied to the noisy latent; the model runs when the accumulated relative change reaches the threshold. interval: the model runs every `interval` steps."}),
+            "threshold": ("FLOAT", {"default": 0.25, "min": 0.0, "max": 5.0, "step": 0.01,
+                "tooltip": "Spectral rule: accumulated change that forces a full model call. 0 = every step runs (no speed-up). Higher = more skipped steps. The paper's values do not transfer (different metric); the console prints the per-step distances so you can set it from a real run."}),
+            "interval": ("INT", {"default": 2, "min": 1, "max": 20, "tooltip": "Interval rule: a full model call every this many steps. 1 = no skipping."}),
+            "max_reuse": ("INT", {"default": 3, "min": 1, "max": 20, "tooltip": "Most steps in a row that may skip the model. Lower = safer, slower."}),
+            "sgve": ("BOOLEAN", {"default": True, "tooltip": "State-guided extrapolation: predict the skipped output along the secant of the last two full calls, scaled by how far the current latent has moved along it. Off = reuse the last output (plain caching)."}),
+            "raic": ("BOOLEAN", {"default": True, "tooltip": "Refresh-anchored correction: at each full call, estimate the drift the skipped steps caused and add it to this step's update. Exact for Euler-type samplers, approximate for multistep ones."}),
+        }, "optional": {
+            "log_tag": _log_tag_input(),
+        }}
+
+    RETURN_TYPES = ("MODEL",)
+    FUNCTION = "patch"
+    CATEGORY = "ZLD/model_patches"
+    DESCRIPTION = ("RACE Cache (arXiv 2612.21869): skips whole model calls. Skipped steps get their output by extrapolating "
+                   "along the secant of the last two full calls in (latent, output) space (SGVE); at the next full call the "
+                   "error of that extrapolation is integrated over the skipped interval and corrected (RAIC). The first and "
+                   "last steps always run. Works on any model; best with single-call samplers (euler, res_multistep, "
+                   "dpmpp_2m). Extra sub-step calls of multi-call samplers always run in full.")
+
+    def patch(self, model, refresh_rule, threshold, interval, max_reuse, sgve, raic, log_tag=""):
+        from .race_cache import apply_race
+        return (apply_race(model, gate=refresh_rule, threshold=threshold, interval=interval, max_reuse=max_reuse,
+                           sgve=sgve, correct=raic, log_tag=log_tag),)
+
+
+NODE_CLASS_MAPPINGS["RACECache"] = RACECache
+NODE_DISPLAY_NAME_MAPPINGS["RACECache"] = "RACE Cache (SGVE + RAIC)"
+
+
+# :: ==========================================================================
+# ::
+# :: SliderField Sweep Sampler (arXiv 2612.22682): a whole slider in one run, kriging the skipped frames
+# ::
+# :: ==========================================================================
+
+class SliderFieldSweepSampler:
+    @classmethod
+    def INPUT_TYPES(cls):
+        return {"required": {
+            "model": ("MODEL",),
+            "positive_from": ("CONDITIONING", {"tooltip": "The prompt at the start of the slider (strength_from)."}),
+            "negative": ("CONDITIONING",),
+            "latent_image": ("LATENT", {"tooltip": "One latent; every frame starts from the same noise."}),
+            "noise": ("NOISE",),
+            "sampler": ("SAMPLER", {"tooltip": "The paper uses Euler. Other samplers work; their extra sub-step calls reuse the step's frame choice."}),
+            "sigmas": ("SIGMAS",),
+            "axis": (["prompt blend", "cfg"], {"default": "prompt blend",
+                "tooltip": "prompt blend: frame j uses (1 - s) * positive_from + s * positive_to. cfg: every frame uses positive_from and the CFG scale goes from cfg to cfg_to."}),
+            "frames": ("INT", {"default": 9, "min": 2, "max": 64, "tooltip": "Number of slider frames (the output batch)."}),
+            "budget": ("FLOAT", {"default": 0.3, "min": 0.0, "max": 1.0, "step": 0.01,
+                "tooltip": "Share of frame evaluations to run per step. 1.0 = every frame every step (identical to separate runs). 0.25 = about 4x fewer model calls. The two end frames always run, so the floor is 2 per step."}),
+            "strength_from": ("FLOAT", {"default": 0.0, "min": -2.0, "max": 3.0, "step": 0.01, "tooltip": "Blend amount of the first frame (prompt blend axis)."}),
+            "strength_to": ("FLOAT", {"default": 1.0, "min": -2.0, "max": 3.0, "step": 0.01, "tooltip": "Blend amount of the last frame (prompt blend axis)."}),
+            "cfg": ("FLOAT", {"default": 4.0, "min": 0.0, "max": 100.0, "step": 0.1, "round": 0.01, "tooltip": "CFG of every frame (prompt blend), or of the first frame (cfg axis)."}),
+            "cfg_to": ("FLOAT", {"default": 8.0, "min": 0.0, "max": 100.0, "step": 0.1, "round": 0.01, "tooltip": "CFG of the last frame (cfg axis only)."}),
+        }, "optional": {
+            "positive_to": ("CONDITIONING", {"tooltip": "The prompt at the end of the slider (prompt blend axis). Same encoder as positive_from; shorter token lists are zero-padded as in Conditioning Average."}),
+        }}
+
+    RETURN_TYPES = ("LATENT", "STRING")
+    RETURN_NAMES = ("frames", "report")
+    FUNCTION = "run"
+    CATEGORY = "ZLD/sampling/samplers"
+    DESCRIPTION = ("SliderField (arXiv 2612.22682): renders a slider (N frames from one seed at evenly spaced strengths) in one "
+                   "run. Each step runs the model only on the frames a Gaussian random field says reduce the uncertainty most "
+                   "(the two ends always), refits the field online (REML), and fills the other frames by kriging along the "
+                   "strength and step axes. Output: the N frames as one latent batch.")
+
+    def run(self, model, positive_from, negative, latent_image, noise, sampler, sigmas, axis, frames, budget,
+            strength_from, strength_to, cfg, cfg_to, positive_to=None):
+        from .sliderfield import run_sweep
+        if axis == "prompt blend" and positive_to is None:
+            raise ValueError("SliderField: the prompt blend axis needs positive_to.")
+        out, msg = run_sweep(model, positive_from, positive_to, negative, latent_image, noise, sampler, sigmas, axis,
+                             frames, strength_from, strength_to, cfg, cfg_to, budget)
+        return (out, msg)
+
+
+NODE_CLASS_MAPPINGS["SliderFieldSweepSampler"] = SliderFieldSweepSampler
+NODE_DISPLAY_NAME_MAPPINGS["SliderFieldSweepSampler"] = "SliderField Sweep Sampler"
+
+
+# :: ==========================================================================
+# ::
+# :: RefKV Look-Ahead Edit (arXiv 2612.19179): inversion + budget-preserving reference K/V + look-ahead
+# ::
+# :: ==========================================================================
+
+class RefKVLookAheadEdit:
+    @classmethod
+    def INPUT_TYPES(cls):
+        return {"required": {
+            "model": ("MODEL", {"tooltip": "A flow model. K/V guidance: FLUX.1 / Kontext / FLUX.2 Klein, Krea 2, Qwen-Image 2.1, FIBO 2, Ideogram 4.6. Other flow models (MOSS, Wan, LTX-2, H3) run inversion + look-ahead only."}),
+            "source_positive": ("CONDITIONING", {"tooltip": "Prompt describing the source image (used for the inversion)."}),
+            "edit_positive": ("CONDITIONING", {"tooltip": "Prompt describing the edited image."}),
+            "source_latent": ("LATENT", {"tooltip": "The VAE-encoded source image."}),
+            "sigmas": ("SIGMAS", {"tooltip": "One Euler grid shared by the inversion and the edit (paper: 15 steps). A lower start (denoise < 1) inverts only part of the way."}),
+            "alpha": ("FLOAT", {"default": 0.25, "min": 0.0, "max": 1.0, "step": 0.01,
+                "tooltip": "Reference K/V strength: share of each image query's image-attention output taken from the source image's keys/values (its text share is never touched). 0 = off; 1 = the image part comes entirely from the source."}),
+            "beta": ("FLOAT", {"default": 0.10, "min": 0.0, "max": 1.0, "step": 0.01,
+                "tooltip": "Look-ahead strength: pull toward the inverted source state at the end of a short virtual rollout. 0 = off. Higher keeps more background, can mute the edit."}),
+            "horizon": ("INT", {"default": 2, "min": 0, "max": 10, "tooltip": "Virtual rollout length H in steps. Each step costs H extra model calls (42 edit calls for 15 steps at H = 2). 0 = off."}),
+            "rms_cap": ("FLOAT", {"default": 0.10, "min": 0.0, "max": 1.0, "step": 0.01, "tooltip": "The look-ahead update is scaled down to at most this fraction of the latent's RMS."}),
+            "cfg_inversion": ("FLOAT", {"default": 1.0, "min": 0.0, "max": 30.0, "step": 0.1, "tooltip": "CFG during the inversion (1 = none; the paper uses guidance-distilled FLUX.1-dev)."}),
+            "cfg_edit": ("FLOAT", {"default": 1.0, "min": 0.0, "max": 30.0, "step": 0.1, "tooltip": "CFG during the edit (needs `negative` when not 1)."}),
+        }, "optional": {
+            "negative": ("CONDITIONING",),
+            "kv_calls": ("STRING", {"default": "all", "tooltip": "Which self-attention calls get K/V guidance, counted in order through one forward pass from 0, e.g. '0-18' or '5,7,9-12'. The paper does not name its active blocks. Fewer calls = less cache memory."}),
+            "kv_until": ("FLOAT", {"default": 1.0, "min": 0.0, "max": 1.0, "step": 0.05, "tooltip": "Share of the edit steps (from the start) that use K/V guidance. 1 = every step."}),
+            "offload_cache": ("BOOLEAN", {"default": True, "tooltip": "Keep the source K/V cache in system RAM (it grows with steps x attention calls x image tokens)."}),
+        }}
+
+    RETURN_TYPES = ("LATENT", "STRING")
+    RETURN_NAMES = ("latent", "report")
+    FUNCTION = "run"
+    CATEGORY = "ZLD/sampling/samplers"
+    DESCRIPTION = ("Training-free text editing for rectified-flow models (arXiv 2612.19179). Inverts the source latent with the "
+                   "source prompt, recording its states and image keys/values; then samples with the edit prompt while (1) "
+                   "each image query also reads the source image's keys/values with its text attention share kept fixed, and "
+                   "(2) after every step a short virtual rollout is compared with the inverted source state and a small, "
+                   "RMS-capped correction is applied. No masks.")
+
+    def run(self, model, source_positive, edit_positive, source_latent, sigmas, alpha, beta, horizon, rms_cap,
+            cfg_inversion, cfg_edit, negative=None, kv_calls="all", kv_until=1.0, offload_cache=True):
+        from .refkv_edit import run_edit
+        if (cfg_edit != 1.0 or cfg_inversion != 1.0) and negative is None:
+            raise ValueError("RefKV Look-Ahead Edit: connect `negative` to use CFG.")
+        out, msg = run_edit(model, source_positive, edit_positive, negative, source_latent, sigmas, cfg_inversion,
+                            cfg_edit, alpha, beta, horizon, rms_cap, kv_calls, kv_until, offload_cache)
+        return (out, msg)
+
+
+NODE_CLASS_MAPPINGS["RefKVLookAheadEdit"] = RefKVLookAheadEdit
+NODE_DISPLAY_NAME_MAPPINGS["RefKVLookAheadEdit"] = "RefKV Look-Ahead Edit"
+
+
+# :: ==========================================================================
+# ::
+# :: Spectral Tracing (arXiv 2612.12113): grow the latent to the estimated spectral frontier during one run
+# ::
+# :: ==========================================================================
+
+class SpectralTracingSampler:
+    @classmethod
+    def INPUT_TYPES(cls):
+        return {"required": {
+            "noise": ("NOISE",), "guider": ("GUIDER",), "sampler": ("SAMPLER", {"tooltip": "Single-call samplers (euler, res_multistep) match the paper; growth is decided on the grid steps."}),
+            "sigmas": ("SIGMAS",),
+            "latent_image": ("LATENT", {"tooltip": "The FULL-size latent (the output size). Plain image or video latents; AV latents are not supported."}),
+            "start_scale": ("FLOAT", {"default": 0.25, "min": 0.05, "max": 1.0, "step": 0.05, "tooltip": "Side of the first latent as a share of the full side (paper: 1/4 at 2048 px, 1/4 at 1024 px)."}),
+            "delta": ("FLOAT", {"default": 0.01, "min": 0.001, "max": 0.1, "step": 0.001, "tooltip": "Velocity-error tolerance that sets the noise floor (paper and SPEED: 0.01). Higher = grows later = faster, with a risk of edge halos above ~0.02."}),
+            "side_step": ("INT", {"default": 2, "min": 2, "max": 64, "step": 2, "tooltip": "Smallest side change in latent pixels (2 = one 2x2 token row). With a calibration, only its calibrated sides are tested."}),
+            "force_full_sigma": ("FLOAT", {"default": 0.1, "min": 0.0, "max": 1.0, "step": 0.01, "tooltip": "Safety guard (not in the paper): grow to full size by this sigma if the estimate never fired. 0 = off."}),
+        }, "optional": {
+            "calibration": ("SPECTRAL_CALIB", {"tooltip": "From Spectral Tracing Calibrate / Load. Without it a per-sample fallback estimator is used (grows later, less speed-up)."}),
+        }}
+
+    RETURN_TYPES = ("LATENT", "STRING")
+    RETURN_NAMES = ("latent", "report")
+    FUNCTION = "sample"
+    CATEGORY = "ZLD/sampling/samplers"
+    DESCRIPTION = ("Spectral Tracing (arXiv 2612.12113): starts on a small latent and, at every step, estimates this sample's "
+                   "full-size power at the latent's Nyquist frequency from the frequencies it can already read. When that "
+                   "power rises above the next step's noise floor, the latent grows (SPEED's DCT noise expansion with "
+                   "retiming) to the first size whose Nyquist power is still under the floor. Smooth prompts stay small "
+                   "longer. Replaces SamplerCustomAdvanced.")
+
+    def sample(self, noise, guider, sampler, sigmas, latent_image, start_scale, delta, side_step, force_full_sigma,
+               calibration=None):
+        from .spectral_tracing import spectral_trace, finish_full
+        lat = _latent_in(guider.model_patcher, latent_image)
+        nz = noise.generate_noise(dict(latent_image, samples=lat))
+        out, msg, st = spectral_trace(guider, sampler, sigmas, nz, lat, noise.seed, start_scale, delta, side_step,
+                                      calibration, None, not comfy.utils.PROGRESS_BAR_ENABLED, force_full_sigma)
+        out = finish_full(out, lat.shape[-2], lat.shape[-1])
+        return (_latent_out(latent_image, out), msg)
+
+
+class SpectralTracingCalibrate:
+    @classmethod
+    def INPUT_TYPES(cls):
+        return {"required": {
+            "vae": ("VAE",),
+            "latents": ("LATENT", {"tooltip": "A batch of finished full-size generations from the model you will trace, at the output size you will use (the paper used 600; 50+ gives usable maps)."}),
+            "name": ("STRING", {"default": "klein-2048", "tooltip": "Saved as output/zld_spectral/<name>.json for Spectral Tracing Load Calibration."}),
+            "start_scale": ("FLOAT", {"default": 0.25, "min": 0.05, "max": 1.0, "step": 0.05}),
+            "side_step": ("INT", {"default": 8, "min": 2, "max": 64, "step": 2, "tooltip": "Calibrated sides from start to full in this step (each costs one VAE encode per sample). The paper used 2."}),
+            "delta": ("FLOAT", {"default": 0.01, "min": 0.001, "max": 0.1, "step": 0.001}),
+        }}
+
+    RETURN_TYPES = ("SPECTRAL_CALIB", "STRING")
+    RETURN_NAMES = ("calibration", "report")
+    FUNCTION = "run"
+    CATEGORY = "ZLD/utils"
+    DESCRIPTION = ("Measures the statistics Spectral Tracing needs, once per model and output size: mean and spread of each "
+                   "frequency ring's log power (VAE round trips), the VAE's round-trip error, and per tested side the map "
+                   "between a downsampled re-encode and the full-size latent, plus the frequency correlation lengths.")
+
+    def run(self, vae, latents, name, start_scale, side_step, delta):
+        from .spectral_tracing import calibrate
+        z = latents["samples"]
+        cal, data, path = calibrate(vae, z, delta, start_scale, side_step, name)
+        msg = (f"Spectral Tracing calibration: {data['samples']} samples, side {data['N']}, {len(data['sides'])} sides"
+               + (f", saved to {path}" if path else ""))
+        if data["samples"] < 50:
+            msg += ". Few samples: the maps are noisy, consider 50+."
+        print(msg)
+        return (cal, msg)
+
+
+class SpectralTracingLoadCalibration:
+    @classmethod
+    def INPUT_TYPES(cls):
+        return {"required": {"name": ("STRING", {"default": "klein-2048"})}}
+
+    RETURN_TYPES = ("SPECTRAL_CALIB",)
+    RETURN_NAMES = ("calibration",)
+    FUNCTION = "load"
+    CATEGORY = "ZLD/utils"
+    DESCRIPTION = "Loads a Spectral Tracing calibration saved by Spectral Tracing Calibrate (output/zld_spectral/<name>.json)."
+
+    def load(self, name):
+        from .spectral_tracing import load_calibration
+        return (load_calibration(name),)
+
+
+NODE_CLASS_MAPPINGS["SpectralTracingSampler"] = SpectralTracingSampler
+NODE_DISPLAY_NAME_MAPPINGS["SpectralTracingSampler"] = "Spectral Tracing Sampler"
+NODE_CLASS_MAPPINGS["SpectralTracingCalibrate"] = SpectralTracingCalibrate
+NODE_DISPLAY_NAME_MAPPINGS["SpectralTracingCalibrate"] = "Spectral Tracing Calibrate"
+NODE_CLASS_MAPPINGS["SpectralTracingLoadCalibration"] = SpectralTracingLoadCalibration
+NODE_DISPLAY_NAME_MAPPINGS["SpectralTracingLoadCalibration"] = "Spectral Tracing Load Calibration"
+
+
+# ::
+# :: ==========================================================================
+# :: JiT-World box worlds (arXiv 2612.22951): 3D box planner, conditioning, LoRA, block-by-block H3 rendering
+# :: ==========================================================================
+
+import json as _json
+import numpy as np
+
+_BOXWORLD_DEFAULT = _json.dumps({
+    "schema": "zld-boxworld-v1", "fps": 24, "frames": 85,
+    "boxes": [
+        {"id": "bench", "label": "white stone bench", "center": [0.8, 4.0, 0.25], "size": [1.6, 0.5, 0.5], "yaw": 0, "color": "#e0d7c6"},
+        {"id": "person", "label": "a man in a navy shirt and light trousers", "center": [-0.6, 4.6, 0.9], "size": [0.5, 0.35, 1.8], "yaw": 0,
+         "color": "#3a5a9a", "keys": [{"f": 0, "center": [-0.6, 4.6, 0.9]}, {"f": 84, "center": [0.4, 3.4, 0.9]}]},
+        {"id": "pavilion", "label": "stone pavilion with a pitched slate roof", "center": [0.0, 10.0, 2.0], "size": [5.0, 4.0, 4.0], "yaw": 0, "color": "#a19c92"},
+    ],
+    "camera": {"keys": [{"f": 0, "position": [0.0, 0.0, 1.6], "yaw": -8.0, "pitch": -4.0, "fov": 75.0},
+                        {"f": 84, "position": [0.6, 0.8, 1.6], "yaw": 6.0, "pitch": -4.0, "fov": 75.0}]},
+})
+
+
+class BoxWorldPlanner:
+    @classmethod
+    def INPUT_TYPES(cls):
+        return {"required": {
+            "scene": ("ZLD_BOXWORLD", {"default": _BOXWORLD_DEFAULT, "tooltip": "The box world as JSON. Edit it in the 3D planner (Open planner button): boxes with labels, keyframes, and the camera path."}),
+            "width": ("INT", {"default": 832, "min": 64, "max": 4096, "step": 32, "tooltip": "Output width. JiT-World was trained at 832x480."}),
+            "height": ("INT", {"default": 480, "min": 64, "max": 4096, "step": 32}),
+            "occlusion": ("BOOLEAN", {"default": True, "tooltip": "On: a box's 2D box covers only its visible part (nearest face wins), like the official exporter. Off: the whole projected box, even when hidden behind another."}),
+            "surfshot_units": (["metres", "median depths"], {"default": "metres", "tooltip": "How SurfShot reads the planner's camera moves. metres: matches metric depth (GenMap, DA3 Metric). median depths: 1 planner unit = the scene's median depth."}),
+        }, "optional": {
+            "da3_geometry": ("DA3_GEOMETRY", {"tooltip": "Optional depth/cameras (Depth Anything 3 or GenMap). Shown in the planner as a point cloud placed at the frame-0 camera, so you can frame a SurfShot move or line boxes up with a real shot."}),
+            "images": ("IMAGE", {"tooltip": "Colours for the point cloud (the frames the geometry came from)."}),
+        }}
+
+    RETURN_TYPES = ("BOX_PLAN", "IMAGE", "SURFSHOT_PATH", "STRING")
+    RETURN_NAMES = ("plan", "box_video", "surfshot_path", "annotation")
+    FUNCTION = "run"
+    OUTPUT_NODE = True
+    CATEGORY = "ZLD/conditioning"
+    DESCRIPTION = ("3D box planner for JiT-World and SurfShot. Draw and push/pull boxes, label them, keyframe boxes and the "
+                   "camera, then get the box-outline video the H3 renderer sees, the per-frame 2D boxes, and the camera path "
+                   "as a SurfShot move.")
+
+    def run(self, scene, width, height, occlusion, surfshot_units, da3_geometry=None, images=None):
+        from .jit_world import parse_plan, project_plan, render_box_video, plan_surfshot_path, geometry_cloud, write_cloud
+        plan = parse_plan(scene)
+        plan.update(width=width, height=height, occlusion=occlusion)
+        ann, c2w, ids = project_plan(plan, width, height, occlusion)
+        video = render_box_video(ann, ids)
+        path = plan_surfshot_path(plan, surfshot_units)
+        ui = {}
+        if da3_geometry is not None:
+            pts, col = geometry_cloud(da3_geometry, images)
+            ui["zld_cloud"] = [write_cloud(pts, col)]
+        print(f"[BoxWorld] {len(ids)} boxes, {plan['frames']} frames, {sum(len(f['objects']) for f in ann['frames'])} visible box instances")
+        return {"ui": ui, "result": (plan, video, path, _json.dumps(ann))}
+
+
+class JiTWorldLoRALoader:
+    @classmethod
+    def INPUT_TYPES(cls):
+        import folder_paths
+        files = [f for f in folder_paths.get_filename_list("loras") if f.endswith((".safetensors", ".pt"))] or ["jit_world_lora.safetensors"]
+        return {"required": {
+            "model": ("MODEL", {"tooltip": "MiniMax H3 (the Ref2VA model)."}),
+            "lora_name": (files, {"tooltip": "The JiT-World student: the released lora.pt (read with weights_only, never unpickled) or the .safetensors made by the converter."}),
+            "strength": ("FLOAT", {"default": 1.0, "min": -2.0, "max": 2.0, "step": 0.01, "tooltip": "1.0 = as trained. The DMD student only works near 1."}),
+        }}
+
+    RETURN_TYPES = ("MODEL",)
+    FUNCTION = "load"
+    CATEGORY = "ZLD/model_patches"
+    DESCRIPTION = "Loads the JiT-World rank-128 LoRA onto MiniMax H3. Its separate q/k/v adapters are mapped onto H3's packed qkv weight."
+
+    def load(self, model, lora_name, strength):
+        import folder_paths
+        from .jit_world import load_student_state, lora_patches
+        path = folder_paths.get_full_path_or_raise("loras", lora_name)
+        sd, meta = load_student_state(path)
+        patches, used, missing = lora_patches(sd, model, strength)
+        if not used:
+            raise ValueError(f"[JiT-World] no LoRA weights in {lora_name} matched this model. Is it MiniMax H3?")
+        m = model.clone()
+        m.add_patches(patches, strength)
+        print(f"[JiT-World] {used} adapters loaded ({meta.get('schema', 'safetensors')}, step {meta.get('step', '?')})"
+              + (f", {len(missing)} keys had no target" if missing else ""))
+        return (m,)
+
+
+class JiTWorldConditioning:
+    @classmethod
+    def INPUT_TYPES(cls):
+        return {"required": {
+            "clip": ("CLIP", {"tooltip": "MiniMax H3 text encoder."}),
+            "vae": ("VAE", {"tooltip": "MiniMax H3 video VAE (encodes the box-outline video and the first frame)."}),
+            "plan": ("BOX_PLAN",),
+            "prompt": ("STRING", {"multiline": True, "default": "A realistic open grassy garden with a stone pavilion and a white stone bench. One continuous shot, no cuts.", "tooltip": "Scene prompt. Each box's own description comes from its label in the planner."}),
+            "label_tokens": ("INT", {"default": 512, "min": 16, "max": 4096, "tooltip": "Cap on box-description tokens per block (official 512). Labels past the cap are cut."}),
+        }, "optional": {
+            "first_frame": ("IMAGE", {"tooltip": "The opening frame (the release makes it with an image model from the frame-0 boxes). Strongly recommended."}),
+            "audio_vae": ("VAE", {"tooltip": "MiniMax H3 audio VAE, to encode the silent audio track the model expects. Without it a zero latent is used."}),
+        }}
+
+    RETURN_TYPES = ("JITWORLD_COND", "IMAGE")
+    RETURN_NAMES = ("jit_cond", "box_video")
+    FUNCTION = "encode"
+    CATEGORY = "ZLD/conditioning"
+    DESCRIPTION = ("JiT-World per-block conditioning for H3: the box-outline video through the VAE, the prompt with that video "
+                   "shown to the text encoder, one text segment per box description, and the regional masks that bind each "
+                   "description to its box.")
+
+    def encode(self, clip, vae, plan, prompt, label_tokens, first_frame=None, audio_vae=None):
+        import comfy.utils
+        from .jit_world import project_plan, encode_conditions, encode_first_frame, render_box_video, BLOCK_FRAMES
+        W, H = int(plan.get("width", 832)), int(plan.get("height", 480))
+        ann, c2w, ids = project_plan(plan, W, H, plan.get("occlusion", True))
+        boxes = {b["id"]: b for b in plan["boxes"]}
+        desc = [(boxes[i].get("label") or i) for i in ids]
+        nb = -(-len(ann["frames"]) // BLOCK_FRAMES)
+        pbar = comfy.utils.ProgressBar(nb)
+        conds = encode_conditions(clip, vae, audio_vae, ann, ids, desc, prompt, label_tokens,
+                                  progress=lambda i, n: pbar.update_absolute(i, n))
+        pad = nb * BLOCK_FRAMES - len(c2w)
+        if pad > 0:
+            c2w = np.concatenate([c2w, np.repeat(c2w[-1:], pad, 0)])
+        first = encode_first_frame(vae, first_frame, W, H) if first_frame is not None else None
+        out = dict(conditions=conds, c2w=c2w, track_ids=ids, first_latent=first, width=W, height=H, prompt=prompt)
+        print(f"[JiT-World] {nb} blocks, {len(ids)} boxes, prompt {len(conds[0]['prompt']) - sum(conds[0]['text_lengths'][1:])} tokens")
+        return (out, render_box_video(ann, ids))
+
+
+class JiTWorldSampler:
+    @classmethod
+    def INPUT_TYPES(cls):
+        return {"required": {
+            "model": ("MODEL", {"tooltip": "MiniMax H3 with the JiT-World LoRA."}),
+            "jit_cond": ("JITWORLD_COND",),
+            "seed": ("INT", {"default": 42, "min": 0, "max": 0xffffffffffffffff, "control_after_generate": True, "tooltip": "The release always uses 42."}),
+            "steps": ("INT", {"default": 4, "min": 1, "max": 16, "tooltip": "DMD steps per block. The student is distilled for 4."}),
+            "shift": ("FLOAT", {"default": 3.0, "min": 0.5, "max": 20.0, "step": 0.1, "tooltip": "Schedule shift (release: 3)."}),
+            "history": (["camera retrieval", "previous block", "none"], {"default": "camera retrieval", "tooltip": "camera retrieval: previous block + the two older blocks closest in camera pose (release). previous block: no retrieval. none: every block alone (fast, drifts)."}),
+            "blocks": ("INT", {"default": 0, "min": 0, "max": 1000, "tooltip": "Render only the first N blocks of 17 frames (0 = all)."}),
+            "delta_mix": ("FLOAT", {"default": 0.25, "min": 0.0, "max": 1.0, "step": 0.01, "advanced": True, "tooltip": "Weight of the second time embedding (official 0.25). Leave it."}),
+            "attention_chunk": ("INT", {"default": 1024, "min": 64, "max": 16384, "step": 64, "advanced": True, "tooltip": "Query rows per masked-attention call. Lower uses less memory."}),
+        }, "optional": {
+            "world_state": ("JITWORLD_STATE", {"tooltip": "Continue a world: its blocks become history and numbering carries on. Feed a plan that continues from where the last one ended."}),
+        }}
+
+    RETURN_TYPES = ("LATENT", "JITWORLD_STATE")
+    RETURN_NAMES = ("latent", "world_state")
+    FUNCTION = "sample"
+    CATEGORY = "ZLD/sampling/samplers"
+    DESCRIPTION = ("JiT-World block renderer: 17 frames at a time with the 4-step DMD student, each block conditioned on its "
+                   "boxes, the first frame, the previous block and pose-matched older blocks. Chain world_state to keep "
+                   "growing the same world.")
+
+    def sample(self, model, jit_cond, seed, steps, shift, history, blocks, delta_mix, attention_chunk, world_state=None):
+        import comfy.utils
+        from .jit_world import generate, shifted_timesteps
+        n = len(jit_cond["conditions"]) if not blocks else min(blocks, len(jit_cond["conditions"]))
+        pbar = comfy.utils.ProgressBar(n * len(shifted_timesteps(steps, shift)))
+        video, state = generate(model, jit_cond, seed, steps, shift, history, blocks, delta_mix, attention_chunk,
+                                world_state, progress=lambda i, t: pbar.update_absolute(i, t))
+        return ({"samples": video}, state)
+
+
+class JiTWorldExportRecording:
+    @classmethod
+    def INPUT_TYPES(cls):
+        return {"required": {
+            "plan": ("BOX_PLAN",),
+            "prompt": ("STRING", {"multiline": True, "default": ""}),
+            "name": ("STRING", {"default": "my-world", "tooltip": "Folder name under output/jit_world_recordings/."}),
+        }, "optional": {
+            "first_frame": ("IMAGE",),
+        }}
+
+    RETURN_TYPES = ("STRING",)
+    RETURN_NAMES = ("folder",)
+    FUNCTION = "export"
+    OUTPUT_NODE = True
+    CATEGORY = "ZLD/utils"
+    DESCRIPTION = "Writes the plan as a recording folder for the official JiT-World renderer (request.json, annotation.json, reference.png)."
+
+    def export(self, plan, prompt, name, first_frame=None):
+        import os
+        import re
+        import folder_paths
+        from .jit_world import project_plan, export_recording
+        safe = re.sub(r"[^A-Za-z0-9_.-]+", "-", name).strip(".-") or "world"
+        folder = os.path.join(folder_paths.get_output_directory(), "jit_world_recordings", safe)
+        W, H = int(plan.get("width", 832)), int(plan.get("height", 480))
+        ann, _, _ = project_plan(plan, W, H, plan.get("occlusion", True))
+        export_recording(folder, plan, ann, prompt, first_frame, W, H)
+        if (W, H) != (832, 480):
+            print("[JiT-World] note: the official renderer only accepts 832x480")
+        return {"ui": {"text": [folder]}, "result": (folder,)}
+
+
+for _k, _c, _n in (("BoxWorldPlanner", BoxWorldPlanner, "Box World Planner"),
+                   ("JiTWorldLoRALoader", JiTWorldLoRALoader, "JiT-World LoRA Loader"),
+                   ("JiTWorldConditioning", JiTWorldConditioning, "JiT-World Conditioning (H3)"),
+                   ("JiTWorldSampler", JiTWorldSampler, "JiT-World Block Sampler (H3)"),
+                   ("JiTWorldExportRecording", JiTWorldExportRecording, "JiT-World Export Recording")):
+    NODE_CLASS_MAPPINGS[_k] = _c
+    NODE_DISPLAY_NAME_MAPPINGS[_k] = _n
+
+
+# :: GenMap geometry (arXiv 2612.22925) and SurfShot Lift (EA-Lift idea from ArchaeoRestore, arXiv 2612.18421) ::::::
+
+_GENMAP_CACHE = {}
+
+
+def _genmap_files():
+    import folder_paths
+    files = []
+    for kind in ("genmap", "loras"):
+        try:
+            files += [f for f in folder_paths.get_filename_list(kind) if "genmap" in f.lower() or kind == "genmap"]
+        except Exception:
+            pass
+    return sorted(set(files)) or ["genmap_14b.safetensors"]
+
+
+def _genmap_path(name):
+    import folder_paths
+    for kind in ("genmap", "loras"):
+        try:
+            p = folder_paths.get_full_path(kind, name)
+            if p:
+                return p
+        except Exception:
+            pass
+    raise FileNotFoundError(f"[GenMap] {name} not found in models/genmap or models/loras.")
+
+
+class GenMapGeometry:
+    @classmethod
+    def INPUT_TYPES(cls):
+        return {"required": {
+            "model": ("MODEL", {"tooltip": "Wan 2.1 T2V 14B (the backbone GenMap was trained on). Any precision ComfyUI loads."}),
+            "vae": ("VAE", {"tooltip": "Wan 2.1 VAE."}),
+            "genmap_checkpoint": (_genmap_files(), {"tooltip": "genmap_14b.safetensors from huggingface.co/szqwu/GenMap, in models/genmap (or models/loras)."}),
+            "images": ("IMAGE", {"tooltip": "2-4 photos of one scene, or video frames. Frame 0 is the reference: every camera and point comes out in its camera frame."}),
+            "process_long_side": ("INT", {"default": 512, "min": 128, "max": 1024, "step": 16, "tooltip": "Long side of the size GenMap sees (trained at 512x288). The aspect is kept, sides rounded to 16. Outputs are scaled back to the input size."}),
+            "views_per_chunk": ("INT", {"default": 4, "min": 1, "max": 8, "tooltip": "Views per DiT pass, frame 0 included (trained range 2-4). Longer inputs run in chunks that all contain frame 0; chunk scales are aligned on frame 0's depth."}),
+            "frame_stride": ("INT", {"default": 1, "min": 1, "max": 64, "tooltip": "Use every n-th frame (video input). The output geometry covers only the used frames, so feed SurfShot the same stride (Image From Batch / select every n-th)."}),
+        }}
+
+    RETURN_TYPES = ("DA3_GEOMETRY", "IMAGE", "IMAGE")
+    RETURN_NAMES = ("geometry", "depth_preview", "images_used")
+    FUNCTION = "run"
+    CATEGORY = "ZLD/latent"
+    DESCRIPTION = ("GenMap (arXiv 2612.22925): Wan 2.1 14B as a feed-forward 3D reconstructor. One DiT pass at t=0 gives metric "
+                   "depth, camera poses and intrinsics for all views. Output plugs into SurfShot Reproject and the Box World "
+                   "Planner in place of Depth Anything 3. Needs the official genmap package installed (its dense head is "
+                   "FAIR non-commercial, so it is not bundled).")
+
+    def run(self, model, vae, genmap_checkpoint, images, process_long_side, views_per_chunk, frame_stride):
+        import comfy.utils
+        from .genmap_port import load_genmap_checkpoint, GenMapHeads, lora_patches, genmap_geometry, depth_preview
+        path = _genmap_path(genmap_checkpoint)
+        if path not in _GENMAP_CACHE:
+            heads_sd, lora_sd = load_genmap_checkpoint(path)
+            _GENMAP_CACHE.clear()
+            _GENMAP_CACHE[path] = (GenMapHeads(heads_sd), lora_sd)
+        heads, lora_sd = _GENMAP_CACHE[path]
+        m = model.clone()
+        if lora_sd:
+            patches, used, missing = lora_patches(lora_sd, m)
+            if not used:
+                raise ValueError("[GenMap] the LoRA matched no weights. Is the model Wan 2.1 T2V 14B?")
+            m.add_patches(patches, 1.0)
+            if missing:
+                print(f"[GenMap] {len(missing)} LoRA keys had no target")
+        dm = m.model.diffusion_model
+        if getattr(dm, "dim", None) != heads.dim:
+            raise ValueError(f"[GenMap] checkpoint is for a {heads.dim}-wide DiT, the model is {getattr(dm, 'dim', '?')} wide (use Wan 2.1 T2V 14B).")
+        imgs = images[::frame_stride]
+        if imgs.shape[0] > 4 and views_per_chunk <= 4:
+            print(f"[GenMap] {imgs.shape[0]} frames -> chunks of {views_per_chunk} sharing frame 0")
+        pbar = comfy.utils.ProgressBar(1)
+        geom, (ph, pw), nchunks = genmap_geometry(m, vae, heads, imgs, process_long_side, views_per_chunk,
+                                                  progress=lambda i, n: pbar.update_absolute(i, n))
+        z = geom["depth"]
+        print(f"[GenMap] {imgs.shape[0]} views at {pw}x{ph}, {nchunks} pass(es), median depth {float(z[z > 0].median()):.3g} m")
+        return (geom, depth_preview(geom), imgs)
+
+
+class SurfShotLift:
+    @classmethod
+    def INPUT_TYPES(cls):
+        return {"required": {
+            "reshoot": ("SURFSHOT_RESHOOT", {"tooltip": "From SurfShot Reproject: the source geometry and the target cameras."}),
+            "generated": ("IMAGE", {"tooltip": "The frames the video model made along the new path (decoded)."}),
+            "coverage": ("MASK", {"tooltip": "SurfShot Reproject's coverage: white was borrowed, black was invented."}),
+            "generated_geometry": ("DA3_GEOMETRY", {"tooltip": "Depth for the generated frames (Depth Anything 3 or GenMap Geometry). Only depth is used; cameras come from the reshoot path."}),
+            "fit": (["scale", "scale and shift"], {"tooltip": "How generated depth is anchored to the known surface on borrowed pixels. scale suits metric/multi-view depth; scale and shift suits relative mono depth."}),
+            "correction_blur": ("FLOAT", {"default": 0.08, "min": 0.0, "max": 0.5, "step": 0.01, "tooltip": "Reach of the non-rigid correction, as a fraction of the frame. The leftover misfit on borrowed pixels is spread into the holes so new surfaces meet old ones. 0 = rigid fit only."}),
+            "edge_erode": ("INT", {"default": 2, "min": 0, "max": 16, "tooltip": "Pixels trimmed from the hole edges before lifting (seams are where generated depth is least reliable)."}),
+            "lift_every": ("INT", {"default": 4, "min": 1, "max": 32, "tooltip": "Lift every n-th frame (neighbours repeat each other). Lower = denser, slower reshoots."}),
+            "depth_tolerance": ("FLOAT", {"default": 0.03, "min": 0.0, "max": 0.5, "step": 0.005, "tooltip": "Relative depth within which a new point counts as already explained by existing geometry and is skipped."}),
+            "save_ply": ("BOOLEAN", {"default": False, "tooltip": "Also write source + lifted points as a coloured PLY in output/zld_lift/."}),
+            "filename_prefix": ("STRING", {"default": "surfshot_lift"}),
+        }, "optional": {
+            "previous_lift": ("SURFSHOT_LIFT", {"tooltip": "An earlier lift to extend (progressive orbit: each pass adds to it)."}),
+        }}
+
+    RETURN_TYPES = ("SURFSHOT_LIFT", "IMAGE", "STRING")
+    RETURN_NAMES = ("lifted", "added_preview", "report")
+    FUNCTION = "run"
+    OUTPUT_NODE = True
+    CATEGORY = "ZLD/latent"
+    DESCRIPTION = ("Puts what the video model invented back into 3D (training-free; idea from ArchaeoRestore's EA-Lift). Generated "
+                   "depth is anchored to the known geometry where the reshoot borrowed pixels, and only the invented parts are "
+                   "kept. Feed the result to SurfShot Reproject's lifted input for a bigger second move.")
+
+    def run(self, reshoot, generated, coverage, generated_geometry, fit, correction_blur, edge_erode, lift_every,
+            depth_tolerance, save_ply, filename_prefix, previous_lift=None):
+        import os
+        import comfy.utils
+        import folder_paths
+        from .surfshot import parse_geometry
+        from .surfshot_lift import lift, write_ply
+        Hg, Wg = generated.shape[1], generated.shape[2]
+        gd, _, _, gsky = parse_geometry(generated_geometry, Hg, Wg)
+        if gd.shape[0] != generated.shape[0]:
+            raise ValueError(f"[SurfShot Lift] {generated.shape[0]} generated frames but {gd.shape[0]} depth maps.")
+        conf = generated_geometry.get("conf")
+        cov = coverage if coverage.ndim == 3 else coverage[None]
+        pbar = comfy.utils.ProgressBar(1)
+        out, stats, preview = lift(reshoot, generated[..., :3].float().cpu(), cov.float().cpu(), gd, gsky, conf, fit,
+                                   correction_blur, edge_erode, lift_every, depth_tolerance, previous_lift,
+                                   progress=lambda i, n: pbar.update_absolute(i, n))
+        added = sum(s["added"] for s in stats)
+        lines = [f"lifted {len(stats)} frames, {added} new points (total lifted frames {out['frames'].shape[0]})"]
+        lines += [f"frame {s['frame']}: scale {s['scale']}, shift {s['shift']}, fit on {s['fit_pixels']} px, added {s['added']}" for s in stats]
+        if save_ply:
+            d = os.path.join(folder_paths.get_output_directory(), "zld_lift")
+            os.makedirs(d, exist_ok=True)
+            safe = "".join(c for c in filename_prefix if c.isalnum() or c in "-_") or "surfshot_lift"
+            n = 1
+            while os.path.exists(os.path.join(d, f"{safe}_{n:05d}.ply")):
+                n += 1
+            p = os.path.join(d, f"{safe}_{n:05d}.ply")
+            cnt = write_ply(p, reshoot, out)
+            lines.append(f"wrote {cnt} points to {p}")
+        report = "\n".join(lines)
+        print("[SurfShot Lift] " + lines[0])
+        return {"ui": {"text": [report]}, "result": (out, preview, report)}
+
+
+for _k, _c, _n in (("GenMapGeometry", GenMapGeometry, "GenMap Geometry (SurfShot)"),
+                   ("SurfShotLift", SurfShotLift, "SurfShot Lift")):
+    NODE_CLASS_MAPPINGS[_k] = _c
+    NODE_DISPLAY_NAME_MAPPINGS[_k] = _n
+
+
+# :: RH-H3 Infinite (arXiv 2612.24571): student checkpoint converter, tier sigmas, window anchor, reference budget
+
+def _rh_split_video(samples):
+    """LATENT samples -> (video tensor [B,C,T,H,W], rebuild fn). AV NestedTensor keeps its audio part untouched."""
+    if getattr(samples, "is_nested", False):
+        import comfy.nested_tensor
+        parts = list(samples.unbind())
+        return parts[0], lambda v: comfy.nested_tensor.NestedTensor([v] + parts[1:])
+    return samples, lambda v: v
+
+
+class RHH3ConvertCheckpoint:
+    @classmethod
+    def INPUT_TYPES(cls):
+        import folder_paths
+        files = [f for f in folder_paths.get_filename_list("diffusion_models") if f.endswith(".safetensors")] or ["rh_h3_infinite_exp4c_g080_nvfp4.safetensors"]
+        return {"required": {
+            "source": (files, {"tooltip": "The RH-H3 Infinite release file (rh_h3_infinite_exp4c_g080_nvfp4.safetensors, NVFP4-RHT16), placed in models/diffusion_models."}),
+            "weights": (["fp8", "bf16"], {"default": "fp8", "tooltip": "fp8: about 33 GB, loads like any ComfyUI fp8 model. bf16: about 66 GB, no extra rounding."}),
+            "output_name": ("STRING", {"default": "rh_h3_infinite_student", "tooltip": "File name (no extension) written to models/diffusion_models."}),
+            "overwrite": ("BOOLEAN", {"default": False, "tooltip": "Replace an existing output file of the same name."}),
+        }}
+
+    RETURN_TYPES = ("STRING",)
+    RETURN_NAMES = ("report",)
+    OUTPUT_NODE = True
+    FUNCTION = "run"
+    CATEGORY = "ZLD/utils"
+    DESCRIPTION = ("Converts the RH-H3 Infinite four-step student (one NVFP4-RHT16 file) into a MiniMax H3 checkpoint that "
+                   "ComfyUI's own loader reads. Run it once, then load the result with Load Diffusion Model.")
+
+    def run(self, source, weights, output_name, overwrite):
+        import os
+        import comfy.utils
+        import folder_paths
+        from .rh_h3 import convert_checkpoint, is_rh_checkpoint
+        src = folder_paths.get_full_path_or_raise("diffusion_models", source)
+        if not is_rh_checkpoint(src):
+            raise ValueError(f"[RH-H3] {source} is not an RH-H3 Infinite NVFP4-RHT16 file.")
+        safe = "".join(c for c in output_name if c.isalnum() or c in "-_.").strip(".") or "rh_h3_infinite_student"
+        out_dir = os.path.dirname(src)
+        dst = os.path.join(out_dir, f"{safe}_{weights}.safetensors")
+        if os.path.exists(dst) and not overwrite:
+            msg = f"{os.path.basename(dst)} already exists (turn on overwrite to rebuild). Load it with Load Diffusion Model."
+            return {"ui": {"text": [msg]}, "result": (msg,)}
+        pbar = comfy.utils.ProgressBar(1)
+        info = convert_checkpoint(src, dst, fmt=weights, progress=lambda i, n: pbar.update_absolute(i, n))
+        msg = (f"wrote {os.path.basename(dst)}: {info['tensors']} tensors, {info['fused_weights']} block weights decoded "
+               f"({'rotation undone' if info['rotated'] else 'no rotation'}), {weights}. Load it with Load Diffusion Model, "
+               f"sample with RH-H3 Sigmas and the lcm sampler at CFG 1.")
+        print("[RH-H3] " + msg)
+        return {"ui": {"text": [msg]}, "result": (msg,)}
+
+
+class RHH3Sigmas:
+    @classmethod
+    def INPUT_TYPES(cls):
+        from .rh_h3 import TIERS
+        return {"required": {
+            "tier": (list(TIERS.keys()), {"default": "4 steps (one pass)", "tooltip": "Step plan from the release. Two-pass tiers render pass 1 at about 2/3 size, upscale the latent, then finish."}),
+            "shift": ("FLOAT", {"default": 12.0, "min": 1.0, "max": 30.0, "step": 0.1, "tooltip": "Video flow shift (12 = the student's). The audio stream's shift is mapped by ComfyUI's H3 itself."}),
+            "width": ("INT", {"default": 1344, "min": 64, "max": 8192, "step": 32, "tooltip": "Final width, used for the pass-1 size outputs."}),
+            "height": ("INT", {"default": 768, "min": 64, "max": 8192, "step": 32, "tooltip": "Final height, used for the pass-1 size outputs."}),
+        }}
+
+    RETURN_TYPES = ("SIGMAS", "SIGMAS", "SIGMAS", "INT", "INT")
+    RETURN_NAMES = ("sigmas", "pass1_sigmas", "pass2_sigmas", "pass1_width", "pass1_height")
+    FUNCTION = "get"
+    CATEGORY = "ZLD/sampling"
+    DESCRIPTION = ("The RH-H3 Infinite student's own sampling schedules. One pass: use 'sigmas'. Two pass: sample pass 1 "
+                   "at pass1_width x pass1_height with pass1_sigmas, upscale the latent (MiniMax H3 Latent Upscale), then "
+                   "sample with pass2_sigmas from fresh noise (add_noise on). Use the lcm sampler and CFG 1.")
+
+    def get(self, tier, shift, width, height):
+        from .rh_h3 import tier_sigmas, pass1_resolution
+        full, p1, p2 = tier_sigmas(tier, shift)
+        t = lambda s: torch.tensor(s, dtype=torch.float32)
+        pw, ph = pass1_resolution(width, height)
+        if not p2:
+            p2 = [0.0]
+            pw, ph = width, height
+        return (t(full), t(p1), t(p2), pw, ph)
+
+
+class H3WindowAnchor:
+    @classmethod
+    def INPUT_TYPES(cls):
+        return {"required": {
+            "samples": ("LATENT", {"tooltip": "The H3 window to correct (video or audio+video latent; audio is left as it is)."}),
+            "reference": ("LATENT", {"tooltip": "The anchor window, usually the first window of the long video."}),
+            "mode": (["new window (G)", "history ramp (C)", "full"], {"default": "new window (G)", "tooltip": "G: correct a freshly generated window (paper strength 0.60). C: correct the frames handed to the next window as history, strongest on the oldest frames (paper strength 1.0, ramp 1, 1, .88, .72, .55, .35, .20). full: the same correction on every frame."}),
+            "strength": ("FLOAT", {"default": 0.6, "min": 0.0, "max": 1.0, "step": 0.01, "tooltip": "How far each statistic is pulled to the reference. 0 = off."}),
+            "reference_frames": (["all", "first 7", "last 7"], {"default": "all", "tooltip": "Which latent frames of the reference give the target statistics. The paper found the last seven frames a better anchor for a long tail."}),
+        }}
+
+    RETURN_TYPES = ("LATENT", "STRING")
+    RETURN_NAMES = ("samples", "report")
+    FUNCTION = "run"
+    CATEGORY = "ZLD/latent"
+    DESCRIPTION = ("RH-H3 Infinite's window drift correction: pulls channel means, minor principal-component energy, "
+                   "high-frequency power and channel spread of an H3 window back to an anchor window, so long "
+                   "window-by-window videos don't drift in colour and texture.")
+
+    def run(self, samples, reference, mode, strength, reference_frames):
+        from .rh_h3 import reference_stats, stabilize, ramped
+        v, rebuild = _rh_split_video(samples["samples"])
+        r, _ = _rh_split_video(reference["samples"])
+        if v.ndim != 5 or r.ndim != 5:
+            raise ValueError("[H3 Window Anchor] expects H3 video latents [B, C, T, H, W].")
+        if r.shape[1] != v.shape[1]:
+            raise ValueError(f"[H3 Window Anchor] channel mismatch {r.shape[1]} vs {v.shape[1]}.")
+        r = r[:1].float()
+        if reference_frames == "first 7":
+            r = r[:, :, :7]
+        elif reference_frames == "last 7":
+            r = r[:, :, -7:]
+        stats = reference_stats(r)
+        outs = []
+        for b in range(v.shape[0]):
+            z = v[b:b + 1]
+            if mode == "history ramp (C)":
+                o = ramped(z, stats, strength)
+            else:
+                o = stabilize(z, stats, strength=strength)
+            outs.append(o.to(v.dtype))
+        out = torch.cat(outs, 0)
+        d_mean = float((out.float().mean((2, 3, 4)) - stats["ch_mean"].view(1, -1)).abs().mean())
+        b_mean = float((v.float().mean((2, 3, 4)) - stats["ch_mean"].view(1, -1)).abs().mean())
+        rep = f"channel-mean gap to reference {b_mean:.4f} -> {d_mean:.4f}, change {float((out.float() - v.float()).norm() / (v.float().norm() + 1e-8)):.3f} (rel)"
+        print("[H3 Window Anchor] " + rep)
+        s = samples.copy()
+        s["samples"] = rebuild(out)
+        return (s, rep)
+
+
+class H3ReferenceBudget:
+    @classmethod
+    def INPUT_TYPES(cls):
+        opt = {f"ref_image_{i}": ("IMAGE",) for i in range(1, 10)}
+        opt.update({f"ref_video_{i}": ("IMAGE", {"tooltip": "Reference video frames at 24 fps."}) for i in range(1, 4)})
+        opt.update({f"ref_video_audio_{i}": ("AUDIO",) for i in range(1, 4)})
+        opt.update({f"ref_audio_{i}": ("AUDIO",) for i in range(1, 4)})
+        opt["vae"] = ("VAE",)
+        opt["audio_vae"] = ("VAE",)
+        return {"required": {
+            "clip": ("CLIP",),
+            "prompt": ("STRING", {"multiline": True, "dynamic_prompts": True}),
+            "width": ("INT", {"default": 1344, "min": 32, "max": 8192, "step": 32}),
+            "height": ("INT", {"default": 768, "min": 32, "max": 8192, "step": 32}),
+            "length": ("INT", {"default": 124, "min": 5, "max": 3600, "step": 17, "tooltip": "Frame count at 24 fps."}),
+            "budget": ("BOOLEAN", {"default": True, "tooltip": "On: shrink references as their number grows (RH-H3 Infinite's 9+3 plan). Off: the stock node's behaviour."}),
+            "hero_image": ("INT", {"default": 1, "min": 1, "max": 9, "tooltip": "Which ref_image keeps the larger size (usually the main character)."}),
+        }, "optional": opt}
+
+    RETURN_TYPES = ("CONDITIONING", "LATENT", "STRING")
+    RETURN_NAMES = ("positive", "latent", "report")
+    FUNCTION = "run"
+    CATEGORY = "ZLD/conditioning"
+    DESCRIPTION = ("MiniMax H3 Reference to Video with RH-H3 Infinite's reference budget: with many references each "
+                   "image and video is shrunk first and videos are capped at 56 frames, which roughly halves DiT time "
+                   "at 9 images + 3 videos. Same outputs as the stock node.")
+
+    def run(self, clip, prompt, width, height, length, budget, hero_image, vae=None, audio_vae=None, **refs):
+        from comfy_extras.nodes_minimax_h3 import MiniMaxH3ReferenceToVideo
+        from .rh_h3 import plan_ref_sizes, resize_32_aspect_size, resize_images
+        imgs = {k: v for k, v in sorted(refs.items()) if k.startswith("ref_image_") and v is not None}
+        vids = {k: v for k, v in sorted(refs.items()) if k.startswith("ref_video_") and not k.startswith("ref_video_audio_") and v is not None}
+        lines = []
+        if budget and (imgs or vids):
+            hero_key = f"ref_image_{hero_image}"
+            order = list(imgs.keys())
+            hero_idx = order.index(hero_key) if hero_key in order else 0
+            img_sizes, vid_size = plan_ref_sizes(len(imgs), len(vids), width, height, hero_idx)
+            for (k, im), (short, long_) in zip(list(imgs.items()), img_sizes):
+                w, h = resize_32_aspect_size(im.shape[2], im.shape[1], short, long_)
+                if w * h < im.shape[2] * im.shape[1]:
+                    imgs[k] = resize_images(im[:1], w, h)
+                lines.append(f"{k}: {im.shape[2]}x{im.shape[1]} -> {imgs[k].shape[2]}x{imgs[k].shape[1]}")
+            for k, fr in list(vids.items()):
+                w, h = resize_32_aspect_size(fr.shape[2], fr.shape[1], *vid_size)
+                n = fr.shape[0]
+                if n > 56:
+                    n = 56
+                if n >= 22:
+                    n = max(1, (n - 5) // 17) * 17 + 5
+                fr = fr[:n]
+                if w * h < fr.shape[2] * fr.shape[1]:
+                    fr = resize_images(fr, w, h)
+                vids[k] = fr
+                lines.append(f"{k}: -> {fr.shape[2]}x{fr.shape[1]}, {fr.shape[0]} frames")
+        ref_images = imgs or None
+        ref_videos = vids or None
+        rva = {k: v for k, v in refs.items() if k.startswith("ref_video_audio_") and v is not None} or None
+        ra = {k: v for k, v in refs.items() if k.startswith("ref_audio_") and v is not None} or None
+        out = MiniMaxH3ReferenceToVideo.execute(clip, prompt, width, height, length, ref_image_size="match", vae=vae,
+                                                audio_vae=audio_vae, ref_images=ref_images, ref_videos=ref_videos,
+                                                ref_video_audios=rva, ref_audios=ra)
+        res = out.result if hasattr(out, "result") else out
+        rep = "\n".join(lines) if lines else "no resizing (budget off or no references)"
+        return (res[0], res[1], rep)
+
+
+for _k, _c, _n in (("RHH3ConvertCheckpoint", RHH3ConvertCheckpoint, "RH-H3 Infinite Convert Checkpoint"),
+                   ("RHH3Sigmas", RHH3Sigmas, "RH-H3 Sigmas"),
+                   ("H3WindowAnchor", H3WindowAnchor, "H3 Window Anchor"),
+                   ("H3ReferenceBudget", H3ReferenceBudget, "H3 Reference to Video (Budget)")):
+    NODE_CLASS_MAPPINGS[_k] = _c
+    NODE_DISPLAY_NAME_MAPPINGS[_k] = _n
+
+
+# :: CSVR (arXiv 2612.25010): shaded coarse-RGB guides from the box world + state-prioritized guide attention for LTX
+
+class BoxWorldGuideRender:
+    @classmethod
+    def INPUT_TYPES(cls):
+        from .csvr import STYLES
+        return {"required": {
+            "plan": ("BOX_PLAN", {"tooltip": "From Box World Planner. The same boxes, keyframes and camera path drive this guide."}),
+            "style": (list(STYLES), {"default": "shaded coarse RGB", "tooltip": "CSVR's ablation: shaded coarse RGB follows motion best (EPE 0.89 px), then white mesh (1.30), then a structural proxy (1.53). Outline is the JiT-World box video; depth is inverse depth. DUVF is the Design2Real proxy (log depth + semantic chroma, front faces coded) its H3 adapter reads; set a box's \"front\" field (-y, +y, +x, -x, none) in the scene JSON, labels like wall/floor/door count as structure."}),
+            "ground": (["checker", "plain", "none"], {"default": "checker", "tooltip": "Ground plane at height 0. A faint checker gives the renderer camera-motion cues."}),
+            "light_azimuth": ("FLOAT", {"default": -150.0, "min": -180.0, "max": 180.0, "step": 1.0, "tooltip": "Direction the sun shines from, in degrees (0 = from +y, the default camera's far side; -150 = behind-left of it). Not given in the paper."}),
+            "light_elevation": ("FLOAT", {"default": 50.0, "min": 0.0, "max": 90.0, "step": 1.0}),
+            "ambient": ("FLOAT", {"default": 0.35, "min": 0.0, "max": 1.0, "step": 0.01, "tooltip": "Light on faces turned away from the sun. Lower = stronger shape cues."}),
+            "ground_color": ("STRING", {"default": "#8c8a84"}),
+            "sky_color": ("STRING", {"default": "#b9c7d6"}),
+        }}
+
+    RETURN_TYPES = ("IMAGE", "IMAGE", "MASK")
+    RETURN_NAMES = ("guide_video", "depth", "boxes_mask")
+    FUNCTION = "run"
+    CATEGORY = "ZLD/conditioning"
+    DESCRIPTION = ("Renders the box world as a CSVR-style guide video: each box in its planner colour with Lambert shading "
+                   "on a ground plane, seen from the planned camera. Feed it to an LTX guide (LTXV Add Guide / IC-LoRA "
+                   "workflows) or any video-to-video model; use CSVR Guide Priority to weight it per step.")
+
+    def run(self, plan, style, ground, light_azimuth, light_elevation, ambient, ground_color, sky_color):
+        import comfy.utils
+        from .csvr import render_guides
+        W, H = int(plan.get("width", 832)), int(plan.get("height", 480))
+        pbar = comfy.utils.ProgressBar(int(plan.get("frames", 85)))
+        frames, depth, mask = render_guides(plan, W, H, style, ground, light_azimuth, light_elevation, ambient,
+                                            ground_color, sky_color, progress=lambda i, n: pbar.update_absolute(i, n))
+        fin = torch.isfinite(depth)
+        inv = torch.where(fin, 1.0 / depth.clamp(min=1e-3), torch.zeros_like(depth))
+        inv = inv / inv.amax(dim=(1, 2), keepdim=True).clamp(min=1e-6)
+        print(f"[CSVR] guide {style}: {frames.shape[0]} frames {W}x{H}")
+        return (frames, inv.unsqueeze(-1).expand(-1, -1, -1, 3).contiguous(), mask)
+
+
+class CSVRGuidePriority:
+    @classmethod
+    def INPUT_TYPES(cls):
+        return {"required": {
+            "model": ("MODEL", {"tooltip": "LTX-2.x video model with guides added (LTXV Add Guide, IC-LoRA guide workflows)."}),
+            "priority": ("STRING", {"default": "4, 4, 1", "tooltip": "Guide-attention weight per sampling step; the last value repeats. Paper: 2 steps 4,1; 3 steps 4,4,1; 4 steps 4,4,1,1. Each value multiplies the guide's own strength."}),
+            "guides": ("STRING", {"default": "all", "tooltip": "Which guides to prioritise, by order added (0, 1, ...), comma-separated, or 'all'."}),
+        }}
+
+    RETURN_TYPES = ("MODEL",)
+    FUNCTION = "patch"
+    CATEGORY = "ZLD/model_patches"
+    DESCRIPTION = ("CSVR's State-Prioritized Causal Rendering on ComfyUI's LTX guides: early steps attend harder to the "
+                   "guide video (log(priority) added to the attention logits on guide keys), the last steps relax so "
+                   "the model's own appearance takes over.")
+
+    def patch(self, model, priority, guides):
+        from .csvr import parse_schedule, step_index, gamma_for_step, spcr_entries
+        sched = parse_schedule(priority)
+        sel = None if guides.strip().lower() in ("", "all") else {int(x) for x in guides.replace(";", ",").split(",") if x.strip()}
+        m = model.clone()
+        prev = m.model_options.get("model_function_wrapper")
+        warned = []
+
+        def wrapper(apply_model, args):
+            c = args["c"]
+            entries = c.get("guide_attention_entries")
+            if entries:
+                to = c.get("transformer_options", {})
+                i = step_index(args["timestep"].flatten()[0], to.get("sample_sigmas"))
+                g = gamma_for_step(sched, i)
+                if g != 1.0:
+                    c = dict(c)
+                    c["guide_attention_entries"] = spcr_entries(entries, g, sel)
+                    args = dict(args, c=c)
+            elif not warned:
+                warned.append(1)
+                print("[CSVR] Guide Priority: no LTX guide in the conditioning, nothing to prioritise.")
+            if prev is not None:
+                return prev(apply_model, args)
+            return apply_model(args["input"], args["timestep"], **args["c"])
+
+        m.set_model_unet_function_wrapper(wrapper)
+        return (m,)
+
+
+for _k, _c, _n in (("BoxWorldGuideRender", BoxWorldGuideRender, "Box World Guide Render (CSVR)"),
+                   ("CSVRGuidePriority", CSVRGuidePriority, "CSVR Guide Priority")):
+    NODE_CLASS_MAPPINGS[_k] = _c
+    NODE_DISPLAY_NAME_MAPPINGS[_k] = _n
+
+
+# :: Velocity-Profile Scheduler (arXiv 2612.24199): few-step sigma grids from motion-planning profiles
+
+_VP_PROFILES = {
+    "ease-in-out": lambda t: 3 * t ** 2 - 2 * t ** 3,
+    "minimum jerk": lambda t: 10 * t ** 3 - 15 * t ** 4 + 6 * t ** 5,
+    "linear": lambda t: t,
+    "uniform deceleration": lambda t: 2 * t - t ** 2,
+    "coasting": lambda t: (3 * t - t ** 3) / 2,
+    "smooth landing": lambda t: 1 - (1 - t) ** 3,
+}
+
+
+class VelocityProfileScheduler:
+    @classmethod
+    def INPUT_TYPES(cls):
+        return {"required": {
+            "model": ("MODEL", {"tooltip": "Flow-matching model (Krea 2, Qwen-Image 2.1, FIBO 2, Klein, MOSS, Z-Image, Wan, LTX-2, H3...). Its own time shift is kept."}),
+            "steps": ("INT", {"default": 6, "min": 1, "max": 200}),
+            "profile": (list(_VP_PROFILES.keys()), {"default": "ease-in-out", "tooltip": "Paper (SD 3.5, 2-24 steps): ease-in-out best at 4-8 steps, minimum jerk second; braking profiles (uniform deceleration, coasting, smooth landing) worst. Linear = evenly spaced before the shift."}),
+            "denoise": ("FLOAT", {"default": 1.0, "min": 0.0, "max": 1.0, "step": 0.01}),
+        }}
+
+    RETURN_TYPES = ("SIGMAS",)
+    FUNCTION = "get"
+    CATEGORY = "ZLD/sampling"
+    DESCRIPTION = ("Velocity-profile rescheduling: places N steps at sigma = shift(1 - alpha(i/N)) with alpha a motion-planning "
+                   "profile. Ease-in-out takes short steps at both ends and long ones in the middle; at 4-6 steps it beat "
+                   "the native schedule by a wide margin in the paper.")
+
+    def get(self, model, steps, profile, denoise):
+        ms = model.get_model_object("model_sampling")
+        total = steps if denoise >= 0.9999 else max(1, int(round(steps / max(denoise, 1e-4))))
+        f = _VP_PROFILES[profile]
+        sig = [float(ms.percent_to_sigma(min(1.0, max(0.0, f(i / total))))) for i in range(total)] + [0.0]
+        sig = sig[-(steps + 1):]
+        return (torch.tensor(sig, dtype=torch.float32),)
+
+
+NODE_CLASS_MAPPINGS["VelocityProfileScheduler"] = VelocityProfileScheduler
+NODE_DISPLAY_NAME_MAPPINGS["VelocityProfileScheduler"] = "Velocity Profile Scheduler"
+
+
+# :: ==========================================================================
+# :: ==========================================================================
+# ::
+# :: ReSeed Noise Init (multi-subject / reference / audio-video noise repair)
+# ::
+# :: ==========================================================================
+# :: ==========================================================================
+
+class ReSeedNoiseInit:
+    @classmethod
+    def INPUT_TYPES(cls):
+        return {"required": {
+            "model": ("MODEL",),
+            "clip": ("CLIP",),
+            "prompt": ("STRING", {"multiline": True, "default": "a green glasses and a black crown",
+                "tooltip": "The full prompt of the run (the same text as your positive conditioning)."}),
+            "subjects": ("STRING", {"multiline": True, "default": "green glasses\nblack crown",
+                "tooltip": "One subject per line, as its words appear in the prompt (paper: each noun with the word before it)."}),
+            "latent": ("LATENT", {"tooltip": "The empty latent of the run (sets the size, length and streams)."}),
+            "sigmas": ("SIGMAS", {"tooltip": "The run's own sigmas. The partial denoise uses its first steps."}),
+            "seed": ("INT", {"default": 0, "min": 0, "max": 0xffffffffffffffff, "control_after_generate": True}),
+            "partial_steps": ("INT", {"default": 10, "min": 1, "max": 100,
+                "tooltip": "t: steps of the schedule each subject is denoised alone (paper 10)."}),
+            "top_k": ("INT", {"default": 10, "min": 1, "max": 4096,
+                "tooltip": "k: patches (model tokens) injected per subject (paper 8 on SD 1.4, 10 on SD 2.1 / SD 3)."}),
+            "cfg": ("FLOAT", {"default": 4.5, "min": 1.0, "max": 30.0, "step": 0.1,
+                "tooltip": "CFG of the partial denoise (paper 4.5 on SD 3). Needs `negative`; without it the partial denoise runs at cfg 1."}),
+            "com_iters": ("INT", {"default": 0, "min": 0, "max": 50,
+                "tooltip": "Centre-of-mass steps that pull the subjects' attention apart before injection (paper 15 / 5 on SD 1.4 / 2.1; its SD 3 runs skip it). Needs a backward pass through the model: heavy on 20B+ models. Too many push subjects out of frame."}),
+            "com_step": ("FLOAT", {"default": 0.05, "min": 0.0, "max": 2.0, "step": 0.005,
+                "tooltip": "Step size of each centre-of-mass step, relative to the noise (not given by the paper)."}),
+            "blocks": ("STRING", {"default": "auto",
+                "tooltip": "Blocks whose attention is read: 'auto' (about 37-87% of the depth), 'all', or indices like '4-18'."}),
+            "audio": ("BOOLEAN", {"default": False,
+                "tooltip": "LTX-2 / MiniMax H3: also inject in the audio stream, using each subject's attention over audio time (e.g. subjects 'dog barking' / 'church bells')."}),
+        }, "optional": {
+            "negative": ("CONDITIONING", {"tooltip": "Negative for the partial denoise when cfg > 1."}),
+            "subject_cond_1": ("CONDITIONING", {"tooltip": "Reference mode: conditioning used for subject 1's partial denoise instead of its phrase, e.g. an edit/reference conditioning that carries that subject's picture."}),
+            "subject_cond_2": ("CONDITIONING",),
+            "subject_cond_3": ("CONDITIONING",),
+            "subject_cond_4": ("CONDITIONING",),
+        }}
+
+    RETURN_TYPES = ("NOISE", "IMAGE")
+    RETURN_NAMES = ("noise", "maps")
+    FUNCTION = "build"
+    CATEGORY = "ZLD/latent"
+    DESCRIPTION = "ReSeed: repairs the start noise for prompts with several subjects. Each subject is denoised alone for a few steps; its strongest patches are copied into the noise where the full prompt places that subject. Optional centre-of-mass step pulls the subjects apart. Reference and audio-video modes."
+
+    def build(self, model, clip, prompt, subjects, latent, sigmas, seed, partial_steps, top_k, cfg, com_iters,
+              com_step, blocks, audio, negative=None, subject_cond_1=None, subject_cond_2=None,
+              subject_cond_3=None, subject_cond_4=None):
+        from .reseed import reseed_noise, ReSeedNoise, preview_image
+        parts, previews = reseed_noise(model, clip, prompt, subjects, latent, sigmas, seed, partial_steps, top_k,
+                                       cfg, com_iters, com_step, blocks, audio,
+                                       (subject_cond_1, subject_cond_2, subject_cond_3, subject_cond_4), negative)
+        return (ReSeedNoise(parts, seed), preview_image(previews))
+
+
+NODE_CLASS_MAPPINGS["ReSeedNoiseInit"] = ReSeedNoiseInit
+NODE_DISPLAY_NAME_MAPPINGS["ReSeedNoiseInit"] = "ReSeed Noise Init"

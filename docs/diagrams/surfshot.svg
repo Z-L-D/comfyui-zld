@@ -74,6 +74,7 @@ text{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,san
 <circle class="d t-IMAGE" cx="550" cy="61.0" r="5"/><text class="p" x="538" y="65.0" text-anchor="end">rendered</text>
 <circle class="d t-MASK" cx="550" cy="83.0" r="5"/><text class="p" x="538" y="87.0" text-anchor="end">coverage</text>
 <circle class="d t-ZLDPROBE" cx="550" cy="105.0" r="5"/><text class="p" x="538" y="109.0" text-anchor="end">reshoot</text>
+<circle class="d t-IMAGE" cx="550" cy="127.0" r="5"/><text class="p" x="538" y="131.0" text-anchor="end">source_map</text>
 <rect class="wb" x="308" y="140" width="234" height="17" rx="8"/><text class="wn" x="316" y="152.5">depth_tolerance</text><text class="wv" x="534" y="152.5" text-anchor="end">0.02</text>
 <rect class="wb" x="308" y="160" width="234" height="17" rx="8"/><text class="wn" x="316" y="172.5">accumulate</text><text class="wv" x="534" y="172.5" text-anchor="end">8</text>
 <rect class="wb" x="308" y="180" width="234" height="17" rx="8"/><text class="wn" x="316" y="192.5">sky_fill</text><text class="wv" x="534" y="192.5" text-anchor="end">true</text>

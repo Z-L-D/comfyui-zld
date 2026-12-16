@@ -64,20 +64,41 @@ def _shape_key(ts):
     return tuple(tuple(t.shape) for t in ts)
 
 
+def partition_groups(segments, groups):
+    """Contiguous block groups that never straddle two block lists (Flux double / single blocks).
+
+    segments: block counts of the consecutive block lists. Each list gets at least one group; the rest are
+    handed out in proportion to list length. Returns [(first, last)] global block indices.
+    (Idea from MisterChief95/sd-forge-liteca, the Forge Neo port of this node.)"""
+    n = sum(segments)
+    G = max(len(segments), min(int(groups), n))
+    alloc = [1] * len(segments)
+    for _ in range(G - len(segments)):
+        cand = [i for i in range(len(segments)) if alloc[i] < segments[i]]
+        if not cand:
+            break
+        best = max(cand, key=lambda i: G * segments[i] / n - alloc[i])
+        alloc[best] += 1
+    out, start = [], 0
+    for L, g in zip(segments, alloc):
+        b = [start + round(k * L / g) for k in range(g + 1)]
+        out.extend((b[k], b[k + 1] - 1) for k in range(g))
+        start += L
+    return out
+
+
 class CacheState:
     def __init__(self, n_blocks, groups=4, interval=3, warmup=3, final=1, order=1, calibrate=True,
-                 lambda_max=1.5, log_tag=""):
+                 lambda_max=1.5, log_tag="", segments=None):
         self.log_tag = str(log_tag or "")
         self.n = int(n_blocks)
-        G = max(1, min(int(groups), self.n))
-        bounds = [round(k * self.n / G) for k in range(G + 1)]
+        ranges = partition_groups(segments or [self.n], groups)
         self.gstart, self.gend, self.group_of = {}, {}, {}
-        for g in range(G):
-            a, b = bounds[g], bounds[g + 1] - 1
+        for g, (a, b) in enumerate(ranges):
             self.gstart[g], self.gend[g] = a, b
             for j in range(a, b + 1):
                 self.group_of[j] = g
-        self.G = G
+        self.G = len(ranges)
         self.interval = max(1, int(interval))
         self.warmup = max(1, int(warmup))
         self.final = max(0, int(final))
@@ -98,10 +119,12 @@ class CacheState:
         self.stats = {"anchor": 0, "skip": 0, "lam": [], "peak": 0, "printed": False, "orig_calls": 0}
 
     # -- per model call ------------------------------------------------------------
-    def begin(self, to, sigma_t):
+    @torch.compiler.disable
+    def begin(self, to, sigma_t, shape=()):
         ss = to.get("sample_sigmas")
         sigma = float(sigma_t.flatten()[0]) if torch.is_tensor(sigma_t) else float(sigma_t)
-        key = tuple(to.get("cond_or_uncond", ()) or ()) + tuple(str(u) for u in (to.get("uuids", ()) or ()))
+        # the latent shape is part of the stream key: a second pass at another size never reuses this history
+        key = tuple(to.get("cond_or_uncond", ()) or ()) + tuple(str(u) for u in (to.get("uuids", ()) or ())) + (tuple(shape),)
         if ss is None or sigma <= 0:
             self.cur = None
             return
@@ -121,6 +144,7 @@ class CacheState:
         self.cur = {"key": key, "base": key, "step": i, "n": n, "sigma": sigma, "anchor": anchor, "inp": {}, "pass": -1}
         self.stats["anchor" if anchor else "skip"] += 1
 
+    @torch.compiler.disable
     def enter_block(self, j):
         """Called on every block entry; a pass over the block list starts at block 0."""
         cur = self.cur
@@ -139,6 +163,7 @@ class CacheState:
             return True
         return (i - self.warmup) % self.interval == 0
 
+    @torch.compiler.disable
     def end(self):
         cur = self.cur
         self.cur = None
@@ -146,6 +171,7 @@ class CacheState:
             self.report()
 
     # -- residual history ------------------------------------------------------------
+    @torch.compiler.disable
     def record(self, key, g, sigma, R):
         h = self.hist.setdefault(key, {}).setdefault(g, [])
         if self.calibrate and self.order >= 1 and len(h) >= 2:
@@ -168,6 +194,7 @@ class CacheState:
         del h[:-keep]
         self.stats["peak"] = max(self.stats["peak"], self.nbytes())
 
+    @torch.compiler.disable
     def forecast(self, key, g, sigma, like):
         h = self.hist.get(key, {}).get(g, [])
         if not h:
@@ -352,7 +379,7 @@ def make_object_forward(block, st, j):
 def make_wrapper(st, prev=None):
     def wrapper(apply_model, args):
         x, t, c = args["input"], args["timestep"], args["c"]
-        st.begin(c.get("transformer_options", {}), t)
+        st.begin(c.get("transformer_options", {}), t, getattr(x, "shape", ()))
         try:
             if prev is not None:
                 return prev(apply_model, args)
@@ -385,7 +412,17 @@ def apply_cache(model, groups=4, interval=3, warmup=3, final=1, order=1, calibra
     if not found:
         print(f"{LOG} {type(dm).__name__}: no transformer block list found; the model is returned unchanged.")
         return model
-    st = CacheState(len(found), groups, interval, warmup, final, order, calibrate, lambda_max, log_tag)
+    segs = []
+    for path, i, mod in found:
+        if segs and segs[-1][0] == path:
+            segs[-1][1] += 1
+        else:
+            segs.append([path, 1])
+    if any("nunchaku" in type(mod).__module__.lower() or "svdq" in type(mod).__name__.lower() for _, _, mod in found[:2]):
+        print(f"{LOG} {type(dm).__name__}: Nunchaku / SVDQ blocks are not supported; the model is returned unchanged.")
+        return model
+    st = CacheState(len(found), groups, interval, warmup, final, order, calibrate, lambda_max, log_tag,
+                    segments=[c for _, c in segs])
     if _uses_replace(dm):
         # replace-patch index per kind: lists named double_blocks / single_blocks count separately
         existing = m.model_options.get("transformer_options", {}).get("patches_replace", {}).get("dit", {})

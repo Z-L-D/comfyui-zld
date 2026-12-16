@@ -1,5 +1,5 @@
 {
-  "id": "b78cbb32-9d55-4ca0-87c0-38f9b73e482a",
+  "id": "c4521c6f-a090-472f-af62-e54f56fa6012",
   "revision": 0,
   "last_node_id": 15,
   "last_link_id": 15,
@@ -91,7 +91,7 @@
       ],
       "size": [
         362.3794921875,
-        178
+        274
       ],
       "flags": {},
       "order": 7,
@@ -121,7 +121,11 @@
         1,
         0,
         0.5,
-        1
+        1,
+        1,
+        "x0 entropy",
+        "off",
+        0
       ],
       "widgets_values_named": {
         "blocks": "auto",
@@ -129,7 +133,11 @@
         "strength": 1,
         "start_percent": 0,
         "end_percent": 0.5,
-        "loop_guidance": 1
+        "loop_guidance": 1,
+        "token_budget": 1,
+        "complexity": "x0 entropy",
+        "carry": "off",
+        "carry_loops": 0
       }
     },
     {
@@ -137,7 +145,7 @@
       "type": "CLIPTextEncode",
       "pos": [
         340,
-        278
+        374
       ],
       "size": [
         400,
@@ -177,7 +185,7 @@
       "type": "CLIPTextEncode",
       "pos": [
         340,
-        508
+        604
       ],
       "size": [
         400,
@@ -337,7 +345,7 @@
       "type": "BasicScheduler",
       "pos": [
         340,
-        738
+        834
       ],
       "size": [
         270,

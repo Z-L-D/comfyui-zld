@@ -1,5 +1,5 @@
 {
-  "id": "0fbd10b9-1988-4633-a1d6-7f7d9ad9696d",
+  "id": "588f2650-b8c0-4615-ba26-eacd199db26a",
   "revision": 0,
   "last_node_id": 19,
   "last_link_id": 24,
@@ -158,7 +158,7 @@
       ],
       "size": [
         270,
-        190
+        282
       ],
       "flags": {},
       "order": 13,
@@ -187,6 +187,12 @@
           "shape": 7,
           "type": "MASK",
           "link": null
+        },
+        {
+          "name": "lifted",
+          "shape": 7,
+          "type": "SURFSHOT_LIFT",
+          "link": null
         }
       ],
       "outputs": [
@@ -208,19 +214,30 @@
           "links": [
             7
           ]
+        },
+        {
+          "name": "source_map",
+          "type": "IMAGE",
+          "links": null
         }
       ],
       "widgets_values": [
         0.02,
         8,
         true,
-        60
+        60,
+        0,
+        1,
+        true
       ],
       "widgets_values_named": {
         "depth_tolerance": 0.02,
         "accumulate": 8,
         "sky_fill": true,
-        "mono_fov": 60
+        "mono_fov": 60,
+        "shot_frames": 0,
+        "reference_photos": 1,
+        "match_colors": true
       }
     },
     {
@@ -266,7 +283,7 @@
       "type": "VAELoader",
       "pos": [
         860,
-        458
+        550
       ],
       "size": [
         270,
@@ -301,7 +318,7 @@
       "type": "EmptyHunyuanLatentVideo",
       "pos": [
         860,
-        586
+        678
       ],
       "size": [
         314.2681640625,
@@ -564,7 +581,7 @@
       "type": "CFGGuider",
       "pos": [
         860,
-        290
+        382
       ],
       "size": [
         270,

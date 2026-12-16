@@ -399,9 +399,47 @@ def _cos(a, b):
     return float((a * b).sum() / (a.norm() * b.norm()).clamp_min(1e-8))
 
 
+class _OneFrameModel:
+    """Image models with video-style latents (Krea 2 uses Wan 2.1 latents [B, C, 1, H, W]): the canvas code works
+    on [B, C, H, W]; this adds the frame axis back whenever the model is called."""
+
+    def __init__(self, model):
+        self._m = model
+
+    def __getattr__(self, k):
+        return getattr(self._m, k)
+
+    def process_latent_in(self, z):
+        return self._m.process_latent_in(z.unsqueeze(2))[:, :, 0]
+
+    def process_latent_out(self, z):
+        return self._m.process_latent_out(z.unsqueeze(2))[:, :, 0]
+
+
+class _OneFrameGuider:
+    def __init__(self, guider):
+        self._g = guider
+
+    def __getattr__(self, k):
+        return getattr(self._g, k)
+
+    def sample(self, noise, latent_image, sampler, sigmas, **kw):
+        return self._g.sample(noise.unsqueeze(2), latent_image.unsqueeze(2), sampler, sigmas, **kw)[:, :, 0]
+
+
 def canvas_drift(guider, sigmas, noise, latent, seed, plan, overlap=0.25, accept=0.6, detail_keep=1.0, drift=0.5,
                  noise_mode="splat", callback=None):
-    model = guider.model_patcher.model
+    if torch.is_tensor(latent) and not getattr(latent, "is_nested", False) and latent.ndim == 5 and latent.shape[2] == 1:
+        g1 = _OneFrameGuider(guider)
+        out = _canvas_drift(g1, _OneFrameModel(guider.model_patcher.model), sigmas, noise[:, :, 0], latent[:, :, 0],
+                            seed, plan, overlap, accept, detail_keep, drift, noise_mode, callback)
+        return out.unsqueeze(2)
+    return _canvas_drift(guider, guider.model_patcher.model, sigmas, noise, latent, seed, plan, overlap, accept,
+                         detail_keep, drift, noise_mode, callback)
+
+
+def _canvas_drift(guider, model, sigmas, noise, latent, seed, plan, overlap=0.25, accept=0.6, detail_keep=1.0,
+                  drift=0.5, noise_mode="splat", callback=None):
     ms = model.model_sampling
     lat = latent.float()
     if lat.ndim != 4 or getattr(latent, "is_nested", False):

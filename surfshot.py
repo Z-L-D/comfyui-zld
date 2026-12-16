@@ -26,6 +26,15 @@ Not reproduced (needs the adapter or other models): the unified camera-geometry 
 auxiliary mask input, optical-flow warping of noise on moving objects (moving pixels get fresh noise per frame here;
 pass a dynamic mask), and Pi3X / SAM 3 (use Depth Anything 3 and any mask node).
 
+Multi-source (after WorldTour, arXiv 2612.25140, Sec. 3.4, eq. 2, training-free part): extra photos of the same
+place, posed in the same Depth Anything 3 run as the shot, join as static sources in WorldTour's priority order
+last < ref < sup: a cell is filled by the shot (its time-aligned frame, then its neighbours) first, then by the
+reference photos, then by the supporting photos; a lower-priority source only fills cells the higher ones left
+empty. A source map records which source filled each pixel and where sources disagree in depth (their nearest
+surfaces differ by more than the depth tolerance). WorldTour feeds the separate projections and the source map to a
+trained Lyra 2.0 adapter and lets the model sort out appearance; training-free, supporting photos can instead be
+colour-matched to the reference (per-channel mean / std) before splatting.
+
 Details the paper leaves open, chosen here: source noise for frame f is the frame f-1 noise carried along the static
 reprojection (each sample used once), which equals Go-with-the-Flow on static scenes; latent frame t of a video VAE
 with 4x temporal compression is taken at pixel frame 4t (the first latent frame at frame 0); intrinsics are rescaled
@@ -55,8 +64,14 @@ def parse_geometry(geom, H, W, fov_deg=60.0):
         depth = F.interpolate(depth[:, None], size=(H, W), mode="nearest")[:, 0]
     if "intrinsics" in geom and float(geom["intrinsics"][0][:, 0, 0].min()) > 2.0:
         K = geom["intrinsics"][0].float().clone()
-        # Depth Anything 3 reports K at its processing size; rescale to the frames
-        for i in range(K.shape[0]):
+        # Depth Anything 3 reports K at its processing size; rescale to the frames. Sources that already give
+        # K at the frame size (GenMap Geometry) set "intrinsics_at_frames" and are only rescaled on a size change.
+        if geom.get("intrinsics_at_frames"):
+            Hd, Wd = geom["depth"].shape[-2:]
+            if (Hd, Wd) != (H, W):
+                K[:, 0] *= W / Wd
+                K[:, 1] *= H / Hd
+        for i in range(0 if geom.get("intrinsics_at_frames") else K.shape[0]):
             cx, cy = float(K[i, 0, 2]), float(K[i, 1, 2])
             sx = (W - 1) / (2 * cx) if cx > 1 else 1.0
             sy = (H - 1) / (2 * cy) if cy > 1 else 1.0
@@ -116,10 +131,23 @@ def camera_path(T, yaw=0.0, pitch=0.0, roll=0.0, dolly=0.0, truck=0.0, pedestal=
     return {"motion": torch.stack(out), "zoom": torch.tensor(zooms), "anchor": anchor}
 
 
+def resolve_path(T, path):
+    """A SURFSHOT_PATH is either move settings (Camera Path node) or precomputed per-frame motions (Box World
+    Planner: "motion" [N,4,4], "zoom" [N]); precomputed ones are resampled to T frames by nearest index."""
+    if "motion" not in path:
+        return camera_path(T, **path)
+    M, Z = path["motion"], path["zoom"]
+    if M.shape[0] != T:
+        idx = torch.round(torch.linspace(0, M.shape[0] - 1, T)).long()
+        M, Z = M[idx], Z[idx]
+    return dict(path, motion=M, zoom=Z)
+
+
 def target_cameras(w2c_src, K_src, path, med):
     T = w2c_src.shape[0]
     M = path["motion"].clone()
-    M[:, :3, 3] *= med
+    if path.get("units", "median depths") != "metres":
+        M[:, :3, 3] *= med
     c2w_src = torch.linalg.inv(w2c_src)
     if path.get("anchor") == "first frame":
         c2w_src = c2w_src[:1].repeat(T, 1, 1)
@@ -181,6 +209,18 @@ def _fill_cracks(img, cov, passes=3):
     return img, cov
 
 
+def match_photo_colors(photos, target):
+    """Per-channel mean / std transfer of photos [P, H, W, 3] to the pooled statistics of target [N, H, W, 3]."""
+    t = target.reshape(-1, 3).float()
+    tm, ts = t.mean(0), t.std(0).clamp_min(1e-4)
+    out = []
+    for p in photos:
+        q = p.reshape(-1, 3).float()
+        m, sd = q.mean(0), q.std(0).clamp_min(1e-4)
+        out.append(((p - m) / sd * ts + tm).clamp(0, 1))
+    return torch.stack(out) if out else photos
+
+
 # ----------------------------------------------------------------------------- reprojection
 
 class Reshoot:
@@ -200,6 +240,44 @@ class Reshoot:
         self.depth_tol, self.accumulate, self.sky_fill = depth_tol, accumulate, sky_fill
         self.frames = frames
         self.max_supersample = int(max_supersample)
+        self.extra = []      # lifted frames (SurfShot Lift) appended after the T source frames
+        self.refs = []       # reference photos (multi-source), then supporting photos
+        self.sups = []
+        self.track = False   # record the source of each cell (source map)
+        self._last = None
+
+    def add_photos(self, frames, depth, K, w2c, sky, kind):
+        """Append posed photos as static sources (kind 'ref' or 'sup'); they must share the shot's world frame."""
+        P = frames.shape[0]
+        if P == 0:
+            return
+        H, W = self.H, self.W
+        if frames.shape[1:3] != (H, W):
+            frames = torch.stack([_resample(x.permute(2, 0, 1), H, W, "bilinear").permute(1, 2, 0) for x in frames])
+        if depth.shape[-2:] != (H, W):
+            depth = torch.stack([_resample(x, H, W) for x in depth])
+        start = self.frames.shape[0]
+        self.frames = torch.cat([self.frames, frames.float()])
+        self.depth = torch.cat([self.depth, depth.float()])
+        self.K = torch.cat([self.K, K.float()])
+        self.w2c = torch.cat([self.w2c, w2c.float()])
+        sk = (sky > 0.5) if sky is not None else torch.zeros(P, H, W, dtype=torch.bool)
+        if sk.shape[-2:] != (H, W):
+            sk = torch.stack([_resample(x.float(), H, W) > 0.5 for x in sk])
+        self.sky = torch.cat([self.sky, sk])
+        self.dyn = torch.cat([self.dyn, torch.zeros(P, H, W, dtype=torch.bool)])
+        ids = list(range(start, start + P))
+        (self.refs if kind == "ref" else self.sups).extend(ids)
+
+    def source_class(self, f, k):
+        """1 = the shot (time-aligned frame or a neighbour), 2 = reference photo, 3 = supporting photo, 4 = lifted."""
+        if f < self.T:
+            return 1
+        if f in self.refs:
+            return 2
+        if f in self.sups:
+            return 3
+        return 4
 
     def _sources(self, k):
         """Source frames for target frame k: k itself, then static points of neighbours (nearest first)."""
@@ -208,7 +286,7 @@ class Reshoot:
             for f in (k - d, k + d):
                 if 0 <= f < self.T:
                     out.append(f)
-        return out
+        return out + list(self.refs) + list(self.sups) + list(self.extra)
 
     def _scaled_K(self, K0, Hs, Ws):
         K = K0.clone()
@@ -285,6 +363,13 @@ class Reshoot:
             best_z = torch.where(better, zf, best_z)
             best_f = torch.where(better, torch.full_like(best_f, f), best_f)
             cand[f] = (sid[idx], c, z[idx], zf)
+        if self.track:
+            # nearest surface per source class, for the depth-disagreement flag of the source map
+            cls_z = {}
+            for f, (_, _, _, zf) in cand.items():
+                cl = self.source_class(f, k)
+                cls_z[cl] = torch.minimum(cls_z[cl], zf) if cl in cls_z else zf
+            self._last = (best_f.clone(), best_z.clone(), cls_z)
         out = {}
         for f, (idx, c, zz, zf) in cand.items():
             sel = (best_f[c] == f) & (zz <= zf[c] * (1.0 + self.depth_tol))
@@ -333,6 +418,7 @@ class Reshoot:
         """Appearance r [T,H,W,3], coverage [T,H,W]. Nearest surface wins; samples of the winning frame are averaged."""
         H, W = out_H or self.H, out_W or self.W
         imgs, covs = [], []
+        self.source_maps = []
         for k in range(self.T):
             ss = self._supersample(k, H, W)
             Hs, Ws = H * ss, W * ss
@@ -352,9 +438,44 @@ class Reshoot:
                 cov = torch.where(sky_cells, torch.ones_like(cov), cov)
             imgs.append(img.reshape(H, W, 3))
             covs.append(cov.reshape(H, W))
+            if self.track and self._last is not None:
+                self.source_maps.append(self._source_map(k, H, W, cov, sky_cells))
             if progress:
                 progress(k + 1, self.T)
         return torch.stack(imgs), torch.stack(covs)
+
+    SOURCE_COLORS = torch.tensor([[0.0, 0.0, 0.0],      # hole
+                                  [0.25, 0.55, 1.0],    # the shot
+                                  [1.0, 0.8, 0.2],      # reference photo
+                                  [0.2, 0.85, 0.45],    # supporting photo
+                                  [0.75, 0.45, 1.0],    # lifted
+                                  [0.55, 0.75, 0.95]])  # sky by direction
+
+    def _source_map(self, k, H, W, cov, sky_cells):
+        """[H, W, 4]: class index (0 hole, 1 shot, 2 reference, 3 support, 4 lifted, 5 sky) and a depth-disagree flag."""
+        best_f, best_z, cls_z = self._last
+        cls = torch.zeros(H * W, dtype=torch.long)
+        lut = torch.tensor([0] + [self.source_class(f, k) for f in range(self.frames.shape[0])])
+        cls = lut[(best_f + 1).clamp(0)]
+        cls = torch.where(best_f >= 0, cls, torch.zeros_like(cls))
+        if bool(sky_cells.any()):
+            cls = torch.where(sky_cells & (cls == 0), torch.full_like(cls, 5), cls)
+        dis = torch.zeros(H * W, dtype=torch.bool)
+        for cl, zf in cls_z.items():
+            fin = torch.isfinite(zf) & torch.isfinite(best_z)
+            dis |= fin & ((zf - best_z).abs() > best_z.abs() * self.depth_tol * 2)
+        return torch.stack([cls.float(), dis.float()], -1).reshape(H, W, 2)
+
+    def source_map_image(self):
+        """Colour-coded source maps [T, H, W, 3]; depth disagreement is drawn as a red tint."""
+        if not getattr(self, "source_maps", None):
+            return None
+        out = []
+        for m in self.source_maps:
+            col = self.SOURCE_COLORS[m[..., 0].long().clamp(0, 5)]
+            col = torch.where(m[..., 1:2] > 0, col * 0.4 + torch.tensor([0.6, 0.0, 0.0]), col)
+            out.append(col)
+        return torch.stack(out)
 
     def _sky_colors(self, k, H, W):
         # backward lookup by direction: target pixel ray -> source pixel (rotation only)
@@ -450,6 +571,8 @@ class SurfNoise:
             acc = torch.zeros(C, Ht * Wt)
             cnt = torch.zeros(Ht * Wt)
             for f, (idx, c) in m.items():
+                if f not in src:          # lifted frame (SurfShot Lift): its own fixed noise, kept for the run
+                    src[f] = torch.randn(C, Hs * Ws, generator=gen)
                 acc.index_add_(1, c, src[f][:, idx])
                 cnt.index_add_(0, c, torch.ones_like(c, dtype=torch.float32))
             cell = acc / cnt.clamp_min(1).sqrt()
