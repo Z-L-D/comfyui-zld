@@ -20,8 +20,13 @@ try:  # each node's own version (docs/node_tags.json) in its ComfyUI description
         if _t and "version" in _t:
             _cls.ZLD_VERSION = _t["version"]
             _d = getattr(_cls, "DESCRIPTION", "") or ""
-            if "[v" not in _d:
-                _cls.DESCRIPTION = (_d + " " if _d else "") + f"[v{_t['version']}]"
+            if "[node v" not in _d:
+                _a = _t.get("added", "0.x")
+                _a = "Added before pack 1.0.0." if _a == "0.x" else f"Added in pack {_a}."
+                _d = _d.rstrip()
+                if _d and _d[-1] not in ".!?)]":
+                    _d += "."
+                _cls.DESCRIPTION = (_d + " " if _d else "") + f"{_a} [node v{_t['version']}]"
 except Exception:
     pass
 

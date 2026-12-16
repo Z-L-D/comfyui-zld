@@ -37,7 +37,7 @@ ORIG_BADGE = f"![ZLD original](https://img.shields.io/badge/ZLD-original-7b3fe4{
 
 
 def version_badge(v):
-    return f"![v{v}](https://img.shields.io/badge/version-{v.replace('-', '--')}-57606a{STYLE})"
+    return f"![node v{v}](https://img.shields.io/badge/node%20version-{v.replace('-', '--')}-57606a{STYLE})"
 
 
 def _vkey(v):
@@ -51,7 +51,17 @@ def _html(s):
 
 def _when(h):
     """'pack 1.1.0, 2026-12-16' (pack = the pack release that first ships the change)."""
-    return ", ".join(x for x in (f"pack {h['pack']}" if h.get("pack") else "", h.get("date", "")) if x)
+    return h.get("date", "")
+
+
+def added_text(added):
+    """Plain sentence naming the pack release that first shipped the section's node(s)."""
+    v = sorted(a for a in added if a != "0.x")
+    if not v:
+        return "Added before pack 1.0.0."
+    if "0.x" in added or len(v) > 1:
+        return f"Added before pack 1.0.0; newest node here added in pack {v[-1]}."
+    return f"Added in pack {v[0]}."
 
 
 def history_html(sec, names):
@@ -114,6 +124,7 @@ def build(text, tags, version, names=None):
         s = sections.setdefault(t["section"], {"new": False, "original": False, "keys": [], "version": "1.0.0",
                                                "hist": {}})
         s["new"] |= t.get("added") == version
+        s.setdefault("added", set()).add(t.get("added", "0.x"))
         s["original"] |= bool(t.get("original"))
         s["keys"].append(key)
         v = t.get("version", "1.0.0")
@@ -125,7 +136,7 @@ def build(text, tags, version, names=None):
     def badges(sec, short):
         b = []
         if sec["new"]:
-            b.append(new_badge(version, short))
+            b.append(new_badge(version, True))
         if sec["original"]:
             b.append(ORIG_BADGE)
         if not short:
@@ -150,6 +161,20 @@ def build(text, tags, version, names=None):
                 # Use <img> tags on these lines.
                 out.append("")
                 out.append(f"{OPEN}{md_to_img(b)}{history_html(sections[h], names)}{CLOSE}")
+    # "Added in pack X." at the end of the first body paragraph under each tagged heading.
+    i, cur = 0, None
+    while i < len(out):
+        m = re.match(r"(#{2,4}) (.+)$", out[i])
+        if m:
+            cur = m.group(2).strip() if m.group(2).strip() in sections else None
+        elif cur and out[i].strip() and not out[i].startswith((OPEN, "|", "<", "!", "#", "-", "```")):
+            j = i
+            while j + 1 < len(out) and out[j + 1].strip() and not out[j + 1].startswith(("|", "#", "<")):
+                j += 1
+            out[j] = out[j].rstrip() + f" {OPEN}{added_text(sections[cur]['added'])}{CLOSE}"
+            cur = None
+            i = j
+        i += 1
     missing = sorted(set(sections) - found)
     if missing:
         sys.exit("tag_readme: headings in node_tags.json not found in README.md:\n  " + "\n  ".join(missing))

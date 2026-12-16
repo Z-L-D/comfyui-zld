@@ -1,14 +1,53 @@
 # ZLD Nodes 1.1: box worlds, longer H3 video, faster sampling and Krea 2
 
-ZLD Nodes 1.1 adds 21 nodes (146 in total) and updates 9. MiniMax H3 gets a box-world toolkit: a 3D planner built into the node for blocking out a scene, JiT-World conditioning and sampling, and guide renders for reference-to-video. Long H3 videos get RH-H3 Infinite support with window anchors and a reference budget. Speed work adds RACE Cache, Spectral Tracing and a velocity-profile scheduler. Editing adds RefKV Look-Ahead Edit and SliderField sweeps, and ReSeed Noise Init places several subjects before sampling starts. SurfShot can now invent unseen sides of a scene (SurfShot Lift, GenMap Geometry) and fill holes from extra photos. Krea 2 joins the supported models across the splat, RoSIE and caching nodes.
+ZLD Nodes 1.1 adds 21 nodes, for 146 in total, and updates 9. The biggest addition is a box-world toolkit for MiniMax H3: a 3D planner inside the node where you block out a scene with boxes and keyframe a camera, then render it with JiT-World or use it as a guide video. Long H3 videos get RH-H3 Infinite support. Speed work adds RACE Cache and Spectral Tracing, and editing adds RefKV Look-Ahead Edit, SliderField sweeps and ReSeed Noise Init for prompts with several subjects. SurfShot can now put what the video model invented back into 3D and fill holes from extra photos. Krea 2 is supported across the splat, RoSIE and caching nodes.
 
-Every node now has its own version and update history, shown under its README heading and in its ComfyUI description, and `CHANGELOG.md` lists what changed in each release. Saved 1.0 workflows load unchanged.
+Every node now names the pack release that added it and carries its own version and update history, and `CHANGELOG.md` lists each release. Saved 1.0 workflows load unchanged: every new input is optional, and its default reproduces the 1.0 behaviour.
 
 ## Short version (for the registry or a social post)
 
-ZLD Nodes 1.1: 21 new training-free nodes (146 total). Box-world planning for MiniMax H3, longer H3 video, RACE Cache and Spectral Tracing speed-ups, RefKV editing, ReSeed multi-subject noise, and Krea 2 support. Every node is now versioned with an update history.
+ZLD Nodes 1.1: 21 new training-free nodes (146 total). A 3D box-world planner for MiniMax H3, longer H3 video, RACE Cache and Spectral Tracing speed-ups, RefKV editing, ReSeed multi-subject noise and Krea 2 support. Every node is now versioned with its own update history.
+
+## What's new in 1.1
+
+New nodes carry a NEW badge in the README. The full list is in `CHANGELOG.md`.
+
+### Box worlds for MiniMax H3
+
+- **Box World Planner:** a SketchUp-style 3D editor inside the node. Draw boxes, push and pull them, label them, keyframe boxes and the camera, and orbit, pan or centre the view from an outliner. It outputs the box-outline video, per-frame 2D boxes and the camera path as a SurfShot move.
+- **JiT-World LoRA Loader, JiT-World Conditioning (H3), JiT-World Block Sampler (H3):** render the planned world 17 frames at a time, with each block tied to its boxes, the first frame, the previous block and earlier blocks seen from a similar pose. Chain `world_state` to keep growing the same world.
+- **JiT-World Export Recording:** writes the plan in the official JiT-World renderer's recording format.
+- **Box World Guide Render (CSVR)** and **CSVR Guide Priority:** turn the same plan into a shaded, white-mesh, outline or depth guide video for LTX-2 guides or H3 reference-to-video, and weight that guide more strongly in early steps than in late ones.
+
+### Longer H3 video
+
+- **RH-H3 Infinite Convert Checkpoint:** converts the RH-H3 Infinite four-step student into a checkpoint ComfyUI's own loader reads.
+- **RH-H3 Sigmas:** the student's one-pass and two-pass schedules.
+- **H3 Window Anchor:** pulls each window's colour and texture statistics back to an anchor window, so long window-by-window videos don't drift.
+- **H3 Reference to Video (Budget):** the stock reference node with a budget that shrinks many references first, roughly halving DiT time with 9 images and 3 videos.
+
+### Speed
+
+- **RACE Cache (SGVE + RAIC):** skips whole model calls by extrapolating from the last two real ones, then corrects the accumulated error at the next real call. Works on any model.
+- **Spectral Tracing Sampler, Calibrate and Load Calibration:** start on a small latent and grow it only when this sample's fine detail is about to emerge, so smooth prompts stay small longer.
+- **Velocity Profile Scheduler:** places a handful of steps along an ease-in-out profile, which helps most at 4 to 6 steps.
+
+### Editing, seeds and new views
+
+- **RefKV Look-Ahead Edit:** text edits without masks for FLUX.2 Klein, Krea 2, Qwen-Image 2.1, FIBO 2 and Ideogram 4.6. The edit reads the source image's keys and values and is nudged back toward the source after a short look-ahead.
+- **SliderField Sweep Sampler:** renders a whole strength slider in one run and only computes the frames that reduce the uncertainty most.
+- **ReSeed Noise Init:** repairs the start noise for prompts with several subjects by copying each subject's strongest early patches to where the full prompt places it. It also has reference and audio-video modes.
+- **SurfShot Lift** and **GenMap Geometry (SurfShot):** SurfShot Lift puts what the video model invented back into 3D, so a second camera move can go further. GenMap Geometry is a one-pass depth and camera source for SurfShot and the planner. It needs the official `genmap` package, which is non-commercial and not bundled.
+
+### Updated nodes
+
+- **Loop Blocks 1.1.0:** `token_budget` loops only the busiest regions after a dense first round, and `carry` starts each step's loop where the previous step's loop ended.
+- **Splat VAE Decode 1.1.0:** `frame_scale` adds in-between video frames drawn as motion-moved Gaussian splats.
+- **SurfShot Reproject 1.2.0:** accepts SurfShot Lift output, fills holes from extra reference and supporting photos with colour matching, and adds a `source_map` output that shows which source filled each pixel.
+- **Krea 2 support:** Checkerboard Splat Sampler, Splat Tokens, CanvasDrift Sampler, RoSIE Encode and RoSIE Steer. Grouped Residual Cache also now keeps its block groups inside one block list.
 
 ## Notes
 
 - All nodes were tested end to end on small random-weight versions of the target models built from ComfyUI's own model code. That checks wiring, shapes and exact reductions, not image or audio quality on real checkpoints.
-- Full list of changes: `CHANGELOG.md`.
+- The JiT-World LoRA is published without a licence on its model card. GenMap's dense head is non-commercial. Neither is bundled with the pack.
+- Every node has a wiring diagram, a parameter table and an example workflow in `example_workflows/`.

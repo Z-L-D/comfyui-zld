@@ -24,7 +24,7 @@ The pack's version is `version` in `pyproject.toml`. Each node also has its own 
 
 ### Pack
 
-- Every node now carries its own version and update history (README badge, collapsible history, and `[vX]` at the end of the node's description in ComfyUI).
+- Every node now carries its own version and update history (README badge, collapsible history, the pack release named in each node's description, and the same pack release plus `[node vX]` at the end of the node's description in ComfyUI).
 - New `CHANGELOG.md` (this file); each node's history entries name the pack release that ships them.
 
 ## 1.0.0 (2026-12-15)

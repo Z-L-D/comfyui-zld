@@ -8,7 +8,7 @@ Guiders, samplers and helpers for LTX-2 and MiniMax H3 video generation, a MOSS-
 
 **Diagram key:** coloured wires follow ComfyUI's type colours (MODEL purple, CONDITIONING orange, LATENT pink, VAE red, IMAGE blue, MASK green, GUIDER teal, SAMPLER violet, SIGMAS slate, AUDIO cyan, ZLD_REFERENCE and ZLD_RECYCLER indigo, STRING brown). The ZLD node is the one with the green header. Dashed boxes, dashed wires and grey italic sockets are optional. Values shown in the node are the defaults. The diagrams follow your GitHub light or dark theme.
 
-**Versions:** every node shows its own version badge. Where a node has changed, **Update history** under its heading lists what changed, when, and in which pack release. The pack's version is in `pyproject.toml`; [CHANGELOG.md](CHANGELOG.md) lists each release.
+**Versions:** the grey badge under each node is that node's own version; where it has changed, **Update history** lists what changed and when. The pack release that first shipped a node is named at the end of its description. [CHANGELOG.md](CHANGELOG.md) lists each pack release.
 
 ## Contents
 
@@ -174,9 +174,9 @@ Guiders that change how the conditional and unconditional predictions are combin
 
 ### EMAG Guider
 
-<!--zld-tags--><img alt="v1.0.0" src="https://img.shields.io/badge/version-1.0.0-57606a?style=flat-square"><!--/zld-tags-->
+<!--zld-tags--><img alt="node v1.0.0" src="https://img.shields.io/badge/node%20version-1.0.0-57606a?style=flat-square"><!--/zld-tags-->
 
-`ZLD/sampling/guiders`. A drop-in replacement for CFGGuider. On each step it runs the model a second time with some attention layers swapped for an exponential moving average (EMA) of their earlier outputs. That gives a "hard negative" that is almost right, and the guider pushes the result away from it, which sharpens detail and suppresses small artifacts. On MiniMax H3 it hooks blocks 20, 25, 30 and 35 of the 50-block DiT, self-attention only.
+`ZLD/sampling/guiders`. A drop-in replacement for CFGGuider. On each step it runs the model a second time with some attention layers swapped for an exponential moving average (EMA) of their earlier outputs. That gives a "hard negative" that is almost right, and the guider pushes the result away from it, which sharpens detail and suppresses small artifacts. On MiniMax H3 it hooks blocks 20, 25, 30 and 35 of the 50-block DiT, self-attention only. <!--zld-tags-->Added before pack 1.0.0.<!--/zld-tags-->
 
 Based on [EMAG](https://arxiv.org/abs/2512.17303) (Yadav et al.). The official code is at [drkkgy/EMAG](https://github.com/drkkgy/EMAG). This implementation averages each attention block's output rather than the attention map, and perturbs four fixed layers rather than one adaptive layer.
 
@@ -208,9 +208,9 @@ Setting `paper_formula`, `fix_schedule` and `clean_uncond` all on, with `emag_sc
 
 ### EMAG + SyncCFG Hybrid Guider
 
-<!--zld-tags--><img alt="v1.0.0" src="https://img.shields.io/badge/version-1.0.0-57606a?style=flat-square"><!--/zld-tags-->
+<!--zld-tags--><img alt="node v1.0.0" src="https://img.shields.io/badge/node%20version-1.0.0-57606a?style=flat-square"><!--/zld-tags-->
 
-`ZLD/sampling/guiders`. EMAG combined with Harmony's synchronisation guidance for joint audio-video models (written for LTX-2). Video, audio and a sync term are guided separately. The sync term is projected so it only adds the part that isn't already in the quality guidance, which keeps lip and sound alignment from being traded away for sharpness.
+`ZLD/sampling/guiders`. EMAG combined with Harmony's synchronisation guidance for joint audio-video models (written for LTX-2). Video, audio and a sync term are guided separately. The sync term is projected so it only adds the part that isn't already in the quality guidance, which keeps lip and sound alignment from being traded away for sharpness. <!--zld-tags-->Added before pack 1.0.0.<!--/zld-tags-->
 
 Based on [EMAG](https://arxiv.org/abs/2512.17303) and [Harmony](https://arxiv.org/abs/2511.21579).
 
@@ -264,9 +264,9 @@ JRR costs 4 model calls per guided step (5 with `jrr_emag`). On H3 the branches 
 
 ### TrajCFG Guider
 
-<!--zld-tags--><img alt="v1.0.0" src="https://img.shields.io/badge/version-1.0.0-57606a?style=flat-square"><!--/zld-tags-->
+<!--zld-tags--><img alt="node v1.0.0" src="https://img.shields.io/badge/node%20version-1.0.0-57606a?style=flat-square"><!--/zld-tags-->
 
-`ZLD/sampling/guiders`. A drop-in replacement for CFGGuider that gives every latent site its own CFG scale. Each site is one channel vector of the latent: one position in one frame for video, one time step for audio. At each step it compares the guided velocity from the last two steps at every site. Where the direction kept turning, the sampler is still revising that region, so the site gets more guidance. Where the direction is steady, it gets less. No extra model calls: it reuses the cond and uncond predictions CFG already makes.
+`ZLD/sampling/guiders`. A drop-in replacement for CFGGuider that gives every latent site its own CFG scale. Each site is one channel vector of the latent: one position in one frame for video, one time step for audio. At each step it compares the guided velocity from the last two steps at every site. Where the direction kept turning, the sampler is still revising that region, so the site gets more guidance. Where the direction is steady, it gets less. No extra model calls: it reuses the cond and uncond predictions CFG already makes. <!--zld-tags-->Added before pack 1.0.0.<!--/zld-tags-->
 
 Based on [TrajCFG](https://arxiv.org/abs/2610.14153) (Liu et al., Kling team, 2026). The official code is at [jyliu-98/TrajCFG](https://github.com/jyliu-98/TrajCFG). Following the official LTX-2.3 script, video and audio keep separate histories in AV latents (LTX-2, H3).
 
@@ -291,9 +291,9 @@ Settings from the paper (cfg / min / max / rho_lo): LTX-2.3 5.0 / 4.0 / 9.0 / 0.
 
 ### MotionCFG Guider
 
-<!--zld-tags--><img alt="v1.0.0" src="https://img.shields.io/badge/version-1.0.0-57606a?style=flat-square"><!--/zld-tags-->
+<!--zld-tags--><img alt="node v1.0.0" src="https://img.shields.io/badge/node%20version-1.0.0-57606a?style=flat-square"><!--/zld-tags-->
 
-`ZLD/sampling/guiders`. Makes motion bigger and more decisive. For the first part of the schedule it guides away from a copy of the positive prompt whose motion words ("jumps", "spins", "pours") have had noise added to their embeddings. That negative is identical to the prompt except that the action is blurred, so the push sharpens exactly the motion. The rest of the run is ordinary CFG. Same cost as CFG: 2 model calls per step.
+`ZLD/sampling/guiders`. Makes motion bigger and more decisive. For the first part of the schedule it guides away from a copy of the positive prompt whose motion words ("jumps", "spins", "pours") have had noise added to their embeddings. That negative is identical to the prompt except that the action is blurred, so the push sharpens exactly the motion. The rest of the run is ordinary CFG. Same cost as CFG: 2 model calls per step. <!--zld-tags-->Added before pack 1.0.0.<!--/zld-tags-->
 
 Based on [MotionCFG](https://arxiv.org/abs/2603.14073) (Kim, Um and Ye, NeurIPS 2026). The paper's code is not released yet. The noise is added to the final text embeddings the DiT attends to, which is the paper's choice. On LTX-2 that is after the embeddings connector, on H3 after the token refiner, and on Wan, SD3 and Flux the T5 states.
 
@@ -328,9 +328,9 @@ The noise is drawn fresh each step from the sampler seed, so renders are reprodu
 
 ### Intermediate-Layer Text Encode + Guidance Guider
 
-<!--zld-tags--><img alt="v1.0.0" src="https://img.shields.io/badge/version-1.0.0-57606a?style=flat-square"><!--/zld-tags-->
+<!--zld-tags--><img alt="node v1.0.0" src="https://img.shields.io/badge/node%20version-1.0.0-57606a?style=flat-square"><!--/zld-tags-->
 
-`ZLD/conditioning` and `ZLD/sampling/guiders`. The final layer of an LLM text encoder sometimes drops concepts that an early layer still carries (a second object, a count, a colour). [Intermediate-layer guidance](https://arxiv.org/abs/2606.30262) adds the output of an early encoder block, passed through the encoder's final norm, to the normal prompt embedding for the early steps, then switches back to the plain prompt once the layout has formed. **Intermediate-Layer Text Encode** produces both conditionings. **Intermediate-Layer Guidance Guider** decides when to switch.
+`ZLD/conditioning` and `ZLD/sampling/guiders`. The final layer of an LLM text encoder sometimes drops concepts that an early layer still carries (a second object, a count, a colour). [Intermediate-layer guidance](https://arxiv.org/abs/2606.30262) adds the output of an early encoder block, passed through the encoder's final norm, to the normal prompt embedding for the early steps, then switches back to the plain prompt once the layout has formed. **Intermediate-Layer Text Encode** produces both conditionings. **Intermediate-Layer Guidance Guider** decides when to switch. <!--zld-tags-->Added before pack 1.0.0.<!--/zld-tags-->
 
 <img src="docs/diagrams/intermediate-layer-guidance.svg" alt="Intermediate-Layer Guidance wiring diagram" width="100%">
 
@@ -351,9 +351,9 @@ Works with encoders whose conditioning is a single layer's output (Qwen-Image 2.
 
 ### SoftPAG Guider (HeadHunter)
 
-<!--zld-tags--><img alt="v1.0.0" src="https://img.shields.io/badge/version-1.0.0-57606a?style=flat-square"><!--/zld-tags-->
+<!--zld-tags--><img alt="node v1.0.0" src="https://img.shields.io/badge/node%20version-1.0.0-57606a?style=flat-square"><!--/zld-tags-->
 
-`ZLD/sampling/guiders`. Perturbed-attention guidance per attention head, after [HeadHunter / SoftPAG](https://arxiv.org/abs/2506.10978). A third prediction is made with the chosen heads' self-attention pushed toward the identity map, and the guidance moves away from it: pred = u + cfg (c − u) + pag (c − c_perturbed). SoftPAG sets how far each head is pushed: A' = (1 − u) A + u I. Different heads control different things (structure, lighting, texture, style), which is why choosing heads beats perturbing whole layers.
+`ZLD/sampling/guiders`. Perturbed-attention guidance per attention head, after [HeadHunter / SoftPAG](https://arxiv.org/abs/2506.10978). A third prediction is made with the chosen heads' self-attention pushed toward the identity map, and the guidance moves away from it: pred = u + cfg (c − u) + pag (c − c_perturbed). SoftPAG sets how far each head is pushed: A' = (1 − u) A + u I. Different heads control different things (structure, lighting, texture, style), which is why choosing heads beats perturbing whole layers. <!--zld-tags-->Added before pack 1.0.0.<!--/zld-tags-->
 
 <img src="docs/diagrams/softpag-guider.svg" alt="SoftPAG Guider wiring diagram" width="100%">
 
@@ -371,9 +371,9 @@ Works with encoders whose conditioning is a single layer's output (Qwen-Image 2.
 
 ### HeadHunter Search
 
-<!--zld-tags--><img alt="v1.0.0" src="https://img.shields.io/badge/version-1.0.0-57606a?style=flat-square"><!--/zld-tags-->
+<!--zld-tags--><img alt="node v1.0.0" src="https://img.shields.io/badge/node%20version-1.0.0-57606a?style=flat-square"><!--/zld-tags-->
 
-`ZLD/utils`. Finds heads for SoftPAG. Following the paper's greedy search, it tries perturbing each candidate head (with the heads already chosen), runs a few short generations, scores them, and adds the best `top_k` heads per round. The result is a heads string to paste into SoftPAG Guider, plus a log of the scores.
+`ZLD/utils`. Finds heads for SoftPAG. Following the paper's greedy search, it tries perturbing each candidate head (with the heads already chosen), runs a few short generations, scores them, and adds the best `top_k` heads per round. The result is a heads string to paste into SoftPAG Guider, plus a log of the scores. <!--zld-tags-->Added before pack 1.0.0.<!--/zld-tags-->
 
 <img src="docs/diagrams/headhunter-search.svg" alt="HeadHunter Search wiring diagram" width="100%">
 
@@ -395,9 +395,9 @@ Cost is roughly layers × heads_per_layer × seeds × rounds short generations, 
 
 ### ERG Text Encode / Entropy Rectifying Guider (ERG)
 
-<!--zld-tags--><img alt="v1.0.0" src="https://img.shields.io/badge/version-1.0.0-57606a?style=flat-square"><!--/zld-tags-->
+<!--zld-tags--><img alt="node v1.0.0" src="https://img.shields.io/badge/node%20version-1.0.0-57606a?style=flat-square"><!--/zld-tags-->
 
-`ZLD/sampling/guiders` and `ZLD/conditioning`. [Entropy Rectifying Guidance](https://arxiv.org/abs/2504.13987) replaces the negative prompt with a "weak" version of the positive prediction: the same prompt with flattened (high-entropy) attention in some of the model's blocks, made by multiplying the attention logits by a small temperature τ. The output is weak + w (c − weak). ERG Text Encode makes the optional C-ERG input: the positive prompt encoded with flattened attention inside the text encoder.
+`ZLD/sampling/guiders` and `ZLD/conditioning`. [Entropy Rectifying Guidance](https://arxiv.org/abs/2504.13987) replaces the negative prompt with a "weak" version of the positive prediction: the same prompt with flattened (high-entropy) attention in some of the model's blocks, made by multiplying the attention logits by a small temperature τ. The output is weak + w (c − weak). ERG Text Encode makes the optional C-ERG input: the positive prompt encoded with flattened attention inside the text encoder. <!--zld-tags-->Added before pack 1.0.0.<!--/zld-tags-->
 
 <img src="docs/diagrams/erg-guider.svg" alt="ERG Guider wiring diagram" width="100%">
 
@@ -417,9 +417,9 @@ Cost is roughly layers × heads_per_layer × seeds × rounds short generations, 
 
 ### Mixture of Guidance (AudioMoG)
 
-<!--zld-tags--><img alt="v1.0.0" src="https://img.shields.io/badge/version-1.0.0-57606a?style=flat-square"><!--/zld-tags-->
+<!--zld-tags--><img alt="node v1.0.0" src="https://img.shields.io/badge/node%20version-1.0.0-57606a?style=flat-square"><!--/zld-tags-->
 
-`ZLD/sampling/guiders`. Mixes CFG with autoguidance, after [AudioMoG](https://arxiv.org/abs/2509.23727). Autoguidance uses a weaker model's prediction as the thing to guide away from. **HG** (hierarchical) builds a conditional and an unconditional autoguidance result and runs CFG between them: cag = bc + w1 (gc − bc), ucag = bu + w2 (gu − bu), pred = ucag + w3 (cag − ucag). **PG** (parallel) adds one autoguidance term to CFG: pred = gu + w1 (gc − gu) + w2 (gc − bc).
+`ZLD/sampling/guiders`. Mixes CFG with autoguidance, after [AudioMoG](https://arxiv.org/abs/2509.23727). Autoguidance uses a weaker model's prediction as the thing to guide away from. **HG** (hierarchical) builds a conditional and an unconditional autoguidance result and runs CFG between them: cag = bc + w1 (gc − bc), ucag = bu + w2 (gu − bu), pred = ucag + w3 (cag − ucag). **PG** (parallel) adds one autoguidance term to CFG: pred = gu + w1 (gc − gu) + w2 (gc − bc). <!--zld-tags-->Added before pack 1.0.0.<!--/zld-tags-->
 
 <img src="docs/diagrams/mixture-of-guidance.svg" alt="Mixture of Guidance wiring diagram" width="100%">
 
@@ -440,9 +440,9 @@ The paper halves the number of steps to keep the cost equal to CFG.
 
 ### ZeResFDG Guider (CADE 2.5)
 
-<!--zld-tags--><img alt="v1.0.0" src="https://img.shields.io/badge/version-1.0.0-57606a?style=flat-square"><!--/zld-tags-->
+<!--zld-tags--><img alt="node v1.0.0" src="https://img.shields.io/badge/node%20version-1.0.0-57606a?style=flat-square"><!--/zld-tags-->
 
-`ZLD/sampling/guiders`. Frequency-decoupled guidance for flow models, after [CADE 2.5 / ZeResFDG](https://arxiv.org/abs/2510.12954). The guidance (c − u) is split into low and high spatial frequencies with a small Gaussian blur and the two parts get different weights. An EMA of the high-frequency share switches between a CFG-Zero style mode (low share) and a rescaled mode (high share), and a quantile clamp (QSilk) trims extreme values. Everything is done on the velocity, per stream for audio-video latents, with a 1-D blur on audio.
+`ZLD/sampling/guiders`. Frequency-decoupled guidance for flow models, after [CADE 2.5 / ZeResFDG](https://arxiv.org/abs/2510.12954). The guidance (c − u) is split into low and high spatial frequencies with a small Gaussian blur and the two parts get different weights. An EMA of the high-frequency share switches between a CFG-Zero style mode (low share) and a rescaled mode (high share), and a quantile clamp (QSilk) trims extreme values. Everything is done on the velocity, per stream for audio-video latents, with a 1-D blur on audio. <!--zld-tags-->Added before pack 1.0.0.<!--/zld-tags-->
 
 <img src="docs/diagrams/zeresfdg-guider.svg" alt="ZeResFDG Guider wiring diagram" width="100%">
 
@@ -465,9 +465,9 @@ RescaleFDG with both weights 1.0, rescale 0 and no clamp equals CFG.
 
 ### VMG Calibrate / Load CFG Schedule / CFG Guider (Variance-Matched)
 
-<!--zld-tags--><img alt="v1.0.0" src="https://img.shields.io/badge/version-1.0.0-57606a?style=flat-square"><!--/zld-tags-->
+<!--zld-tags--><img alt="node v1.0.0" src="https://img.shields.io/badge/node%20version-1.0.0-57606a?style=flat-square"><!--/zld-tags-->
 
-`ZLD/sampling/guiders`. Picks the CFG scale from data instead of by hand, after [Guidance as Variance Matching](https://arxiv.org/abs/2611.34801). The paper shows that, at the scales used in practice, guidance makes the posterior-mean prediction worse but restores its variance: the model's x0 predictions have less variance than real data, and the right scale is the one that gives the guided prediction the data's variance. That is a quadratic in w with a closed-form root. Without tuning it recovered the hand-picked scales of eleven models, and per noise level it gave a schedule users preferred to hand-made ones on SD3.5-Medium.
+`ZLD/sampling/guiders`. Picks the CFG scale from data instead of by hand, after [Guidance as Variance Matching](https://arxiv.org/abs/2611.34801). The paper shows that, at the scales used in practice, guidance makes the posterior-mean prediction worse but restores its variance: the model's x0 predictions have less variance than real data, and the right scale is the one that gives the guided prediction the data's variance. That is a quadratic in w with a closed-form root. Without tuning it recovered the hand-picked scales of eleven models, and per noise level it gave a schedule users preferred to hand-made ones on SD3.5-Medium. <!--zld-tags-->Added before pack 1.0.0.<!--/zld-tags-->
 
 **VMG Calibrate** takes a batch of VAE-encoded **real** images (or videos) at your generation resolution, and the sigma schedule you sample with. At each noise level it noises the images, gets the conditional and unconditional x0 predictions D1 and D0, and solves a·w² − 2b·w + c = 0 with a = Var[D1 − D0], b = Var[D0] − Cov(D0, D1), c = Var[D0] − Var[x0] (Algorithm 1). It returns the per-level schedule, the single constant scale (Eq. 21, from the level-averaged coefficients) and a text report. In ComfyUI terms the w it finds is the `cfg` value. With `save_name` set, the fit goes to `output/zld_vmg/<name>.json`, and **Load CFG Schedule** reads it back later, so calibration runs once per model, resolution and schedule.
 
@@ -509,9 +509,9 @@ The report lists w per noise level and marks levels with no real root (`[*]`, wh
 
 ### Apply CFG Schedule to Guider
 
-<!--zld-tags--><img alt="ZLD original" src="https://img.shields.io/badge/ZLD-original-7b3fe4?style=flat-square"> <img alt="v1.0.0" src="https://img.shields.io/badge/version-1.0.0-57606a?style=flat-square"><!--/zld-tags-->
+<!--zld-tags--><img alt="ZLD original" src="https://img.shields.io/badge/ZLD-original-7b3fe4?style=flat-square"> <img alt="node v1.0.0" src="https://img.shields.io/badge/node%20version-1.0.0-57606a?style=flat-square"><!--/zld-tags-->
 
-`ZLD/sampling/guiders`. Puts a VMG schedule on any CFG-based guider. It returns a copy of the guider whose `cfg` is replaced at every model call by the schedule's value at that σ, so the guider's own method (EMAG's perturbation, TrajCFG's direction and so on) runs unchanged on top of the fitted scale. With a flat schedule the output equals the guider at that cfg exactly. Options as in the table above.
+`ZLD/sampling/guiders`. Puts a VMG schedule on any CFG-based guider. It returns a copy of the guider whose `cfg` is replaced at every model call by the schedule's value at that σ, so the guider's own method (EMAG's perturbation, TrajCFG's direction and so on) runs unchanged on top of the fitted scale. With a flat schedule the output equals the guider at that cfg exactly. Options as in the table above. <!--zld-tags-->Added before pack 1.0.0.<!--/zld-tags-->
 
 <img src="docs/diagrams/apply-cfg-schedule.svg" alt="Apply CFG Schedule to Guider wiring diagram" width="100%">
 
@@ -527,9 +527,9 @@ The report lists w per noise level and marks levels with no real root (`[*]`, wh
 
 ### Late Activation Guider
 
-<!--zld-tags--><img alt="v1.0.0" src="https://img.shields.io/badge/version-1.0.0-57606a?style=flat-square"><!--/zld-tags-->
+<!--zld-tags--><img alt="node v1.0.0" src="https://img.shields.io/badge/node%20version-1.0.0-57606a?style=flat-square"><!--/zld-tags-->
 
-`ZLD/sampling/guiders`. Runs the **base** model for the first, high-noise steps and the **tuned** model (an RL-tuned checkpoint, or the base with a LoRA) after, after [Late Activation](https://arxiv.org/abs/2612.02142). RL tuning makes images score higher but collapses their variety, and the paper traces most of that collapse to the first few steps, where layout is decided. Letting the base model decide the layout keeps its variety while the tuned model still sets most of the look: on SD3.5-M with 40 steps, switching at t = 0.96 (the first 5 steps on base) kept 96% of the reward gain with 25% more diversity. The same works for style LoRAs that flatten composition.
+`ZLD/sampling/guiders`. Runs the **base** model for the first, high-noise steps and the **tuned** model (an RL-tuned checkpoint, or the base with a LoRA) after, after [Late Activation](https://arxiv.org/abs/2612.02142). RL tuning makes images score higher but collapses their variety, and the paper traces most of that collapse to the first few steps, where layout is decided. Letting the base model decide the layout keeps its variety while the tuned model still sets most of the look: on SD3.5-M with 40 steps, switching at t = 0.96 (the first 5 steps on base) kept 96% of the reward gain with 25% more diversity. The same works for style LoRAs that flatten composition. <!--zld-tags-->Added before pack 1.0.0.<!--/zld-tags-->
 
 <img src="docs/diagrams/late-activation-guider.svg" alt="Late Activation Guider wiring diagram" width="100%">
 
@@ -552,9 +552,9 @@ The console says how many steps run on each model. When base and tuned share wei
 
 ### Ranged Guider
 
-<!--zld-tags--><img alt="ZLD original" src="https://img.shields.io/badge/ZLD-original-7b3fe4?style=flat-square"> <img alt="v1.0.0" src="https://img.shields.io/badge/version-1.0.0-57606a?style=flat-square"><!--/zld-tags-->
+<!--zld-tags--><img alt="ZLD original" src="https://img.shields.io/badge/ZLD-original-7b3fe4?style=flat-square"> <img alt="node v1.0.0" src="https://img.shields.io/badge/node%20version-1.0.0-57606a?style=flat-square"><!--/zld-tags-->
 
-The Ranged Guider needs a ComfyUI build with growing inputs (Autogrow, late 2025 or newer); on older builds the rest of the pack still loads and the console says the Ranged Guider was skipped.
+The Ranged Guider needs a ComfyUI build with growing inputs (Autogrow, late 2025 or newer); on older builds the rest of the pack still loads and the console says the Ranged Guider was skipped. <!--zld-tags-->Added before pack 1.0.0.<!--/zld-tags-->
 
 `ZLD/sampling/guiders`. Hands each part of the run to a different guider: for example EMAG for the structure steps, SoftPAG in the middle and a low-CFG guider for the last steps. Connect a guider to `guider_1` and a `guider_2` input appears under it; every connected guider adds the next input, up to 100. Disconnecting one closes the gap and the guiders below move up (this is ComfyUI's own growing-input mechanism, the one the MiniMax H3 Reference to Video node uses for its images). The node outputs one GUIDER for SamplerCustomAdvanced.
 
@@ -585,9 +585,9 @@ Samplers, solvers and SAMPLER wrappers. They work with any guider unless noted.
 
 ### SA-RF-Solver Sampler
 
-<!--zld-tags--><img alt="v1.0.0" src="https://img.shields.io/badge/version-1.0.0-57606a?style=flat-square"><!--/zld-tags-->
+<!--zld-tags--><img alt="node v1.0.0" src="https://img.shields.io/badge/node%20version-1.0.0-57606a?style=flat-square"><!--/zld-tags-->
 
-`ZLD/sampling/solvers`. A stochastic sampler for rectified-flow models (LTX-2, H3, Flux, SD3, Wan). Each step predicts the clean image, then re-noises it with a mix of the predicted noise and fresh noise (DDIM-η for flow models). Use it as the `sampler` input of SamplerCustomAdvanced.
+`ZLD/sampling/solvers`. A stochastic sampler for rectified-flow models (LTX-2, H3, Flux, SD3, Wan). Each step predicts the clean image, then re-noises it with a mix of the predicted noise and fresh noise (DDIM-η for flow models). Use it as the `sampler` input of SamplerCustomAdvanced. <!--zld-tags-->Added before pack 1.0.0.<!--/zld-tags-->
 
 <img src="docs/diagrams/sa-rf-solver.svg" alt="SA-RF-Solver Sampler wiring diagram" width="100%">
 
@@ -605,9 +605,9 @@ Samplers, solvers and SAMPLER wrappers. They work with any guider unless noted.
 
 ### RF-Solver Sampler
 
-<!--zld-tags--><img alt="v1.0.0" src="https://img.shields.io/badge/version-1.0.0-57606a?style=flat-square"><!--/zld-tags-->
+<!--zld-tags--><img alt="node v1.0.0" src="https://img.shields.io/badge/node%20version-1.0.0-57606a?style=flat-square"><!--/zld-tags-->
 
-`ZLD/sampling/solvers`. A pure deterministic ODE sampler for rectified flow. Use it when you need exact reproducibility or inversion. For best quality on LTX-2, use SA-RF-Solver with eta 1.0. Based on [RF-Solver](https://arxiv.org/abs/2411.04746).
+`ZLD/sampling/solvers`. A pure deterministic ODE sampler for rectified flow. Use it when you need exact reproducibility or inversion. For best quality on LTX-2, use SA-RF-Solver with eta 1.0. Based on [RF-Solver](https://arxiv.org/abs/2411.04746). <!--zld-tags-->Added before pack 1.0.0.<!--/zld-tags-->
 
 <img src="docs/diagrams/rf-solver.svg" alt="RF-Solver Sampler wiring diagram" width="100%">
 
@@ -625,9 +625,9 @@ These four nodes take any SAMPLER (KSamplerSelect, SA-RF-Solver, ...) and return
 
 #### Temperature Sampler (TSR + VCTS)
 
-<!--zld-tags--><img alt="v1.0.0" src="https://img.shields.io/badge/version-1.0.0-57606a?style=flat-square"><!--/zld-tags-->
+<!--zld-tags--><img alt="node v1.0.0" src="https://img.shields.io/badge/node%20version-1.0.0-57606a?style=flat-square"><!--/zld-tags-->
 
-`ZLD/sampling/samplers`. Two "temperature" knobs for flow models, at no extra cost. **TSR** ([Temporal Score Rescaling](https://arxiv.org/abs/2510.01184)) rescales each step's prediction by a noise-dependent factor, which trades between sharper, cleaner output and more varied output. **VCTS** ([variance-corrective temperature](https://arxiv.org/abs/2607.10853)) samples the early steps at a lower temperature by querying the model at a shifted noise level, which makes the layout more decisive without the over-saturation a plain score scale gives. Both are written in x0 form here, so they work with any sampler and any guider.
+`ZLD/sampling/samplers`. Two "temperature" knobs for flow models, at no extra cost. **TSR** ([Temporal Score Rescaling](https://arxiv.org/abs/2510.01184)) rescales each step's prediction by a noise-dependent factor, which trades between sharper, cleaner output and more varied output. **VCTS** ([variance-corrective temperature](https://arxiv.org/abs/2607.10853)) samples the early steps at a lower temperature by querying the model at a shifted noise level, which makes the layout more decisive without the over-saturation a plain score scale gives. Both are written in x0 form here, so they work with any sampler and any guider. <!--zld-tags-->Added before pack 1.0.0.<!--/zld-tags-->
 
 <img src="docs/diagrams/temperature-sampler.svg" alt="Temperature Sampler wiring diagram" width="100%">
 
@@ -645,9 +645,9 @@ These four nodes take any SAMPLER (KSamplerSelect, SA-RF-Solver, ...) and return
 
 #### DiFA Sampler
 
-<!--zld-tags--><img alt="v1.0.0" src="https://img.shields.io/badge/version-1.0.0-57606a?style=flat-square"><!--/zld-tags-->
+<!--zld-tags--><img alt="node v1.0.0" src="https://img.shields.io/badge/node%20version-1.0.0-57606a?style=flat-square"><!--/zld-tags-->
 
-`ZLD/sampling/samplers`. [DiFA](https://arxiv.org/abs/2607.17972) refines each step's x0 prediction using a consensus of the last few x0 predictions. Where the current prediction agrees with that history it is left alone. Where history consistently shows detail the current step lost, the detail is pushed back in. It costs no extra model calls. This is the paper's core method, not the extra tricks in the authors' v0.3 code.
+`ZLD/sampling/samplers`. [DiFA](https://arxiv.org/abs/2607.17972) refines each step's x0 prediction using a consensus of the last few x0 predictions. Where the current prediction agrees with that history it is left alone. Where history consistently shows detail the current step lost, the detail is pushed back in. It costs no extra model calls. This is the paper's core method, not the extra tricks in the authors' v0.3 code. <!--zld-tags-->Added before pack 1.0.0.<!--/zld-tags-->
 
 <img src="docs/diagrams/difa-sampler.svg" alt="DiFA Sampler wiring diagram" width="100%">
 
@@ -664,9 +664,9 @@ These four nodes take any SAMPLER (KSamplerSelect, SA-RF-Solver, ...) and return
 
 #### Noise Shaping Sampler (Seed Shaping + NLG)
 
-<!--zld-tags--><img alt="v1.0.0" src="https://img.shields.io/badge/version-1.0.0-57606a?style=flat-square"><!--/zld-tags-->
+<!--zld-tags--><img alt="node v1.0.0" src="https://img.shields.io/badge/node%20version-1.0.0-57606a?style=flat-square"><!--/zld-tags-->
 
-`ZLD/sampling/samplers`. Improves the starting noise before sampling begins, so the seed already "leans toward" the prompt. **Seed shaping** ([Prompt-residual seed shaping](https://arxiv.org/abs/2511.07756)) probes the model once at high noise with and without the prompt, adds the part of the difference that is orthogonal to the noise, and renormalises it so it still looks like Gaussian noise. **NLG** ([Noise-Level Guidance](https://arxiv.org/abs/2509.13936)) repeats a similar step several times. It needs a guider with a positive and a negative (CFGGuider or any ZLD guider).
+`ZLD/sampling/samplers`. Improves the starting noise before sampling begins, so the seed already "leans toward" the prompt. **Seed shaping** ([Prompt-residual seed shaping](https://arxiv.org/abs/2511.07756)) probes the model once at high noise with and without the prompt, adds the part of the difference that is orthogonal to the noise, and renormalises it so it still looks like Gaussian noise. **NLG** ([Noise-Level Guidance](https://arxiv.org/abs/2509.13936)) repeats a similar step several times. It needs a guider with a positive and a negative (CFGGuider or any ZLD guider). <!--zld-tags-->Added before pack 1.0.0.<!--/zld-tags-->
 
 <img src="docs/diagrams/noise-shaping-sampler.svg" alt="Noise Shaping Sampler wiring diagram" width="100%">
 
@@ -683,9 +683,9 @@ These four nodes take any SAMPLER (KSamplerSelect, SA-RF-Solver, ...) and return
 
 #### Seed Pruning Sampler (PSP / TTSnap)
 
-<!--zld-tags--><img alt="v1.0.0" src="https://img.shields.io/badge/version-1.0.0-57606a?style=flat-square"><!--/zld-tags-->
+<!--zld-tags--><img alt="node v1.0.0" src="https://img.shields.io/badge/node%20version-1.0.0-57606a?style=flat-square"><!--/zld-tags-->
 
-`ZLD/sampling/samplers`. Tries several seeds and keeps only the promising ones as sampling goes on. Every candidate runs to the first prune point, is scored on its x0 preview, and the bottom half is dropped. The survivors continue to the next prune point, and so on, until one remains. [Progressive Seed Pruning](https://arxiv.org/abs/2607.21591) prunes at 25% and 50% of the steps. [TTSnap](https://arxiv.org/abs/2511.22242) prunes every 20%. Candidates run one after another, so memory use is the same as a single run. Candidate 0 always uses the workflow's own noise, so with `candidates` 1 the output equals a normal run.
+`ZLD/sampling/samplers`. Tries several seeds and keeps only the promising ones as sampling goes on. Every candidate runs to the first prune point, is scored on its x0 preview, and the bottom half is dropped. The survivors continue to the next prune point, and so on, until one remains. [Progressive Seed Pruning](https://arxiv.org/abs/2607.21591) prunes at 25% and 50% of the steps. [TTSnap](https://arxiv.org/abs/2511.22242) prunes every 20%. Candidates run one after another, so memory use is the same as a single run. Candidate 0 always uses the workflow's own noise, so with `candidates` 1 the output equals a normal run. <!--zld-tags-->Added before pack 1.0.0.<!--/zld-tags-->
 
 <img src="docs/diagrams/seed-pruning-sampler.svg" alt="Seed Pruning Sampler wiring diagram" width="100%">
 
@@ -711,9 +711,9 @@ The scorers here are simple local stand-ins for the reward models used in the pa
 
 ### Sampler Look-Ahead / Look-Back
 
-<!--zld-tags--><img alt="v1.0.0" src="https://img.shields.io/badge/version-1.0.0-57606a?style=flat-square"><!--/zld-tags-->
+<!--zld-tags--><img alt="node v1.0.0" src="https://img.shields.io/badge/node%20version-1.0.0-57606a?style=flat-square"><!--/zld-tags-->
 
-`ZLD/sampling/solvers`. An Euler flow sampler that smooths the latent path at no extra cost, after [Look-Ahead and Look-Back Flows](https://arxiv.org/abs/2602.09449). **Look-back** evaluates the velocity at a point pulled slightly toward an exponential moving average of earlier latents and applies it to the current latent. **Look-ahead** shortens a step to γ times its length where the path bends. The paper measures the bend with a second-order term that is always zero for plain Euler steps, so here the bend is the change of velocity between steps divided by the change of latent.
+`ZLD/sampling/solvers`. An Euler flow sampler that smooths the latent path at no extra cost, after [Look-Ahead and Look-Back Flows](https://arxiv.org/abs/2602.09449). **Look-back** evaluates the velocity at a point pulled slightly toward an exponential moving average of earlier latents and applies it to the current latent. **Look-ahead** shortens a step to γ times its length where the path bends. The paper measures the bend with a second-order term that is always zero for plain Euler steps, so here the bend is the change of velocity between steps divided by the change of latent. <!--zld-tags-->Added before pack 1.0.0.<!--/zld-tags-->
 
 <img src="docs/diagrams/lookahead-lookback.svg" alt="Sampler Look-Ahead / Look-Back wiring diagram" width="100%">
 
@@ -732,9 +732,9 @@ With both switches off it is plain Euler.
 
 ### Sampler Secant Teleport
 
-<!--zld-tags--><img alt="ZLD original" src="https://img.shields.io/badge/ZLD-original-7b3fe4?style=flat-square"> <img alt="v1.0.0" src="https://img.shields.io/badge/version-1.0.0-57606a?style=flat-square"><!--/zld-tags-->
+<!--zld-tags--><img alt="ZLD original" src="https://img.shields.io/badge/ZLD-original-7b3fe4?style=flat-square"> <img alt="node v1.0.0" src="https://img.shields.io/badge/node%20version-1.0.0-57606a?style=flat-square"><!--/zld-tags-->
 
-`ZLD/sampling/solvers`. A ZLD method that works with any model. The probability-flow ODE in ComfyUI's convention is dx/dσ = (x − D(x))/σ, where D is the denoiser. If D were affine in x, as it is exactly for Gaussian data ([Wang & Vastola](https://arxiv.org/abs/2311.10892), [extended](https://arxiv.org/abs/2412.09726)), the ODE could be solved in closed form and jumped over in one go. This sampler fits a low-rank affine model of D from the last few real model calls: D(x) ≈ D_k + G Uᵀ(x − x_k), where U spans the recent changes in x. It is a multi-secant, Broyden-style fit, like [Free Hunch](https://arxiv.org/abs/2410.11149)'s secant covariance updates. In log-σ the model gives a linear ODE with constant coefficients, which is integrated exactly with one small matrix exponential. That gives a jump over several schedule steps. Off the fitted directions the jump is the exact DDIM move for a fixed x0. The landing point is then evaluated for real, a call the next step needs anyway. If the real output differs from the fitted model by more than `tolerance`, the jump is rolled back, a plain Euler step is taken instead and the span is halved. Otherwise the span grows. A rejected landing still goes into the fit.
+`ZLD/sampling/solvers`. A ZLD method that works with any model. The probability-flow ODE in ComfyUI's convention is dx/dσ = (x − D(x))/σ, where D is the denoiser. If D were affine in x, as it is exactly for Gaussian data ([Wang & Vastola](https://arxiv.org/abs/2311.10892), [extended](https://arxiv.org/abs/2412.09726)), the ODE could be solved in closed form and jumped over in one go. This sampler fits a low-rank affine model of D from the last few real model calls: D(x) ≈ D_k + G Uᵀ(x − x_k), where U spans the recent changes in x. It is a multi-secant, Broyden-style fit, like [Free Hunch](https://arxiv.org/abs/2410.11149)'s secant covariance updates. In log-σ the model gives a linear ODE with constant coefficients, which is integrated exactly with one small matrix exponential. That gives a jump over several schedule steps. Off the fitted directions the jump is the exact DDIM move for a fixed x0. The landing point is then evaluated for real, a call the next step needs anyway. If the real output differs from the fitted model by more than `tolerance`, the jump is rolled back, a plain Euler step is taken instead and the span is halved. Otherwise the span grows. A rejected landing still goes into the fit. <!--zld-tags-->Added before pack 1.0.0.<!--/zld-tags-->
 
 <img src="docs/diagrams/secant-teleport.svg" alt="Sampler Secant Teleport wiring diagram" width="100%">
 
@@ -761,9 +761,9 @@ With max_span 1 it is exactly Euler. Previews and callbacks fire only for real m
 
 ### Sampler CAT-Flow
 
-<!--zld-tags--><img alt="v1.0.0" src="https://img.shields.io/badge/version-1.0.0-57606a?style=flat-square"><!--/zld-tags-->
+<!--zld-tags--><img alt="node v1.0.0" src="https://img.shields.io/badge/node%20version-1.0.0-57606a?style=flat-square"><!--/zld-tags-->
 
-`ZLD/sampling/solvers`. [CAT-Flow](https://arxiv.org/abs/2609.01746) (curvature-adaptive steps for flow matching) is a training-free way to pick step sizes on the fly with no extra model calls. It is here as the fair baseline for Secant Teleport: both cut model calls, so compare them at an equal call count. In flow time t = 1 − σ with velocity u = −(x − D)/σ, it takes plain Euler steps of size:
+`ZLD/sampling/solvers`. [CAT-Flow](https://arxiv.org/abs/2609.01746) (curvature-adaptive steps for flow matching) is a training-free way to pick step sizes on the fly with no extra model calls. It is here as the fair baseline for Secant Teleport: both cut model calls, so compare them at an equal call count. In flow time t = 1 − σ with velocity u = −(x − D)/σ, it takes plain Euler steps of size: <!--zld-tags-->Added before pack 1.0.0.<!--/zld-tags-->
 
 - **CAT-OT** (Alg. 1): dt = λ / ‖(u_k − u_{k−1}) / dt_{k−1}‖
 - **CAT-OV** (Alg. 2): dt = λ / √‖m₂ − m₁²‖, with running moments m₁ ← βm₁ + (1−β)(1−t)u and m₂ ← βm₂ + (1−β)((1−t)u)²
@@ -789,9 +789,9 @@ On a perfectly straight flow it lands on the clean target exactly in 3–4 calls
 
 ### X0 Lift Sampler
 
-<!--zld-tags--><img alt="v1.0.0" src="https://img.shields.io/badge/version-1.0.0-57606a?style=flat-square"><!--/zld-tags-->
+<!--zld-tags--><img alt="node v1.0.0" src="https://img.shields.io/badge/node%20version-1.0.0-57606a?style=flat-square"><!--/zld-tags-->
 
-`ZLD/sampling/samplers`. Two-stage high resolution, after [H3 SelfLift](https://github.com/Rinclewoo/ComfyUI-H3-SelfLift-DualStage). The run starts on the low-resolution latent. At `split_step`, the predicted x0 is enlarged and re-noised to the split sigma, and the run finishes at full resolution. SelfLift re-noises with fresh noise. Here the default `splat` mode enlarges the run's **own** noise with [Splat Resample](#splat-resample-latent)'s integral noise, so it stays white and the trajectory continues instead of restarting. x0 is enlarged with the EWA filter, a latent upscale model (H3, LTX-2) or an image upscale model through the VAE. Replaces SamplerCustomAdvanced; outputs the final and the low-resolution latent. Check: at scale 1 the lift reproduces the state exactly.
+`ZLD/sampling/samplers`. Two-stage high resolution, after [H3 SelfLift](https://github.com/Rinclewoo/ComfyUI-H3-SelfLift-DualStage). The run starts on the low-resolution latent. At `split_step`, the predicted x0 is enlarged and re-noised to the split sigma, and the run finishes at full resolution. SelfLift re-noises with fresh noise. Here the default `splat` mode enlarges the run's **own** noise with [Splat Resample](#splat-resample-latent)'s integral noise, so it stays white and the trajectory continues instead of restarting. x0 is enlarged with the EWA filter, a latent upscale model (H3, LTX-2) or an image upscale model through the VAE. Replaces SamplerCustomAdvanced; outputs the final and the low-resolution latent. Check: at scale 1 the lift reproduces the state exactly. <!--zld-tags-->Added in pack 1.0.0.<!--/zld-tags-->
 
 <img src="docs/diagrams/x0-lift-sampler.svg" alt="X0 Lift Sampler wiring diagram" width="100%">
 
@@ -816,9 +816,9 @@ On a perfectly straight flow it lands on the clean target exactly in 3–4 calls
 
 ### Progressive Canvas Sampler
 
-<!--zld-tags--><img alt="ZLD original" src="https://img.shields.io/badge/ZLD-original-7b3fe4?style=flat-square"> <img alt="v1.0.0" src="https://img.shields.io/badge/version-1.0.0-57606a?style=flat-square"><!--/zld-tags-->
+<!--zld-tags--><img alt="ZLD original" src="https://img.shields.io/badge/ZLD-original-7b3fe4?style=flat-square"> <img alt="node v1.0.0" src="https://img.shields.io/badge/node%20version-1.0.0-57606a?style=flat-square"><!--/zld-tags-->
 
-`ZLD/sampling/samplers`. Grows the canvas during one run (1× → 2× → 4×) at the steps given by `plan`. Each lift is an x0 lift as above. Each larger stage is **anchored** to its parent: where its low band drifts from the parent's enlarged x0 by more than `anchor_tolerance` (in channel spread), the excess is pulled back. That is CanvasDrift's parent check done in latent space, so composition set at low resolution survives the high-resolution steps. An optional `top_guider` runs the largest stage, for example with lower cfg. Image and video latents.
+`ZLD/sampling/samplers`. Grows the canvas during one run (1× → 2× → 4×) at the steps given by `plan`. Each lift is an x0 lift as above. Each larger stage is **anchored** to its parent: where its low band drifts from the parent's enlarged x0 by more than `anchor_tolerance` (in channel spread), the excess is pulled back. That is CanvasDrift's parent check done in latent space, so composition set at low resolution survives the high-resolution steps. An optional `top_guider` runs the largest stage, for example with lower cfg. Image and video latents. <!--zld-tags-->Added in pack 1.0.0.<!--/zld-tags-->
 
 <img src="docs/diagrams/progressive-canvas-sampler.svg" alt="Progressive Canvas Sampler wiring diagram" width="100%">
 
@@ -842,9 +842,9 @@ On a perfectly straight flow it lands on the clean target exactly in 3–4 calls
 
 ### CanvasDrift Sampler
 
-<!--zld-tags--><img alt="v1.1.0" src="https://img.shields.io/badge/version-1.1.0-57606a?style=flat-square"><details><summary>Update history</summary><ul><li><b>1.1.0</b> (pack 1.1.0, 2026-12-15): Krea 2 support (one-frame video latents are handled).</li></ul></details><!--/zld-tags-->
+<!--zld-tags--><img alt="node v1.1.0" src="https://img.shields.io/badge/node%20version-1.1.0-57606a?style=flat-square"><details><summary>Update history</summary><ul><li><b>1.1.0</b> (2026-12-15): Krea 2 support (one-frame video latents are handled).</li></ul></details><!--/zld-tags-->
 
-`ZLD/sampling/samplers`. High resolution for image models, after [CanvasDrift](https://arxiv.org/abs/2612.06508): meant for Qwen-Image 2.1, MOSS and FIBO 2 (also FLUX.2 Klein, Z-Image and Krea 2, whose one-frame video-style latents are handled). Each step makes:
+`ZLD/sampling/samplers`. High resolution for image models, after [CanvasDrift](https://arxiv.org/abs/2612.06508): meant for Qwen-Image 2.1, MOSS and FIBO 2 (also FLUX.2 Klein, Z-Image and Krea 2, whose one-frame video-style latents are handled). Each step makes: <!--zld-tags-->Added in pack 1.0.0.<!--/zld-tags-->
 
 1. a **coarse proposal**: the whole canvas, down-sampled to the base size, in one guided call;
 2. **fine proposals**: base-size tiles over the canvas, sine-window blended;
@@ -872,9 +872,9 @@ The canvas grows by the plan. The paper checks with early-block features; this v
 
 ### SliderField Sweep Sampler
 
-<!--zld-tags--><img alt="NEW in 1.1.0" src="https://img.shields.io/badge/NEW-1.1.0-2ea043?style=flat-square"> <img alt="v1.0.0" src="https://img.shields.io/badge/version-1.0.0-57606a?style=flat-square"><!--/zld-tags-->
+<!--zld-tags--><img alt="NEW" src="https://img.shields.io/badge/NEW-2ea043?style=flat-square"> <img alt="node v1.0.0" src="https://img.shields.io/badge/node%20version-1.0.0-57606a?style=flat-square"><!--/zld-tags-->
 
-`ZLD/sampling/samplers`. Renders a whole slider in one run, after [SliderField](https://arxiv.org/abs/2612.22682). A slider is N frames from one seed at evenly spaced strengths: a blend from one prompt to another, or a CFG ramp. Sampling every frame separately costs N runs. Here all frames are sampled together, step by step. At each step the model runs only on the frames a Gaussian random field over (strength, step) says will reduce the uncertainty most; the two end frames always run. The field is refitted online by restricted maximum likelihood, and the frames that were skipped get their model output by kriging from the ones that ran. Strength is warped by arc length, so frames bunch where the output changes fastest.
+`ZLD/sampling/samplers`. Renders a whole slider in one run, after [SliderField](https://arxiv.org/abs/2612.22682). A slider is N frames from one seed at evenly spaced strengths: a blend from one prompt to another, or a CFG ramp. Sampling every frame separately costs N runs. Here all frames are sampled together, step by step. At each step the model runs only on the frames a Gaussian random field over (strength, step) says will reduce the uncertainty most; the two end frames always run. The field is refitted online by restricted maximum likelihood, and the frames that were skipped get their model output by kriging from the ones that ran. Strength is warped by arc length, so frames bunch where the output changes fastest. <!--zld-tags-->Added in pack 1.1.0.<!--/zld-tags-->
 
 There is no official code; this follows the paper. Its exact grids for the kernel search are not all given, so the lengthscale, smoothness and family grids are our choices and are listed at the top of `sliderfield.py`. Every frame starts from the same noise. Qwen-Image 2.1 runs with its prefix cache off (each frame has its own prompt). MiniMax H3 and other AV latents work. Checks, tiny random models only: at budget 1.0 the output equals separate runs exactly; kriging reproduces an affine field to 1e-15; at a 40% budget the frames are closer to separate runs than a straight blend of the two end frames on Krea 2, FIBO 2, Qwen-Image 2.1 and H3, with 22 of 56 frame evaluations.
 
@@ -899,9 +899,9 @@ Outputs: `frames` (all N frames as one latent batch) and `report` (evaluations r
 
 ### Velocity Profile Scheduler
 
-<!--zld-tags--><img alt="NEW in 1.1.0" src="https://img.shields.io/badge/NEW-1.1.0-2ea043?style=flat-square"> <img alt="v1.0.0" src="https://img.shields.io/badge/version-1.0.0-57606a?style=flat-square"><!--/zld-tags-->
+<!--zld-tags--><img alt="NEW" src="https://img.shields.io/badge/NEW-2ea043?style=flat-square"> <img alt="node v1.0.0" src="https://img.shields.io/badge/node%20version-1.0.0-57606a?style=flat-square"><!--/zld-tags-->
 
-`ZLD/sampling`. A step schedule shaped like a camera move, after [velocity-profile rescheduling of flow-matching generators](https://arxiv.org/abs/2612.24199). The steps are spaced by an easing curve, then mapped through the model's own time shift, so the model keeps its tuned shift. At few steps the shape matters: in the paper (SD 3.5, 2–24 steps) **ease-in-out** was best at 4–8 steps, minimum jerk second, and the "braking" shapes (uniform deceleration, coasting, smooth landing) worst. Works with any flow model ComfyUI knows (Krea 2, Qwen-Image 2.1, FIBO 2, Klein, MOSS, Z-Image, Wan, LTX-2, H3). Use it in place of BasicScheduler.
+`ZLD/sampling`. A step schedule shaped like a camera move, after [velocity-profile rescheduling of flow-matching generators](https://arxiv.org/abs/2612.24199). The steps are spaced by an easing curve, then mapped through the model's own time shift, so the model keeps its tuned shift. At few steps the shape matters: in the paper (SD 3.5, 2–24 steps) **ease-in-out** was best at 4–8 steps, minimum jerk second, and the "braking" shapes (uniform deceleration, coasting, smooth landing) worst. Works with any flow model ComfyUI knows (Krea 2, Qwen-Image 2.1, FIBO 2, Klein, MOSS, Z-Image, Wan, LTX-2, H3). Use it in place of BasicScheduler. <!--zld-tags-->Added in pack 1.1.0.<!--/zld-tags-->
 
 <img src="docs/diagrams/velocity-profile-scheduler.svg" alt="Velocity Profile Scheduler wiring diagram" width="100%">
 
@@ -921,9 +921,9 @@ These samplers spend extra model calls on trying more than one trajectory and ke
 
 ### NR-SMC Sampler
 
-<!--zld-tags--><img alt="v1.0.0" src="https://img.shields.io/badge/version-1.0.0-57606a?style=flat-square"><!--/zld-tags-->
+<!--zld-tags--><img alt="node v1.0.0" src="https://img.shields.io/badge/node%20version-1.0.0-57606a?style=flat-square"><!--/zld-tags-->
 
-`ZLD/sampling/samplers`. Noise-Rejuvenated Sequential Monte Carlo, after [NR-SMC](https://arxiv.org/abs/2610.25479). N particles (trajectories) are sampled side by side with Euler steps. At regular checks each particle's x0 preview is scored, the weights are tilted toward the reward (λ × score, with the best score an ancestor ever had kept, the paper's "max potential"), and when the weights become too uneven the particles are resampled: good ones are copied and bad ones dropped. At every check each particle also gets fresh noise for the rest of the run, x = (1 − σ) x0 + σ ε, so copies of the same particle don't stay identical. Particles run one after another, so memory use is that of one normal run.
+`ZLD/sampling/samplers`. Noise-Rejuvenated Sequential Monte Carlo, after [NR-SMC](https://arxiv.org/abs/2610.25479). N particles (trajectories) are sampled side by side with Euler steps. At regular checks each particle's x0 preview is scored, the weights are tilted toward the reward (λ × score, with the best score an ancestor ever had kept, the paper's "max potential"), and when the weights become too uneven the particles are resampled: good ones are copied and bad ones dropped. At every check each particle also gets fresh noise for the rest of the run, x = (1 − σ) x0 + σ ε, so copies of the same particle don't stay identical. Particles run one after another, so memory use is that of one normal run. <!--zld-tags-->Added before pack 1.0.0.<!--/zld-tags-->
 
 <img src="docs/diagrams/nrsmc-sampler.svg" alt="NR-SMC Sampler wiring diagram" width="100%">
 
@@ -949,9 +949,9 @@ The scorers are local stand-ins for the paper's reward models (ImageReward, aest
 
 ### Search Recycler (GEARS)
 
-<!--zld-tags--><img alt="v1.0.0" src="https://img.shields.io/badge/version-1.0.0-57606a?style=flat-square"><!--/zld-tags-->
+<!--zld-tags--><img alt="node v1.0.0" src="https://img.shields.io/badge/node%20version-1.0.0-57606a?style=flat-square"><!--/zld-tags-->
 
-`ZLD/sampling/samplers`. Candidate recycling, after [GEARS](https://arxiv.org/abs/2608.29322). In a search, losing candidates are normally thrown away. GEARS instead re-noises a loser to the current noise level and continues it with a repaired prompt, so the search keeps its width without starting new seeds from scratch. This node holds the recycling settings and plugs into **both** search samplers (Seed Pruning and NR-SMC) through a `recycler` socket, so any future search sampler can use the same settings. In **VLM repair** mode the model's own vision-language text encoder (Qwen3.5 for MOSS, Gemma 3 for LTX-2, Qwen3-VL for Qwen-Image 2.1 and H3) looks at the decoded loser and rewrites the prompt, so no separate MLLM is needed.
+`ZLD/sampling/samplers`. Candidate recycling, after [GEARS](https://arxiv.org/abs/2608.29322). In a search, losing candidates are normally thrown away. GEARS instead re-noises a loser to the current noise level and continues it with a repaired prompt, so the search keeps its width without starting new seeds from scratch. This node holds the recycling settings and plugs into **both** search samplers (Seed Pruning and NR-SMC) through a `recycler` socket, so any future search sampler can use the same settings. In **VLM repair** mode the model's own vision-language text encoder (Qwen3.5 for MOSS, Gemma 3 for LTX-2, Qwen3-VL for Qwen-Image 2.1 and H3) looks at the decoded loser and rewrites the prompt, so no separate MLLM is needed. <!--zld-tags-->Added before pack 1.0.0.<!--/zld-tags-->
 
 <img src="docs/diagrams/search-recycler.svg" alt="Search Recycler wiring diagram (with NR-SMC; Seed Pruning takes it the same way)" width="100%">
 
@@ -974,9 +974,9 @@ If the text encoder checkpoint can't generate text, VLM repair falls back to re-
 
 ### LiveSeed Calibrate Sampler
 
-<!--zld-tags--><img alt="v1.0.0" src="https://img.shields.io/badge/version-1.0.0-57606a?style=flat-square"><!--/zld-tags-->
+<!--zld-tags--><img alt="node v1.0.0" src="https://img.shields.io/badge/node%20version-1.0.0-57606a?style=flat-square"><!--/zld-tags-->
 
-`ZLD/sampling/samplers`. Teaches the Seed Pruning Sampler to rank seeds by the model's **own attention entropy**, after [LiveSeed](https://arxiv.org/abs/2612.00114). The paper finds that how spread out the self-attention (U-Nets) or joint attention (MMDiTs) is during the first denoising steps predicts how people rate the finished image (Spearman 0.40 on SDXL, 0.38 on SD3.5-Medium, above seven post-hoc evaluators), with no decoding and no reward model. Which blocks and steps matter, and in which direction, differs per model, so it has to be calibrated once per backbone.
+`ZLD/sampling/samplers`. Teaches the Seed Pruning Sampler to rank seeds by the model's **own attention entropy**, after [LiveSeed](https://arxiv.org/abs/2612.00114). The paper finds that how spread out the self-attention (U-Nets) or joint attention (MMDiTs) is during the first denoising steps predicts how people rate the finished image (Spearman 0.40 on SDXL, 0.38 on SD3.5-Medium, above seven post-hoc evaluators), with no decoding and no reward model. Which blocks and steps matter, and in which direction, differs per model, so it has to be calibrated once per backbone. <!--zld-tags-->Added before pack 1.0.0.<!--/zld-tags-->
 
 This node wraps a sampler. Each time the workflow runs, it runs `candidates` seeds of the current prompt to the end, records the normalised row entropy of every self-attention call up to `max_step_fraction` of the steps (averaged over heads, a spread of query rows and both CFG branches), and scores each finished candidate with `judge`. The pool is added to `profile_name`. Queue many different prompts into the same profile (paper: 200). It returns the judge's best candidate, so the calibration runs are usable output.
 
@@ -1003,9 +1003,9 @@ Seed Pruning's two new optional inputs are `liveseed_profile` (default `default`
 
 ### Motion Floor
 
-<!--zld-tags--><img alt="v1.0.0" src="https://img.shields.io/badge/version-1.0.0-57606a?style=flat-square"><!--/zld-tags-->
+<!--zld-tags--><img alt="node v1.0.0" src="https://img.shields.io/badge/node%20version-1.0.0-57606a?style=flat-square"><!--/zld-tags-->
 
-`ZLD/sampling/samplers`. A gate for the video search samplers, after [The Inactivity Shortcut](https://arxiv.org/abs/2612.04640). That paper shows that best-of-N with physics or consistency rewards quietly picks near-static video. A frozen clip is "consistent". The gate measures each candidate's x0 preview: motion is the mean temporal change over the clip's spread, and texture is the high-frequency share of that change (sliding a texture is not motion). A candidate whose energy (motion × texture^w) falls below `floor_ratio` × the median of the pool ranks below every moving candidate, whatever the scorer says. If every candidate is gated, the gate steps aside. Images pass untouched. No decode and no model calls.
+`ZLD/sampling/samplers`. A gate for the video search samplers, after [The Inactivity Shortcut](https://arxiv.org/abs/2612.04640). That paper shows that best-of-N with physics or consistency rewards quietly picks near-static video. A frozen clip is "consistent". The gate measures each candidate's x0 preview: motion is the mean temporal change over the clip's spread, and texture is the high-frequency share of that change (sliding a texture is not motion). A candidate whose energy (motion × texture^w) falls below `floor_ratio` × the median of the pool ranks below every moving candidate, whatever the scorer says. If every candidate is gated, the gate steps aside. Images pass untouched. No decode and no model calls. <!--zld-tags-->Added in pack 1.0.0.<!--/zld-tags-->
 
 Connect it to Seed Pruning Sampler's or NR-SMC's `motion_gate` input.
 
@@ -1026,9 +1026,9 @@ Seed Pruning Sampler has three new optional inputs. `cache_threshold` (0–1, de
 
 ### Steered Noise Sampler
 
-<!--zld-tags--><img alt="v1.0.0" src="https://img.shields.io/badge/version-1.0.0-57606a?style=flat-square"><!--/zld-tags-->
+<!--zld-tags--><img alt="node v1.0.0" src="https://img.shields.io/badge/node%20version-1.0.0-57606a?style=flat-square"><!--/zld-tags-->
 
-`ZLD/sampling/samplers`. A flow sampler whose fresh noise is steered, after DDCM / [Foresight-DDCM](https://arxiv.org/abs/2612.01787). Each step splits the state into x0 and the noise it carries, keeps √(1−η²) of that noise, and adds η of fresh noise. The fresh noise is chosen **per latent site** as the best of K draws toward the target (the input latent or a reference latent), then rescaled to unit spread. A whole-tensor best-of-K barely moves in high dimensions; per site it does. η = 0 is plain Euler. img2img and reference runs stay closer to their source with no extra model calls. The same picker is used by Search Recycler's `steer_k` and NR-SMC's `rejuvenate_steer_k`.
+`ZLD/sampling/samplers`. A flow sampler whose fresh noise is steered, after DDCM / [Foresight-DDCM](https://arxiv.org/abs/2612.01787). Each step splits the state into x0 and the noise it carries, keeps √(1−η²) of that noise, and adds η of fresh noise. The fresh noise is chosen **per latent site** as the best of K draws toward the target (the input latent or a reference latent), then rescaled to unit spread. A whole-tensor best-of-K barely moves in high dimensions; per site it does. η = 0 is plain Euler. img2img and reference runs stay closer to their source with no extra model calls. The same picker is used by Search Recycler's `steer_k` and NR-SMC's `rejuvenate_steer_k`. <!--zld-tags-->Added in pack 1.0.0.<!--/zld-tags-->
 
 <img src="docs/diagrams/steered-noise-sampler.svg" alt="Steered Noise Sampler wiring diagram" width="100%">
 
@@ -1046,9 +1046,9 @@ Seed Pruning Sampler has three new optional inputs. `cache_threshold` (0–1, de
 
 ### Ordered Events Guider
 
-<!--zld-tags--><img alt="ZLD original" src="https://img.shields.io/badge/ZLD-original-7b3fe4?style=flat-square"> <img alt="v1.0.0" src="https://img.shields.io/badge/version-1.0.0-57606a?style=flat-square"><!--/zld-tags-->
+<!--zld-tags--><img alt="ZLD original" src="https://img.shields.io/badge/ZLD-original-7b3fe4?style=flat-square"> <img alt="node v1.0.0" src="https://img.shields.io/badge/node%20version-1.0.0-57606a?style=flat-square"><!--/zld-tags-->
 
-`ZLD/sampling/guiders`. The *construct* step of ordered events (digest synthesis S1, around [LogicDirector](https://arxiv.org/abs/2612.02684)). An ordered event list becomes [Timed Prompt Guider](#timed-prompt-guider-freeaudio) windows on the video stream: each event gets its share of the clip, in order, with soft edges, mixed with the global prompt. The order is built in instead of hoped for. One event per line, or "A then B then C"; a leading `2:` makes an event twice as long. 1 + events model calls per step (+ negative).
+`ZLD/sampling/guiders`. The *construct* step of ordered events (digest synthesis S1, around [LogicDirector](https://arxiv.org/abs/2612.02684)). An ordered event list becomes [Timed Prompt Guider](#timed-prompt-guider-freeaudio) windows on the video stream: each event gets its share of the clip, in order, with soft edges, mixed with the global prompt. The order is built in instead of hoped for. One event per line, or "A then B then C"; a leading `2:` makes an event twice as long. 1 + events model calls per step (+ negative). <!--zld-tags-->Added in pack 1.0.0.<!--/zld-tags-->
 
 <img src="docs/diagrams/ordered-events-guider.svg" alt="Ordered Events Guider wiring diagram" width="100%">
 
@@ -1068,9 +1068,9 @@ Seed Pruning Sampler has three new optional inputs. `cache_threshold` (0–1, de
 
 ### Event Order Verifier
 
-<!--zld-tags--><img alt="ZLD original" src="https://img.shields.io/badge/ZLD-original-7b3fe4?style=flat-square"> <img alt="v1.0.0" src="https://img.shields.io/badge/version-1.0.0-57606a?style=flat-square"><!--/zld-tags-->
+<!--zld-tags--><img alt="ZLD original" src="https://img.shields.io/badge/ZLD-original-7b3fe4?style=flat-square"> <img alt="node v1.0.0" src="https://img.shields.io/badge/node%20version-1.0.0-57606a?style=flat-square"><!--/zld-tags-->
 
-`ZLD/sampling/samplers`. The *verify* step: a search scorer (`custom_scorer` on Seed Pruning or NR-SMC). LogicDirector reads cross-attention maps, which needs per-model hooks. This verifier asks the model instead, as a per-frame diffusion classifier. The candidate's x0 is re-noised to `probe_sigma` with one fixed noise, shared by every event and candidate so the comparison is paired. The model then predicts x0 once with the global prompt and once per event prompt. An event's evidence on a frame is how much closer its prediction lands to the candidate than the global prompt's does. A softmax shares each frame between the events, which gives each event a centre in time. The score is the soft fraction of event pairs in the right order, plus how much of each event's own window it fills.
+`ZLD/sampling/samplers`. The *verify* step: a search scorer (`custom_scorer` on Seed Pruning or NR-SMC). LogicDirector reads cross-attention maps, which needs per-model hooks. This verifier asks the model instead, as a per-frame diffusion classifier. The candidate's x0 is re-noised to `probe_sigma` with one fixed noise, shared by every event and candidate so the comparison is paired. The model then predicts x0 once with the global prompt and once per event prompt. An event's evidence on a frame is how much closer its prediction lands to the candidate than the global prompt's does. A softmax shares each frame between the events, which gives each event a centre in time. The score is the soft fraction of event pairs in the right order, plus how much of each event's own window it fills. <!--zld-tags-->Added in pack 1.0.0.<!--/zld-tags-->
 
 It uses the guider's own event windows when the search runs an Ordered Events or Timed Prompt Guider. Otherwise give it `clip` and `events`. Cost: (events + 1) × probes model calls per candidate at each prune point or check.
 
@@ -1095,9 +1095,9 @@ Tested on tiny random models (mechanics, scoring on synthetic evidence, repair d
 
 ### Noise Bank Noise / Noise Bank Store
 
-<!--zld-tags--><img alt="v1.0.0" src="https://img.shields.io/badge/version-1.0.0-57606a?style=flat-square"><!--/zld-tags-->
+<!--zld-tags--><img alt="node v1.0.0" src="https://img.shields.io/badge/node%20version-1.0.0-57606a?style=flat-square"><!--/zld-tags-->
 
-`ZLD/sampling`. A memory of good starting noises, after the RANP half of MIDS ([arXiv 2612.14244](https://arxiv.org/abs/2612.14244)). The bank keeps, per stored prompt, its L best (noise, reward) pairs, keyed by the prompt's text embedding (the pooled embedding when the model has one, else the mean token embedding; cosine similarity). For a new prompt the most similar stored prompts are retrieved and every stored noise becomes a mixture component: a_k = similarity × min-max-normalised reward, weight w_k = a_k / Σa, spread σ_k = σ_min + (σ_max − σ_min)(1 − ā_k), z ~ Σ w_k N(z_k, σ_k² I). With no match the draw is plain fresh noise, so an empty bank behaves like RandomNoise. Noise Bank Store regenerates the run's noise, scores the images (decoded detail, CLIP-vision similarity to a reference, or your own rating) and stores the best (or all) under the prompt: it joins the closest entry when similarity > τ_m, else starts a new one. A stored noise of another resolution is resampled with the pack's integral (splat) noise, so it stays unit white noise. Files: `output/zld_noisebank/<name>/` (index.json + safetensors; nothing is unpickled). Keep one bank per model family. The paper does not give the embedding, retrieval size, L, τ_m or σ range (they are in an unpublished supplement); the defaults here are this pack's choices.
+`ZLD/sampling`. A memory of good starting noises, after the RANP half of MIDS ([arXiv 2612.14244](https://arxiv.org/abs/2612.14244)). The bank keeps, per stored prompt, its L best (noise, reward) pairs, keyed by the prompt's text embedding (the pooled embedding when the model has one, else the mean token embedding; cosine similarity). For a new prompt the most similar stored prompts are retrieved and every stored noise becomes a mixture component: a_k = similarity × min-max-normalised reward, weight w_k = a_k / Σa, spread σ_k = σ_min + (σ_max − σ_min)(1 − ā_k), z ~ Σ w_k N(z_k, σ_k² I). With no match the draw is plain fresh noise, so an empty bank behaves like RandomNoise. Noise Bank Store regenerates the run's noise, scores the images (decoded detail, CLIP-vision similarity to a reference, or your own rating) and stores the best (or all) under the prompt: it joins the closest entry when similarity > τ_m, else starts a new one. A stored noise of another resolution is resampled with the pack's integral (splat) noise, so it stays unit white noise. Files: `output/zld_noisebank/<name>/` (index.json + safetensors; nothing is unpickled). Keep one bank per model family. The paper does not give the embedding, retrieval size, L, τ_m or σ range (they are in an unpublished supplement); the defaults here are this pack's choices. <!--zld-tags-->Added in pack 1.0.0.<!--/zld-tags-->
 
 <img src="docs/diagrams/noise-bank.svg" alt="Noise Bank wiring diagram" width="100%">
 
@@ -1135,9 +1135,9 @@ Tested on tiny random models (mechanics, scoring on synthetic evidence, repair d
 
 ### MIDS Sampler
 
-<!--zld-tags--><img alt="v1.0.0" src="https://img.shields.io/badge/version-1.0.0-57606a?style=flat-square"><!--/zld-tags-->
+<!--zld-tags--><img alt="node v1.0.0" src="https://img.shields.io/badge/node%20version-1.0.0-57606a?style=flat-square"><!--/zld-tags-->
 
-`ZLD/sampling/samplers`. The whole MIDS method as one sampler: N starting noises (the run's own plus N−1 drawn from the Noise Bank, or fresh), each denoised with Euler steps and Detail-Sensitive Reward Evaluation (DSRE) in the early-middle window t ∈ [0.15, 0.5]. At a DSRE step the detail map D = mean_c |x̂₀_t − x̂₀_prev| + λ_e mean_c(|∂_h x̂₀| + |∂_w x̂₀|) picks the high-response region, softened into a mask M. Each of K branches refreshes the noise residual (ε̃ = √(1−η²) ε + η z), builds z̃ = (1−s) x̂₀ + s ε̃ and z_mix = (1−M) z_t + M z̃, and is scored S = (1−λ_s) R(x̂₀(z̃)) + λ_s R(x̂₀(z_mix)). The best branch replaces the state when it beats the base score R(x̂₀_t). The best final candidate is returned and its noise stored in the bank (online memory update). Cost per candidate: the normal steps + 2K calls per DSRE step. The reward is one of the pack's local proxies (the paper uses ImageReward). Paper: FLUX.1-dev GenEval 0.652 → 0.764 at 800 NFE (FK steering 0.721 at the same budget). Works on image, video and audio-video latents (DSRE acts on the first part). `log_tag` writes a run-log row.
+`ZLD/sampling/samplers`. The whole MIDS method as one sampler: N starting noises (the run's own plus N−1 drawn from the Noise Bank, or fresh), each denoised with Euler steps and Detail-Sensitive Reward Evaluation (DSRE) in the early-middle window t ∈ [0.15, 0.5]. At a DSRE step the detail map D = mean_c |x̂₀_t − x̂₀_prev| + λ_e mean_c(|∂_h x̂₀| + |∂_w x̂₀|) picks the high-response region, softened into a mask M. Each of K branches refreshes the noise residual (ε̃ = √(1−η²) ε + η z), builds z̃ = (1−s) x̂₀ + s ε̃ and z_mix = (1−M) z_t + M z̃, and is scored S = (1−λ_s) R(x̂₀(z̃)) + λ_s R(x̂₀(z_mix)). The best branch replaces the state when it beats the base score R(x̂₀_t). The best final candidate is returned and its noise stored in the bank (online memory update). Cost per candidate: the normal steps + 2K calls per DSRE step. The reward is one of the pack's local proxies (the paper uses ImageReward). Paper: FLUX.1-dev GenEval 0.652 → 0.764 at 800 NFE (FK steering 0.721 at the same budget). Works on image, video and audio-video latents (DSRE acts on the first part). `log_tag` writes a run-log row. <!--zld-tags-->Added in pack 1.0.0.<!--/zld-tags-->
 
 <img src="docs/diagrams/mids-sampler.svg" alt="MIDS Sampler wiring diagram" width="100%">
 
@@ -1172,9 +1172,9 @@ Tested on tiny random models (mechanics, scoring on synthetic evidence, repair d
 
 ### ReSeed Noise Init
 
-<!--zld-tags--><img alt="NEW in 1.1.0" src="https://img.shields.io/badge/NEW-1.1.0-2ea043?style=flat-square"> <img alt="v1.0.0" src="https://img.shields.io/badge/version-1.0.0-57606a?style=flat-square"><!--/zld-tags-->
+<!--zld-tags--><img alt="NEW" src="https://img.shields.io/badge/NEW-2ea043?style=flat-square"> <img alt="node v1.0.0" src="https://img.shields.io/badge/node%20version-1.0.0-57606a?style=flat-square"><!--/zld-tags-->
 
-`ZLD/latent`. Repairs the start noise for prompts with several subjects, so they stop blending into each other or going missing. After [ReSeed](https://arxiv.org/abs/2612.24045) (Algorithm 1), training-free:
+`ZLD/latent`. Repairs the start noise for prompts with several subjects, so they stop blending into each other or going missing. After [ReSeed](https://arxiv.org/abs/2612.24045) (Algorithm 1), training-free: <!--zld-tags-->Added in pack 1.1.0.<!--/zld-tags-->
 
 1. **Partial denoise per subject.** The same start noise is denoised for `partial_steps` steps of the run's own schedule with each subject alone (its phrase, or a reference conditioning).
 2. **Injection.** The `top_k` patches where each subject's attention is strongest in its own partial latent replace, rank by rank, the patches where the full prompt places that subject. Sampling then runs normally from the edited noise.
@@ -1218,9 +1218,9 @@ Caching, sparse attention, drafting, and handing steps between models.
 
 ### RA-CFGCache Guider
 
-<!--zld-tags--><img alt="v1.0.0" src="https://img.shields.io/badge/version-1.0.0-57606a?style=flat-square"><!--/zld-tags-->
+<!--zld-tags--><img alt="node v1.0.0" src="https://img.shields.io/badge/node%20version-1.0.0-57606a?style=flat-square"><!--/zld-tags-->
 
-`ZLD/sampling/guiders`. A CFGGuider that skips model calls when it estimates the guided result barely changed. Following [RA-CFGCache](https://arxiv.org/abs/2609.36433), the decision is made on the combined CFG output, not on each branch separately, so the conditional and unconditional predictions are always reused or refreshed together. It learns, at every full step, how much each branch tends to change for a given change in the input, adds up the estimated error while it reuses, and refreshes both branches when the total passes `threshold`.
+`ZLD/sampling/guiders`. A CFGGuider that skips model calls when it estimates the guided result barely changed. Following [RA-CFGCache](https://arxiv.org/abs/2609.36433), the decision is made on the combined CFG output, not on each branch separately, so the conditional and unconditional predictions are always reused or refreshed together. It learns, at every full step, how much each branch tends to change for a given change in the input, adds up the estimated error while it reuses, and refreshes both branches when the total passes `threshold`. <!--zld-tags-->Added before pack 1.0.0.<!--/zld-tags-->
 
 <img src="docs/diagrams/ra-cfgcache-guider.svg" alt="RA-CFGCache Guider wiring diagram" width="100%">
 
@@ -1239,9 +1239,9 @@ The console reports how many calls ran the model at the end of each run.
 
 ### Delta Sampling Guider
 
-<!--zld-tags--><img alt="v1.0.0" src="https://img.shields.io/badge/version-1.0.0-57606a?style=flat-square"><!--/zld-tags-->
+<!--zld-tags--><img alt="node v1.0.0" src="https://img.shields.io/badge/node%20version-1.0.0-57606a?style=flat-square"><!--/zld-tags-->
 
-`ZLD/sampling/guiders`. Carries a LoRA or finetune trained on an **old** base model over to a **new** base without retraining. [Delta Sampling](https://arxiv.org/abs/2512.03056) adds the difference between the old base with the adapter and the old base without it to the new model's prediction on every step. The old and new bases must share a latent space (for example two versions of the same family, or two models that use the same VAE).
+`ZLD/sampling/guiders`. Carries a LoRA or finetune trained on an **old** base model over to a **new** base without retraining. [Delta Sampling](https://arxiv.org/abs/2512.03056) adds the difference between the old base with the adapter and the old base without it to the new model's prediction on every step. The old and new bases must share a latent space (for example two versions of the same family, or two models that use the same VAE). <!--zld-tags-->Added before pack 1.0.0.<!--/zld-tags-->
 
 <img src="docs/diagrams/delta-sampling-guider.svg" alt="Delta Sampling Guider wiring diagram" width="100%">
 
@@ -1264,9 +1264,9 @@ All three models stay registered with ComfyUI's memory manager. When `model_adap
 
 ### TRACK Calibrate / TRACK Router Guider
 
-<!--zld-tags--><img alt="v1.0.0" src="https://img.shields.io/badge/version-1.0.0-57606a?style=flat-square"><!--/zld-tags-->
+<!--zld-tags--><img alt="node v1.0.0" src="https://img.shields.io/badge/node%20version-1.0.0-57606a?style=flat-square"><!--/zld-tags-->
 
-`ZLD/sampling/guiders`. Speeds up a large model by handing some of its steps to a smaller model from the same family (same latent space). [TRACK](https://arxiv.org/abs/2609.30096) measures, offline, on which steps the small model's prediction is closest to the large model's, and then routes those steps to the small model. **TRACK Calibrate** runs the large model normally while also running the small model on each step, and saves the per-step disagreement to `output/zld_track/<profile_name>.json`. Run a few typical prompts into the same profile to average them. **TRACK Router** reads that profile and sends the lowest-disagreement steps to the small model.
+`ZLD/sampling/guiders`. Speeds up a large model by handing some of its steps to a smaller model from the same family (same latent space). [TRACK](https://arxiv.org/abs/2609.30096) measures, offline, on which steps the small model's prediction is closest to the large model's, and then routes those steps to the small model. **TRACK Calibrate** runs the large model normally while also running the small model on each step, and saves the per-step disagreement to `output/zld_track/<profile_name>.json`. Run a few typical prompts into the same profile to average them. **TRACK Router** reads that profile and sends the lowest-disagreement steps to the small model. <!--zld-tags-->Added before pack 1.0.0.<!--/zld-tags-->
 
 <img src="docs/diagrams/track-calibrate-guider.svg" alt="TRACK Calibrate Guider wiring diagram" width="100%">
 
@@ -1288,9 +1288,9 @@ All three models stay registered with ComfyUI's memory manager. When `model_adap
 
 ### HybridStitch Guider
 
-<!--zld-tags--><img alt="v1.0.0" src="https://img.shields.io/badge/version-1.0.0-57606a?style=flat-square"><!--/zld-tags-->
+<!--zld-tags--><img alt="node v1.0.0" src="https://img.shields.io/badge/node%20version-1.0.0-57606a?style=flat-square"><!--/zld-tags-->
 
-`ZLD/sampling/guiders`. A spatial version of the same idea from [HybridStitch](https://arxiv.org/abs/2603.07815). Sampling runs in three stages: large model only, then a **hybrid** stage where both models run and the large model's prediction is kept only at the places where the two disagree most, then small model only. Stages switch when the x0 prediction settles.
+`ZLD/sampling/guiders`. A spatial version of the same idea from [HybridStitch](https://arxiv.org/abs/2603.07815). Sampling runs in three stages: large model only, then a **hybrid** stage where both models run and the large model's prediction is kept only at the places where the two disagree most, then small model only. Stages switch when the x0 prediction settles. <!--zld-tags-->Added before pack 1.0.0.<!--/zld-tags-->
 
 <img src="docs/diagrams/hybridstitch-guider.svg" alt="HybridStitch Guider wiring diagram" width="100%">
 
@@ -1309,9 +1309,9 @@ The paper saves time in the hybrid stage by running the large model only on the 
 
 ### LTX-2 Audio-Visual Cache (CAVC)
 
-<!--zld-tags--><img alt="v1.0.0" src="https://img.shields.io/badge/version-1.0.0-57606a?style=flat-square"><!--/zld-tags-->
+<!--zld-tags--><img alt="node v1.0.0" src="https://img.shields.io/badge/node%20version-1.0.0-57606a?style=flat-square"><!--/zld-tags-->
 
-`ZLD/model_patches`. A model patch that speeds up LTX-2 by noticing when the audio has settled. Following [CAVC](https://arxiv.org/abs/2610.30854), once the audio prediction has changed less than `threshold` for `window` steps in a row, the audio stream and the audio↔video cross-attention are switched off and the frozen audio prediction is reused, while video keeps refining. The last few steps run jointly again so the two re-lock. Each CFG branch is tracked separately.
+`ZLD/model_patches`. A model patch that speeds up LTX-2 by noticing when the audio has settled. Following [CAVC](https://arxiv.org/abs/2610.30854), once the audio prediction has changed less than `threshold` for `window` steps in a row, the audio stream and the audio↔video cross-attention are switched off and the frozen audio prediction is reused, while video keeps refining. The last few steps run jointly again so the two re-lock. Each CFG branch is tracked separately. <!--zld-tags-->Added before pack 1.0.0.<!--/zld-tags-->
 
 <img src="docs/diagrams/ltx2-cavc.svg" alt="LTX-2 Audio-Visual Cache wiring diagram" width="100%">
 
@@ -1329,9 +1329,9 @@ Works with any guider and sampler. The paper reports 1.1–1.35× on LTX-2.3. Th
 
 ### Heterogeneous Expert Guider (HDD)
 
-<!--zld-tags--><img alt="v1.0.0" src="https://img.shields.io/badge/version-1.0.0-57606a?style=flat-square"><!--/zld-tags-->
+<!--zld-tags--><img alt="node v1.0.0" src="https://img.shields.io/badge/node%20version-1.0.0-57606a?style=flat-square"><!--/zld-tags-->
 
-`ZLD/sampling/guiders`. Runs a flow-matching model for the high-noise steps and hands the low-noise steps to a second model, an "expert", which can be an eps-prediction, v-prediction or flow model, as long as it uses the same VAE latent. This is the inference side of [Heterogeneous Decentralized Diffusion](https://arxiv.org/abs/2603.06741). The flow state is converted to the expert's own parameterisation each step (σ_e = σ/(1−σ), x_e = x/(1−σ) for eps and v experts), and the expert's clean prediction is converted back. The paper's point is that experts trained separately, with different objectives, can be combined at inference time without retraining.
+`ZLD/sampling/guiders`. Runs a flow-matching model for the high-noise steps and hands the low-noise steps to a second model, an "expert", which can be an eps-prediction, v-prediction or flow model, as long as it uses the same VAE latent. This is the inference side of [Heterogeneous Decentralized Diffusion](https://arxiv.org/abs/2603.06741). The flow state is converted to the expert's own parameterisation each step (σ_e = σ/(1−σ), x_e = x/(1−σ) for eps and v experts), and the expert's clean prediction is converted back. The paper's point is that experts trained separately, with different objectives, can be combined at inference time without retraining. <!--zld-tags-->Added before pack 1.0.0.<!--/zld-tags-->
 
 <img src="docs/diagrams/heterogeneous-expert-guider.svg" alt="Heterogeneous Expert Guider wiring diagram" width="100%">
 
@@ -1353,9 +1353,9 @@ The node checks at the start that the expert's latent has the same channels and 
 
 ### Encapsulated Video Refine (EVS)
 
-<!--zld-tags--><img alt="v1.0.0" src="https://img.shields.io/badge/version-1.0.0-57606a?style=flat-square"><!--/zld-tags-->
+<!--zld-tags--><img alt="node v1.0.0" src="https://img.shields.io/badge/node%20version-1.0.0-57606a?style=flat-square"><!--/zld-tags-->
 
-`ZLD/sampling`. Refines an existing video with an image model, which usually gives sharper frames than a video model but flickers, and puts a short video-model pass in the middle to restore temporal consistency. This is [EVS](https://arxiv.org/abs/2507.13753), the Encapsulated Video Synthesizer:
+`ZLD/sampling`. Refines an existing video with an image model, which usually gives sharper frames than a video model but flickers, and puts a short video-model pass in the middle to restore temporal consistency. This is [EVS](https://arxiv.org/abs/2507.13753), the Encapsulated Video Synthesizer: <!--zld-tags-->Added before pack 1.0.0.<!--/zld-tags-->
 
 1. The image model runs SDEdit on every frame: noise to `image_denoise`, then denoise until `switch_steps` steps are left. The clean prediction is kept.
 2. Those frames go to the video model as a video, noised to `video_denoise`, for `video_run_steps` steps. Its clean prediction is kept.
@@ -1389,9 +1389,9 @@ Returns the frames and the image model's latent. In the paper both models share 
 
 ### Speculative Draft Guider
 
-<!--zld-tags--><img alt="ZLD original" src="https://img.shields.io/badge/ZLD-original-7b3fe4?style=flat-square"> <img alt="v1.0.0" src="https://img.shields.io/badge/version-1.0.0-57606a?style=flat-square"><!--/zld-tags-->
+<!--zld-tags--><img alt="ZLD original" src="https://img.shields.io/badge/ZLD-original-7b3fe4?style=flat-square"> <img alt="node v1.0.0" src="https://img.shields.io/badge/node%20version-1.0.0-57606a?style=flat-square"><!--/zld-tags-->
 
-`ZLD/sampling/guiders`. A ZLD method, not from a paper. A small model drafts several steps, and the large model checks the draft once, at its end point, instead of running every step. If the two models agree there (the relative difference of their velocities is at most `tolerance`), the large model's prediction at that point is used to take the step and the next draft gets one step longer. If they disagree, the large model takes a normal step from where the draft started and the next draft is half as long. This is the same accept-or-fall-back idea as speculative decoding for language models and [speculative sampling for diffusion](https://arxiv.org/abs/2501.05370), but with a cheap endpoint check instead of an exact acceptance test. Both models must share a latent space: MOSS with FLUX.2 Klein, LTX-2 with the distilled LTX-2, a base model with its own distilled or turbo LoRA, Wan 14B with Wan 1.3B.
+`ZLD/sampling/guiders`. A ZLD method, not from a paper. A small model drafts several steps, and the large model checks the draft once, at its end point, instead of running every step. If the two models agree there (the relative difference of their velocities is at most `tolerance`), the large model's prediction at that point is used to take the step and the next draft gets one step longer. If they disagree, the large model takes a normal step from where the draft started and the next draft is half as long. This is the same accept-or-fall-back idea as speculative decoding for language models and [speculative sampling for diffusion](https://arxiv.org/abs/2501.05370), but with a cheap endpoint check instead of an exact acceptance test. Both models must share a latent space: MOSS with FLUX.2 Klein, LTX-2 with the distilled LTX-2, a base model with its own distilled or turbo LoRA, Wan 14B with Wan 1.3B. <!--zld-tags-->Added before pack 1.0.0.<!--/zld-tags-->
 
 <img src="docs/diagrams/speculative-draft-guider.svg" alt="Speculative Draft Guider wiring diagram" width="100%">
 
@@ -1415,9 +1415,9 @@ The guider runs its own Euler loop, so the sampler input is not used. The consol
 
 ### Checkerboard Splat Sampler
 
-<!--zld-tags--><img alt="ZLD original" src="https://img.shields.io/badge/ZLD-original-7b3fe4?style=flat-square"> <img alt="v1.1.0" src="https://img.shields.io/badge/version-1.1.0-57606a?style=flat-square"><details><summary>Update history</summary><ul><li><b>1.1.0</b> (pack 1.1.0, 2026-12-15): Krea 2 support (sparse calls keep the true RoPE positions of the computed tokens).</li></ul></details><!--/zld-tags-->
+<!--zld-tags--><img alt="ZLD original" src="https://img.shields.io/badge/ZLD-original-7b3fe4?style=flat-square"> <img alt="node v1.1.0" src="https://img.shields.io/badge/node%20version-1.1.0-57606a?style=flat-square"><details><summary>Update history</summary><ul><li><b>1.1.0</b> (2026-12-15): Krea 2 support (sparse calls keep the true RoPE positions of the computed tokens).</li></ul></details><!--/zld-tags-->
 
-`ZLD/model_patches`. Speeds up Qwen-Image 2.1, Krea 2, LTX-2 / LTX-2.3 and MiniMax H3 by computing only part of the image or video tokens on most steps. This is checkerboard rendering with temporal anti-aliasing, and close in spirit to [Just-in-Time](https://arxiv.org/abs/2603.10744) (JiT), which grows a sparse anchor set over the schedule. On a sparse step:
+`ZLD/model_patches`. Speeds up Qwen-Image 2.1, Krea 2, LTX-2 / LTX-2.3 and MiniMax H3 by computing only part of the image or video tokens on most steps. This is checkerboard rendering with temporal anti-aliasing, and close in spirit to [Just-in-Time](https://arxiv.org/abs/2603.10744) (JiT), which grows a sparse anchor set over the schedule. On a sparse step: <!--zld-tags-->Added before pack 1.0.0.<!--/zld-tags-->
 
 1. A rotating checkerboard (half the tokens) or 2×2 Bayer phase (a quarter) is chosen. The pattern is offset on every video frame and step. It is joined by **rescue** tokens flagged on the previous step.
 2. Those tokens are gathered into a smaller latent and run through the model. Their RoPE positions are set to their **true positions in the full grid**: the id table on Qwen-Image 2.1 and Krea 2, the patchifier coordinates on LTX-2, the packed layout on H3. Text, audio, reference and keyframe tokens are always computed.
@@ -1467,9 +1467,9 @@ With every step full (for example `full_first` above the step count) it is the p
 
 ### ESTRA Sparse Attention
 
-<!--zld-tags--><img alt="v1.0.0" src="https://img.shields.io/badge/version-1.0.0-57606a?style=flat-square"><!--/zld-tags-->
+<!--zld-tags--><img alt="node v1.0.0" src="https://img.shields.io/badge/node%20version-1.0.0-57606a?style=flat-square"><!--/zld-tags-->
 
-`ZLD/model_patches`. Training-free sparse attention after [ESTRA](https://arxiv.org/abs/2611.10448). Queries are grouped with k-means and keys clustered. Each query group attends exactly to its top `density` share of the keys, and every other key cluster enters the same softmax through one representative: its mean key with a log(count) logit and the paper's variance correction (VCM), min(α·m², `delta_max`). On MiniMax H3 the text, reference and audio rows always stay exact for every query (merged through the two log-sum-exps), and their own queries run dense. Calls with a mask, fewer than `min_tokens` keys, or GQA run dense.
+`ZLD/model_patches`. Training-free sparse attention after [ESTRA](https://arxiv.org/abs/2611.10448). Queries are grouped with k-means and keys clustered. Each query group attends exactly to its top `density` share of the keys, and every other key cluster enters the same softmax through one representative: its mean key with a log(count) logit and the paper's variance correction (VCM), min(α·m², `delta_max`). On MiniMax H3 the text, reference and audio rows always stay exact for every query (merged through the two log-sum-exps), and their own queries run dense. Calls with a mask, fewer than `min_tokens` keys, or GQA run dense. <!--zld-tags-->Added in pack 1.0.0.<!--/zld-tags-->
 
 This is a reference PyTorch implementation with no fused kernels. Quality should follow the paper, but the speed depends on your GPU and may be slower than dense SDPA at moderate lengths. Use `check_error_every` to log the error against dense attention. Checks: density 1 equals dense attention, one key per cluster equals dense, the error falls as density rises, and VCM beats plain means.
 
@@ -1495,9 +1495,9 @@ This is a reference PyTorch implementation with no fused kernels. Quality should
 
 ### Grouped Residual Cache (LiteCa)
 
-<!--zld-tags--><img alt="v1.1.0" src="https://img.shields.io/badge/version-1.1.0-57606a?style=flat-square"><details><summary>Update history</summary><ul><li><b>1.1.0</b> (pack 1.1.0, 2026-12-15): Block groups no longer straddle two block lists (Flux double/single blocks), so groups follow the model's structure. Krea 2 support.</li></ul></details><!--/zld-tags-->
+<!--zld-tags--><img alt="node v1.1.0" src="https://img.shields.io/badge/node%20version-1.1.0-57606a?style=flat-square"><details><summary>Update history</summary><ul><li><b>1.1.0</b> (2026-12-15): Block groups no longer straddle two block lists (Flux double/single blocks), so groups follow the model's structure. Krea 2 support.</li></ul></details><!--/zld-tags-->
 
-`ZLD/model_patches`. A block cache that works on any model with a transformer block list, after [LiteCa](https://arxiv.org/abs/2612.06318). On *anchor* steps every block runs, and each group of blocks stores its residual (group output − group input). On the steps between, each group's first block adds a forecast residual and the rest of the group passes its input through. The forecast is the last residual (order 0) or a first-order extrapolation in sigma from the last two anchors, scaled by λ. With `calibrate` on, λ is refitted per group at every anchor: it is the value that would have made the previous forecast hit the real residual (LiteCa's test-time correction, fitted in hidden space rather than through the readout Jacobian), clipped to [0, `lambda_max`]. The embedder and the final layer always run, so the step's timestep and text still reach the output.
+`ZLD/model_patches`. A block cache that works on any model with a transformer block list, after [LiteCa](https://arxiv.org/abs/2612.06318). On *anchor* steps every block runs, and each group of blocks stores its residual (group output − group input). On the steps between, each group's first block adds a forecast residual and the rest of the group passes its input through. The forecast is the last residual (order 0) or a first-order extrapolation in sigma from the last two anchors, scaled by λ. With `calibrate` on, λ is refitted per group at every anchor: it is the value that would have made the previous forecast hit the real residual (LiteCa's test-time correction, fitted in hidden space rather than through the readout Jacobian), clipped to [0, `lambda_max`]. The embedder and the final layer always run, so the step's timestep and text still reach the output. <!--zld-tags-->Added in pack 1.0.0.<!--/zld-tags-->
 
 LiteCa itself factorises the AdaLN gate trajectories with an SVD, which needs each model's gates. Here the low-rank components are replaced by contiguous block groups, so the node needs no model-specific code. Memory is two hidden states per group per stream, against one cache per module for TaylorSeer-style caches. Groups never straddle the boundary between a model's double-stream and single-stream block lists (Flux family, Krea 2), each latent shape keeps its own history, its bookkeeping is kept out of torch.compile graphs, and Nunchaku (SVDQuant) models are returned unchanged; these ideas come from [sd-forge-liteca](https://github.com/MisterChief95/sd-forge-liteca) (Apache-2.0).
 
@@ -1521,9 +1521,9 @@ It works through ComfyUI's block-replace patches (MOSS, Qwen-Image 2.1, FIBO 2, 
 
 ### QUASAR Sparse Attention
 
-<!--zld-tags--><img alt="v1.0.0" src="https://img.shields.io/badge/version-1.0.0-57606a?style=flat-square"><!--/zld-tags-->
+<!--zld-tags--><img alt="node v1.0.0" src="https://img.shields.io/badge/node%20version-1.0.0-57606a?style=flat-square"><!--/zld-tags-->
 
-`ZLD/model_patches`. Training-free block-sparse attention after [QUASAR](https://arxiv.org/abs/2612.14231). Queries and keys are cut into blocks (128 tokens), each block is mean-pooled, and every query block attends exactly to its top `keep_blocks` key blocks by q̄·k̄/√d. Every key block that was not kept still enters the same softmax through one summary token (its mean key with a log(token count) bias and its mean value), so the mass the sparse pattern would drop is approximated instead of lost. On MiniMax H3 the text, reference and audio rows stay exact keys for every video query and their own queries run dense; only the video segment is blocked. Calls with a mask, cross-attention, GQA or fewer than `min_tokens` tokens run dense.
+`ZLD/model_patches`. Training-free block-sparse attention after [QUASAR](https://arxiv.org/abs/2612.14231). Queries and keys are cut into blocks (128 tokens), each block is mean-pooled, and every query block attends exactly to its top `keep_blocks` key blocks by q̄·k̄/√d. Every key block that was not kept still enters the same softmax through one summary token (its mean key with a log(token count) bias and its mean value), so the mass the sparse pattern would drop is approximated instead of lost. On MiniMax H3 the text, reference and audio rows stay exact keys for every video query and their own queries run dense; only the video segment is blocked. Calls with a mask, cross-attention, GQA or fewer than `min_tokens` tokens run dense. <!--zld-tags-->Added in pack 1.0.0.<!--/zld-tags-->
 
 The reference backend (gathers + SDPA) is the correctness path and is usually slower than dense; the `flex` backend builds a FlexAttention block mask with the summaries appended to the key list and is the path that can be faster on CUDA (the first run of each setting pays the compile). Checks, tiny random models only: keeping every block matches dense attention to 1e-6 on Wan, LTX-2, H3 and MOSS; the reference matches a brute-force softmax with recovery on and off; flex matches the reference to 3e-7; recovery cut the error on structured synthetic data from 1.23 to 0.27; H3 text/audio rows stay exact. Real-checkpoint quality and GPU speed are still to be measured with the compare runner's `quasar` suite. LTX-2 does not tag block indices, so `dense_layers` counts attention calls per model forward there.
 
@@ -1553,9 +1553,9 @@ The reference backend (gathers + SDPA) is the correctness path and is usually sl
 
 ### Speed measurement
 
-<!--zld-tags--><img alt="ZLD original" src="https://img.shields.io/badge/ZLD-original-7b3fe4?style=flat-square"> <img alt="v1.0.0" src="https://img.shields.io/badge/version-1.0.0-57606a?style=flat-square"><!--/zld-tags-->
+<!--zld-tags--><img alt="ZLD original" src="https://img.shields.io/badge/ZLD-original-7b3fe4?style=flat-square"> <img alt="node v1.0.0" src="https://img.shields.io/badge/node%20version-1.0.0-57606a?style=flat-square"><!--/zld-tags-->
 
-`ZLD/utils`. Three nodes that put every speed setting on one plot: how much faster it is against how far its result is from the full-compute result of the same prompt and seed. Use them to tune any speed node in the pack (or any other pack's), and to see which settings are worth keeping.
+`ZLD/utils`. Three nodes that put every speed setting on one plot: how much faster it is against how far its result is from the full-compute result of the same prompt and seed. Use them to tune any speed node in the pack (or any other pack's), and to see which settings are worth keeping. <!--zld-tags-->Added in pack 1.0.0.<!--/zld-tags-->
 
 How to use it:
 
@@ -1611,9 +1611,9 @@ Checks, tiny random models only: the timer leaves outputs bit-identical; repeati
 
 ### RACE Cache (SGVE + RAIC)
 
-<!--zld-tags--><img alt="NEW in 1.1.0" src="https://img.shields.io/badge/NEW-1.1.0-2ea043?style=flat-square"> <img alt="v1.0.0" src="https://img.shields.io/badge/version-1.0.0-57606a?style=flat-square"><!--/zld-tags-->
+<!--zld-tags--><img alt="NEW" src="https://img.shields.io/badge/NEW-2ea043?style=flat-square"> <img alt="node v1.0.0" src="https://img.shields.io/badge/node%20version-1.0.0-57606a?style=flat-square"><!--/zld-tags-->
 
-`ZLD/model_patches`. Skips whole model calls, after [RACE](https://arxiv.org/abs/2612.21869). On a skipped step the output is not simply reused. State-guided extrapolation (SGVE) moves along the secant of the last two real calls in (latent, output) space, by how far the latent has moved along that secant. At the next real call, refresh-anchored correction (RAIC) estimates the error the skipped steps made and folds it into this step's update. The refresh rule is either fixed (`interval`) or spectral: SeaCache's spectral filter over the noisy latent, with a real call whenever the accumulated relative change passes `threshold`. The first and last steps always run.
+`ZLD/model_patches`. Skips whole model calls, after [RACE](https://arxiv.org/abs/2612.21869). On a skipped step the output is not simply reused. State-guided extrapolation (SGVE) moves along the secant of the last two real calls in (latent, output) space, by how far the latent has moved along that secant. At the next real call, refresh-anchored correction (RAIC) estimates the error the skipped steps made and folds it into this step's update. The refresh rule is either fixed (`interval`) or spectral: SeaCache's spectral filter over the noisy latent, with a real call whenever the accumulated relative change passes `threshold`. The first and last steps always run. <!--zld-tags-->Added in pack 1.1.0.<!--/zld-tags-->
 
 The official code has no licence, so this follows the paper. Our distance is not the paper's, so its thresholds do not transfer: the default 0.25 was set on a synthetic flow trajectory, and the console prints the per-step distances so you can set it from a real run. AV latents (LTX-2, MiniMax H3) keep separate video and audio fits, and each CFG branch keeps its own history. Checks, tiny random models only: SGVE is exact on an affine field (5e-7); on a curved ODE the final error was 0.705 with plain reuse, 0.202 with SGVE and 0.129 with SGVE + RAIC; with `interval` 1 the output equals the plain model on all 8 test models; with skipping, RACE beats plain reuse on every model (Krea 2 0.0166 → 0.0082, Qwen-Image 2.1 0.0083 → 0.0010).
 
@@ -1646,9 +1646,9 @@ The official code and ComfyUI node are announced but not released; this follows 
 
 #### Spectral Tracing Sampler
 
-<!--zld-tags--><img alt="NEW in 1.1.0" src="https://img.shields.io/badge/NEW-1.1.0-2ea043?style=flat-square"> <img alt="v1.0.0" src="https://img.shields.io/badge/version-1.0.0-57606a?style=flat-square"><!--/zld-tags-->
+<!--zld-tags--><img alt="NEW" src="https://img.shields.io/badge/NEW-2ea043?style=flat-square"> <img alt="node v1.0.0" src="https://img.shields.io/badge/node%20version-1.0.0-57606a?style=flat-square"><!--/zld-tags-->
 
-**Example workflow:** [spectral-tracing.json](https://github.com/Z-L-D/comfyui-zld/blob/main/example_workflows/spectral-tracing.json)
+**Example workflow:** [spectral-tracing.json](https://github.com/Z-L-D/comfyui-zld/blob/main/example_workflows/spectral-tracing.json) <!--zld-tags-->Added in pack 1.1.0.<!--/zld-tags-->
 
 | Parameter | Range (default) | What it controls | Raising / lowering, on / off |
 |---|---|---|---|
@@ -1664,9 +1664,9 @@ Outputs: `latent` (full size) and `report` (sizes and the steps where it grew).
 
 #### Spectral Tracing Calibrate
 
-<!--zld-tags--><img alt="NEW in 1.1.0" src="https://img.shields.io/badge/NEW-1.1.0-2ea043?style=flat-square"> <img alt="v1.0.0" src="https://img.shields.io/badge/version-1.0.0-57606a?style=flat-square"><!--/zld-tags-->
+<!--zld-tags--><img alt="NEW" src="https://img.shields.io/badge/NEW-2ea043?style=flat-square"> <img alt="node v1.0.0" src="https://img.shields.io/badge/node%20version-1.0.0-57606a?style=flat-square"><!--/zld-tags-->
 
-**Example workflow:** [spectral-tracing.json](https://github.com/Z-L-D/comfyui-zld/blob/main/example_workflows/spectral-tracing.json)
+**Example workflow:** [spectral-tracing.json](https://github.com/Z-L-D/comfyui-zld/blob/main/example_workflows/spectral-tracing.json) <!--zld-tags-->Added in pack 1.1.0.<!--/zld-tags-->
 
 | Parameter | Range (default) | What it controls | Raising / lowering, on / off |
 |---|---|---|---|
@@ -1679,9 +1679,9 @@ Outputs: `latent` (full size) and `report` (sizes and the steps where it grew).
 
 #### Spectral Tracing Load Calibration
 
-<!--zld-tags--><img alt="NEW in 1.1.0" src="https://img.shields.io/badge/NEW-1.1.0-2ea043?style=flat-square"> <img alt="v1.0.0" src="https://img.shields.io/badge/version-1.0.0-57606a?style=flat-square"><!--/zld-tags-->
+<!--zld-tags--><img alt="NEW" src="https://img.shields.io/badge/NEW-2ea043?style=flat-square"> <img alt="node v1.0.0" src="https://img.shields.io/badge/node%20version-1.0.0-57606a?style=flat-square"><!--/zld-tags-->
 
-**Example workflow:** [spectral-tracing.json](https://github.com/Z-L-D/comfyui-zld/blob/main/example_workflows/spectral-tracing.json)
+**Example workflow:** [spectral-tracing.json](https://github.com/Z-L-D/comfyui-zld/blob/main/example_workflows/spectral-tracing.json) <!--zld-tags-->Added in pack 1.1.0.<!--/zld-tags-->
 
 | Parameter | Range (default) | What it controls | Raising / lowering, on / off |
 |---|---|---|---|
@@ -1697,9 +1697,9 @@ MOSS-Image and FLUX.2 Klein share the FLUX.2 VAE and, in ComfyUI, the same laten
 
 #### Reference Loader (SAM3)
 
-<!--zld-tags--><img alt="ZLD original" src="https://img.shields.io/badge/ZLD-original-7b3fe4?style=flat-square"> <img alt="v1.0.0" src="https://img.shields.io/badge/version-1.0.0-57606a?style=flat-square"><!--/zld-tags-->
+<!--zld-tags--><img alt="ZLD original" src="https://img.shields.io/badge/ZLD-original-7b3fe4?style=flat-square"> <img alt="node v1.0.0" src="https://img.shields.io/badge/node%20version-1.0.0-57606a?style=flat-square"><!--/zld-tags-->
 
-`ZLD/utils`. A Load Image node that attaches a fixed SAM3 concept to the image. The MOSS Split Detail Sampler reads the concept from the reference, so SAM3 needs no separate text prompt. Supply a face and it looks for `face`; supply a shirt and it looks for `shirt`. Each dropdown entry maps to one fixed SAM3 phrase, and `auto` lets SAM3 pick the phrase that fits the reference best.
+`ZLD/utils`. A Load Image node that attaches a fixed SAM3 concept to the image. The MOSS Split Detail Sampler reads the concept from the reference, so SAM3 needs no separate text prompt. Supply a face and it looks for `face`; supply a shirt and it looks for `shirt`. Each dropdown entry maps to one fixed SAM3 phrase, and `auto` lets SAM3 pick the phrase that fits the reference best. <!--zld-tags-->Added before pack 1.0.0.<!--/zld-tags-->
 
 SAM3 finds a category, not an identity. It will find a face in the generated image, not your particular face. The likeness comes from Klein, which receives the reference image as a reference latent. SAM3 only decides where Klein works.
 
@@ -1722,9 +1722,9 @@ Outputs: `reference` (a ZLD_REFERENCE bundle holding the prepared image, its mas
 
 #### MOSS Split Detail Sampler (MOSS + Klein)
 
-<!--zld-tags--><img alt="ZLD original" src="https://img.shields.io/badge/ZLD-original-7b3fe4?style=flat-square"> <img alt="v1.0.0" src="https://img.shields.io/badge/version-1.0.0-57606a?style=flat-square"><!--/zld-tags-->
+<!--zld-tags--><img alt="ZLD original" src="https://img.shields.io/badge/ZLD-original-7b3fe4?style=flat-square"> <img alt="node v1.0.0" src="https://img.shields.io/badge/node%20version-1.0.0-57606a?style=flat-square"><!--/zld-tags-->
 
-`ZLD/sampling/samplers`. This replaces SamplerCustomAdvanced. MOSS samples alone down to `split_sigma`. SAM3 then finds each reference's concept in MOSS's predicted image, and from there MOSS and Klein run together. Klein works inside the mask with the references as reference latents, and MOSS keeps everything else.
+`ZLD/sampling/samplers`. This replaces SamplerCustomAdvanced. MOSS samples alone down to `split_sigma`. SAM3 then finds each reference's concept in MOSS's predicted image, and from there MOSS and Klein run together. Klein works inside the mask with the references as reference latents, and MOSS keeps everything else. <!--zld-tags-->Added before pack 1.0.0.<!--/zld-tags-->
 
 ```
 sigma 1.0 ── stage 1: MOSS (e.g. 4 of 8 DMD steps) ──► split_sigma 0.83
@@ -1783,9 +1783,9 @@ Outputs: `latent` (final), `klein_latent` (Klein's branch on its own), `image` (
 
 ### Latent Color Steer (LCS)
 
-<!--zld-tags--><img alt="v1.0.0" src="https://img.shields.io/badge/version-1.0.0-57606a?style=flat-square"><!--/zld-tags-->
+<!--zld-tags--><img alt="node v1.0.0" src="https://img.shields.io/badge/node%20version-1.0.0-57606a?style=flat-square"><!--/zld-tags-->
 
-`ZLD/model_patches`. Sets the colour of an image or video, or of a masked region, during sampling without decoding. [Latent Color Subspace](https://arxiv.org/abs/2603.12261) found that a VAE latent contains a 3-D, HSL-like subspace for colour. This node finds that subspace for your VAE the first time it runs (it encodes 64 flat colour swatches and keeps the result), then on the early steps moves the predicted image's colour toward the target.
+`ZLD/model_patches`. Sets the colour of an image or video, or of a masked region, during sampling without decoding. [Latent Color Subspace](https://arxiv.org/abs/2603.12261) found that a VAE latent contains a 3-D, HSL-like subspace for colour. This node finds that subspace for your VAE the first time it runs (it encodes 64 flat colour swatches and keeps the result), then on the early steps moves the predicted image's colour toward the target. <!--zld-tags-->Added before pack 1.0.0.<!--/zld-tags-->
 
 <img src="docs/diagrams/latent-color-steer.svg" alt="Latent Color Steer wiring diagram" width="100%">
 
@@ -1808,9 +1808,9 @@ On an audio-video latent only the video part is steered. Calibrating at run time
 
 ### V2V-Zero Visual Prompt Encode
 
-<!--zld-tags--><img alt="v1.0.0" src="https://img.shields.io/badge/version-1.0.0-57606a?style=flat-square"><!--/zld-tags-->
+<!--zld-tags--><img alt="node v1.0.0" src="https://img.shields.io/badge/node%20version-1.0.0-57606a?style=flat-square"><!--/zld-tags-->
 
-`ZLD/conditioning`. Prompts a model with a **picture** instead of words, through its own text encoder. This works on models whose text encoder is a vision-language model: Qwen-Image 2.1 (Qwen3-VL-8B), MiniMax H3 (Qwen3-VL), LTX-2 / LTX-2.x (Gemma 3 12B with its SigLIP vision tower) and MOSS-Image (Qwen3.5-9B). The paper only covers Qwen-Image; the LTX-2 and MOSS paths are our extension (AGPR-style encoder tunnelling), since their encoders can see images too. Following [V2V-Zero](https://arxiv.org/abs/2605.12271), the image goes through the VLM, and the VLM's final-layer states at the image tokens become the conditioning, with no adapter or training. Optionally the VLM first describes the image (its "reasoning") and those tokens' states are appended. Without an image, `page_text` is rendered as a page of text and used as the picture, which is the paper's setting.
+`ZLD/conditioning`. Prompts a model with a **picture** instead of words, through its own text encoder. This works on models whose text encoder is a vision-language model: Qwen-Image 2.1 (Qwen3-VL-8B), MiniMax H3 (Qwen3-VL), LTX-2 / LTX-2.x (Gemma 3 12B with its SigLIP vision tower) and MOSS-Image (Qwen3.5-9B). The paper only covers Qwen-Image; the LTX-2 and MOSS paths are our extension (AGPR-style encoder tunnelling), since their encoders can see images too. Following [V2V-Zero](https://arxiv.org/abs/2605.12271), the image goes through the VLM, and the VLM's final-layer states at the image tokens become the conditioning, with no adapter or training. Optionally the VLM first describes the image (its "reasoning") and those tokens' states are appended. Without an image, `page_text` is rendered as a page of text and used as the picture, which is the paper's setting. <!--zld-tags-->Added before pack 1.0.0.<!--/zld-tags-->
 
 <img src="docs/diagrams/v2v-zero-encode.svg" alt="V2V-Zero Visual Prompt Encode wiring diagram" width="100%">
 
@@ -1833,9 +1833,9 @@ Outputs: `conditioning` (use it as the positive), `page` (the image that was enc
 
 ### VicoEdit Guider
 
-<!--zld-tags--><img alt="v1.0.0" src="https://img.shields.io/badge/version-1.0.0-57606a?style=flat-square"><!--/zld-tags-->
+<!--zld-tags--><img alt="node v1.0.0" src="https://img.shields.io/badge/node%20version-1.0.0-57606a?style=flat-square"><!--/zld-tags-->
 
-`ZLD/sampling/guiders`. Edits an image without inverting it, after [VicoEdit](https://arxiv.org/abs/2604.04487). The run starts from the source latent instead of noise. At each step the guider noises the source several times, asks the model for the source prompt's velocity and for the target prompt's velocity on the same noisy pair, and moves the latent by the average difference. This is the FlowEdit path. Parts of the picture the edit doesn't touch cancel out, so they stay as they were. VicoEdit's additions are a context image in the target prompt (the edit model sees the subject) and a term that pulls everything outside the edit region back to the source. Your sampler is not used. The guider runs its own loop over the sigmas you give it.
+`ZLD/sampling/guiders`. Edits an image without inverting it, after [VicoEdit](https://arxiv.org/abs/2604.04487). The run starts from the source latent instead of noise. At each step the guider noises the source several times, asks the model for the source prompt's velocity and for the target prompt's velocity on the same noisy pair, and moves the latent by the average difference. This is the FlowEdit path. Parts of the picture the edit doesn't touch cancel out, so they stay as they were. VicoEdit's additions are a context image in the target prompt (the edit model sees the subject) and a term that pulls everything outside the edit region back to the source. Your sampler is not used. The guider runs its own loop over the sigmas you give it. <!--zld-tags-->Added before pack 1.0.0.<!--/zld-tags-->
 
 <img src="docs/diagrams/vicoedit-guider.svg" alt="VicoEdit Guider wiring diagram" width="100%">
 
@@ -1859,9 +1859,9 @@ Feed the VAE-encoded source image as the sampler's latent. The paper's backgroun
 
 ### Divide-and-Denoise Guider
 
-<!--zld-tags--><img alt="v1.0.0" src="https://img.shields.io/badge/version-1.0.0-57606a?style=flat-square"><!--/zld-tags-->
+<!--zld-tags--><img alt="node v1.0.0" src="https://img.shields.io/badge/node%20version-1.0.0-57606a?style=flat-square"><!--/zld-tags-->
 
-`ZLD/sampling/guiders`. Multi-subject prompts often merge subjects or drop one. [Divide-and-Denoise](https://arxiv.org/abs/2606.14756) gives each prompt (a "player") its own CFG prediction and, at every step, divides the latent between the players. Each player gets the places where its prompt makes the largest difference to the prediction. The division is a fair allocation: no player can take the whole picture, and the shares change smoothly from step to step. An optional background player takes the average of all prompts and fills the space no subject claims.
+`ZLD/sampling/guiders`. Multi-subject prompts often merge subjects or drop one. [Divide-and-Denoise](https://arxiv.org/abs/2606.14756) gives each prompt (a "player") its own CFG prediction and, at every step, divides the latent between the players. Each player gets the places where its prompt makes the largest difference to the prediction. The division is a fair allocation: no player can take the whole picture, and the shares change smoothly from step to step. An optional background player takes the average of all prompts and fills the space no subject claims. <!--zld-tags-->Added before pack 1.0.0.<!--/zld-tags-->
 
 <img src="docs/diagrams/divide-denoise-guider.svg" alt="Divide-and-Denoise Guider wiring diagram" width="100%">
 
@@ -1884,9 +1884,9 @@ The paper adds a gradient term that pushes the regions apart. It needs a backwar
 
 ### RefAM Segment (Attention Magnets)
 
-<!--zld-tags--><img alt="v1.0.0" src="https://img.shields.io/badge/version-1.0.0-57606a?style=flat-square"><!--/zld-tags-->
+<!--zld-tags--><img alt="node v1.0.0" src="https://img.shields.io/badge/node%20version-1.0.0-57606a?style=flat-square"><!--/zld-tags-->
 
-`ZLD/conditioning`. Finds the region a phrase refers to ("the dog on the left") with no segmentation model, after [RefAM](https://arxiv.org/abs/2509.22650). The image is noised to one or two noise levels and the model runs once at each. The node reads the attention from image tokens to the phrase's text tokens. Diffusion models dump much of their text attention on stop words and padding. RefAM adds a few extra stop words and filler words ("attention magnets") to the prompt so that this attention goes there, then drops them and renormalises. What remains on the phrase is a clean heatmap.
+`ZLD/conditioning`. Finds the region a phrase refers to ("the dog on the left") with no segmentation model, after [RefAM](https://arxiv.org/abs/2509.22650). The image is noised to one or two noise levels and the model runs once at each. The node reads the attention from image tokens to the phrase's text tokens. Diffusion models dump much of their text attention on stop words and padding. RefAM adds a few extra stop words and filler words ("attention magnets") to the prompt so that this attention goes there, then drops them and renormalises. What remains on the phrase is a clean heatmap. <!--zld-tags-->Added before pack 1.0.0.<!--/zld-tags-->
 
 <img src="docs/diagrams/refam-segment.svg" alt="RefAM Segment wiring diagram" width="100%">
 
@@ -1919,9 +1919,9 @@ Six ideas that carry what a Gaussian splat does in a renderer (a primitive with 
 
 #### Prompt Splat / Prompt Splat Guider / Prompt Splats Preview
 
-<!--zld-tags--><img alt="ZLD original" src="https://img.shields.io/badge/ZLD-original-7b3fe4?style=flat-square"> <img alt="v1.0.0" src="https://img.shields.io/badge/version-1.0.0-57606a?style=flat-square"><!--/zld-tags-->
+<!--zld-tags--><img alt="ZLD original" src="https://img.shields.io/badge/ZLD-original-7b3fe4?style=flat-square"> <img alt="node v1.0.0" src="https://img.shields.io/badge/node%20version-1.0.0-57606a?style=flat-square"><!--/zld-tags-->
 
-`ZLD/conditioning` and `ZLD/sampling/guiders`. Regional prompting as splat compositing. Each **Prompt Splat** is a subject: a prompt with a soft elliptical footprint (centre, width and height at half strength, rotation), a peak opacity and a depth rank, chained into a list. In video an optional `path` keyframes the centre, size and angle over the clip (`t: cx, cy[, width, height, angle]`, t from 0 to 1), so the ellipse moves. Every step the **Prompt Splat Guider** runs each subject's prompt with CFG and composites the predictions front to back with transmittance, x0 = Σ T_k·α_k·G_k·x0_k + T_end·x0_global, with T_k = Π_(j<k)(1 − α_j·G_j). Where two subjects overlap, the front one occludes the back one; plain regional prompting averages them, which is where two-headed hybrids and swapped attributes come from. The global prompt fills whatever transmittance is left.
+`ZLD/conditioning` and `ZLD/sampling/guiders`. Regional prompting as splat compositing. Each **Prompt Splat** is a subject: a prompt with a soft elliptical footprint (centre, width and height at half strength, rotation), a peak opacity and a depth rank, chained into a list. In video an optional `path` keyframes the centre, size and angle over the clip (`t: cx, cy[, width, height, angle]`, t from 0 to 1), so the ellipse moves. Every step the **Prompt Splat Guider** runs each subject's prompt with CFG and composites the predictions front to back with transmittance, x0 = Σ T_k·α_k·G_k·x0_k + T_end·x0_global, with T_k = Π_(j<k)(1 − α_j·G_j). Where two subjects overlap, the front one occludes the back one; plain regional prompting averages them, which is where two-headed hybrids and swapped attributes come from. The global prompt fills whatever transmittance is left. <!--zld-tags-->Added in pack 1.0.0.<!--/zld-tags-->
 
 `adaptive` makes the ellipse a prior rather than a mask. Per token, the evidence is where the subject's prediction differs from the global one (the DiffEdit localisation cue), standardised over the footprint and smoothed over steps. It moves the footprint's logit, so the opacity grows over the subject's real silhouette and fades over the rest of the ellipse. The footprint applies to the image or video stream. On audio-only latents (ACE-Step, YuE 2) it is 1D along time, and the audio stream of an AV model takes the global prompt. **Prompt Splats Preview** draws the splats as coloured ellipses with the same compositing, frame by frame, to check a layout or a path before sampling. Cost: 1 + subjects model calls per step, plus the negative.
 
@@ -1970,9 +1970,9 @@ Checks: the footprint is 0.5 at the stated size for any hardness, and a 90° rot
 
 #### Flow Splat Consistency
 
-<!--zld-tags--><img alt="ZLD original" src="https://img.shields.io/badge/ZLD-original-7b3fe4?style=flat-square"> <img alt="v1.0.0" src="https://img.shields.io/badge/version-1.0.0-57606a?style=flat-square"><!--/zld-tags-->
+<!--zld-tags--><img alt="ZLD original" src="https://img.shields.io/badge/ZLD-original-7b3fe4?style=flat-square"> <img alt="node v1.0.0" src="https://img.shields.io/badge/node%20version-1.0.0-57606a?style=flat-square"><!--/zld-tags-->
 
-`ZLD/model_patches`. Temporal consistency for video by forward splatting x0 between frames. Each step, on the denoised video latent: latent motion between neighbouring frames is estimated by block matching (normalised 3×3 patch correlation within `search_radius`, with parabolic sub-cell refinement), forward and backward. Every cell of frame t is then splatted into frame t+1, and every cell of t+1 back into t. Each splat is an EWA footprint transported by the local Jacobian of the motion field, so a stretching or rotating surface keeps its shape. Where splats collide, a soft z-buffer puts the faster one in front (foreground usually moves more). A forward-backward check (t → t+1 → t must land home) and the splat coverage gate the result, so disoccluded or mismatched cells are left alone. Each frame's low band is then pulled toward the gated average of its two splatted neighbours. No model calls. A motion floor halves the pull until the clip's motion energy stays above `motion_floor` × what it was, and turns it off if that is not enough.
+`ZLD/model_patches`. Temporal consistency for video by forward splatting x0 between frames. Each step, on the denoised video latent: latent motion between neighbouring frames is estimated by block matching (normalised 3×3 patch correlation within `search_radius`, with parabolic sub-cell refinement), forward and backward. Every cell of frame t is then splatted into frame t+1, and every cell of t+1 back into t. Each splat is an EWA footprint transported by the local Jacobian of the motion field, so a stretching or rotating surface keeps its shape. Where splats collide, a soft z-buffer puts the faster one in front (foreground usually moves more). A forward-backward check (t → t+1 → t must land home) and the splat coverage gate the result, so disoccluded or mismatched cells are left alone. Each frame's low band is then pulled toward the gated average of its two splatted neighbours. No model calls. A motion floor halves the pull until the clip's motion energy stays above `motion_floor` × what it was, and turns it off if that is not enough. <!--zld-tags-->Added in pack 1.0.0.<!--/zld-tags-->
 
 Checks: block matching recovers integer and sub-cell shifts to within 0.02 cells. The splat of a moved frame reproduces the next frame with error 0.092 against 0.564 with no warp. The forward-backward confidence is 0.17 on background uncovered by a moving square, against 0.59 on static background. On a panning clip with per-frame colour flicker, four steps cut the flicker error from 0.555 to 0.337. Strength 0 is exact. Runs on H3 and LTX-2; image latents pass through unchanged.
 
@@ -1995,9 +1995,9 @@ Checks: block matching recovers integer and sub-cell shifts to within 0.02 cells
 
 #### Uncertainty Splat Noise
 
-<!--zld-tags--><img alt="ZLD original" src="https://img.shields.io/badge/ZLD-original-7b3fe4?style=flat-square"> <img alt="v1.0.0" src="https://img.shields.io/badge/version-1.0.0-57606a?style=flat-square"><!--/zld-tags-->
+<!--zld-tags--><img alt="ZLD original" src="https://img.shields.io/badge/ZLD-original-7b3fe4?style=flat-square"> <img alt="node v1.0.0" src="https://img.shields.io/badge/node%20version-1.0.0-57606a?style=flat-square"><!--/zld-tags-->
 
-`ZLD/sampling/samplers`. SAMPLER → SAMPLER. Every token gets an uncertainty, used as the footprint of the noise the sampler injects. Tweedie's second-order identity puts the posterior covariance of x0 at σ² times the denoiser's Jacobian. Two estimates: `history` takes the variance of each token's x0 prediction over the last few steps (free), and `probe` measures the change of x0 under a small random nudge, a finite-difference Jacobian-vector product (1 extra model call per step). The estimate is blurred by `footprint` and turned into a per-token gain (u / mean u)^(contrast/2), clipped to [`min_gain`, `max_gain`] and renormalised so the mean squared gain is 1 for each stream. The injected noise energy, and so the noise level, is unchanged on average. Confident tokens get less fresh noise and keep their detail; uncertain ones get more and can still change.
+`ZLD/sampling/samplers`. SAMPLER → SAMPLER. Every token gets an uncertainty, used as the footprint of the noise the sampler injects. Tweedie's second-order identity puts the posterior covariance of x0 at σ² times the denoiser's Jacobian. Two estimates: `history` takes the variance of each token's x0 prediction over the last few steps (free), and `probe` measures the change of x0 under a small random nudge, a finite-difference Jacobian-vector product (1 extra model call per step). The estimate is blurred by `footprint` and turned into a per-token gain (u / mean u)^(contrast/2), clipped to [`min_gain`, `max_gain`] and renormalised so the mean squared gain is 1 for each stream. The injected noise energy, and so the noise level, is unchanged on average. Confident tokens get less fresh noise and keep their detail; uncertain ones get more and can still change. <!--zld-tags-->Added in pack 1.0.0.<!--/zld-tags-->
 
 It works with any k-diffusion sampler that takes a noise sampler: euler_ancestral, dpmpp_2m_sde, dpmpp_sde, er_sde and the other ancestral / SDE samplers. Deterministic samplers inject no noise, so they pass through unchanged and the log says so. The pack's own re-noise points (X0 Lift, Split Detail, the Recycler) are not wired to it yet. Checks: contrast 0 reproduces euler_ancestral exactly. On a synthetic model with a stable half and a jittery half, the gains were 0.31 and 1.36. Runs on MOSS, H3, LTX-2, ACE-Step and YuE 2 with both estimates.
 
@@ -2018,9 +2018,9 @@ It works with any k-diffusion sampler that takes a noise sampler: euler_ancestra
 
 #### Splat Tokens
 
-<!--zld-tags--><img alt="ZLD original" src="https://img.shields.io/badge/ZLD-original-7b3fe4?style=flat-square"> <img alt="v1.1.0" src="https://img.shields.io/badge/version-1.1.0-57606a?style=flat-square"><details><summary>Update history</summary><ul><li><b>1.1.0</b> (pack 1.1.0, 2026-12-15): Krea 2 support.</li></ul></details><!--/zld-tags-->
+<!--zld-tags--><img alt="ZLD original" src="https://img.shields.io/badge/ZLD-original-7b3fe4?style=flat-square"> <img alt="node v1.1.0" src="https://img.shields.io/badge/node%20version-1.1.0-57606a?style=flat-square"><details><summary>Update history</summary><ul><li><b>1.1.0</b> (2026-12-15): Krea 2 support.</li></ul></details><!--/zld-tags-->
 
-`ZLD/model_patches`. Adaptive-footprint tokens. On merge steps, the calmest 2×2 token cells (lowest x0 change over the last step plus in-cell detail, ranked per frame) are each replaced by **one** token, so the model runs on fewer tokens:
+`ZLD/model_patches`. Adaptive-footprint tokens. On merge steps, the calmest 2×2 token cells (lowest x0 change over the last step plus in-cell detail, ranked per frame) are each replaced by **one** token, so the model runs on fewer tokens: <!--zld-tags-->Added in pack 1.0.0.<!--/zld-tags-->
 
 - **Input:** the cell's mean, made variance-preserving: x_m = mean(x) + σ·mean(ε̂) with ε̂ = (x − (1 − σ)·x0_hist)/σ. A plain mean would carry half the noise and look less noisy than its σ.
 - **Position:** the mean of its members' RoPE positions, a fractional position at the cell centre (the Qwen-Image 2.1 and Krea 2 id tables, LTX-2's patchifier coordinates and H3's layout positions are all float).
@@ -2047,9 +2047,9 @@ Checks: the planner merges only calm cells. The merged noise variance is 0.81 wi
 
 ### CaP Pause Sampler / CaP Re-entry Sampler
 
-<!--zld-tags--><img alt="v1.0.0" src="https://img.shields.io/badge/version-1.0.0-57606a?style=flat-square"><!--/zld-tags-->
+<!--zld-tags--><img alt="node v1.0.0" src="https://img.shields.io/badge/node%20version-1.0.0-57606a?style=flat-square"><!--/zld-tags-->
 
-The generic FlowEdit ports that exist (`raindrop313/ComfyUI_SD3_Flowedit`, `davidledo/ComfyUI_Generalized-FlowEdit`) do plain FlowEdit, not CaP's draft-initialised, masked, λ-blended render.
+The generic FlowEdit ports that exist (`raindrop313/ComfyUI_SD3_Flowedit`, `davidledo/ComfyUI_Generalized-FlowEdit`) do plain FlowEdit, not CaP's draft-initialised, masked, λ-blended render. <!--zld-tags-->Added in pack 1.0.0.<!--/zld-tags-->
 
 `ZLD/sampling/samplers`. Code as Pixels generation mode ([arXiv 2612.17346](https://arxiv.org/abs/2612.17346)), following the official `t2i/engine.py`. The Pause Sampler runs the schedule to `pause_step` and hands out the one-step clean estimate x̂₀ there (decode it and edit it any way you like: ComfyUI image nodes, a paint-over, a script, an LLM code node; the paper uses a coding agent writing PIL / OpenCV). The Re-entry Sampler encodes the edited x̂₀, finds what changed (channel-mean pixel difference over 2/255, dilated by round(16·W/1024) px, max-pooled to the latent grid) and resumes: inside the mask x = (1−s) x₀_edit + s ε (fresh or reused noise), outside x = (1−s) x̂₀ + s ε̂, which is exactly the paused state when re-entering at the pause step. Optional ancestral steps right after re-entry (official human-edit default 2 steps, η 0.4) help a hard paste blend in. Paper steps: 15 / 25 / 34 / 42 of 50, steps 2–5 of 6 on MiniMax-H3-Image. Image models (FLUX.2 Klein, Qwen-Image, MOSS, FIBO 2, H3 image); audio-video latents are refused.
 
@@ -2081,9 +2081,9 @@ The generic FlowEdit ports that exist (`raindrop313/ComfyUI_SD3_Flowedit`, `davi
 
 ### CaP Edit Latent / CaP Edit Sampler / CaP Composite
 
-<!--zld-tags--><img alt="v1.0.0" src="https://img.shields.io/badge/version-1.0.0-57606a?style=flat-square"><!--/zld-tags-->
+<!--zld-tags--><img alt="node v1.0.0" src="https://img.shields.io/badge/node%20version-1.0.0-57606a?style=flat-square"><!--/zld-tags-->
 
-Code as Pixels editing mode, following the official `ti2i/renderer.py` (`unified_lambda`). CaP Edit Latent builds the start latent m((1−β) z_src + β z_draft) + (1−m) z_src from a source image and its pixel draft, with CaP's adaptive mask (16 px buffer for local edits, a 3 px seam and majority pooling when over half the image changed). The mask rides along as the latent's `noise_mask`, so ComfyUI resets everything outside it to the noised source on every step, which is the paper's per-step reset. CaP Edit Sampler denoises from `start_step` with x̂₀ = x̂₀_target + λ (z_src − x̂₀_source(x_src)), x_src = (1−s) z_src + s ε. That is CaP's v_eff = v_tar − λ (v_src − (ε − z_src)) written for x̂₀, so it works with any sampler: λ 0 is SDEdit from the draft, λ 1 is shared-noise FlowEdit. CaP Composite pastes the decoded edit over the source with an inward smoothstep feather (3 or 6 px), so untouched pixels stay bit-identical. Paper settings: FLUX.1 28 steps, source cfg 1.5, target 2–10; Qwen-Image 40 steps, source cfg 1.0, target 2.5–6; MiniMax-H3-Image 6 steps, cfg 1, λ 0 with the source and draft also given as native image conditioning. Not ported: the agent loop, GrabCut person / head regions, the face-preserving λ map and the official renderer's mid-run draft pull (an add-on in the code, not in the paper).
+Code as Pixels editing mode, following the official `ti2i/renderer.py` (`unified_lambda`). CaP Edit Latent builds the start latent m((1−β) z_src + β z_draft) + (1−m) z_src from a source image and its pixel draft, with CaP's adaptive mask (16 px buffer for local edits, a 3 px seam and majority pooling when over half the image changed). The mask rides along as the latent's `noise_mask`, so ComfyUI resets everything outside it to the noised source on every step, which is the paper's per-step reset. CaP Edit Sampler denoises from `start_step` with x̂₀ = x̂₀_target + λ (z_src − x̂₀_source(x_src)), x_src = (1−s) z_src + s ε. That is CaP's v_eff = v_tar − λ (v_src − (ε − z_src)) written for x̂₀, so it works with any sampler: λ 0 is SDEdit from the draft, λ 1 is shared-noise FlowEdit. CaP Composite pastes the decoded edit over the source with an inward smoothstep feather (3 or 6 px), so untouched pixels stay bit-identical. Paper settings: FLUX.1 28 steps, source cfg 1.5, target 2–10; Qwen-Image 40 steps, source cfg 1.0, target 2.5–6; MiniMax-H3-Image 6 steps, cfg 1, λ 0 with the source and draft also given as native image conditioning. Not ported: the agent loop, GrabCut person / head regions, the face-preserving λ map and the official renderer's mid-run draft pull (an add-on in the code, not in the paper). <!--zld-tags-->Added in pack 1.0.0.<!--/zld-tags-->
 
 <img src="docs/diagrams/cap-edit.svg" alt="CaP edit wiring diagram" width="100%">
 
@@ -2134,9 +2134,9 @@ Connect the source image the way the model expects it (ReferenceLatent for Klein
 
 #### RoSIE Encode
 
-<!--zld-tags--><img alt="v1.1.0" src="https://img.shields.io/badge/version-1.1.0-57606a?style=flat-square"><details><summary>Update history</summary><ul><li><b>1.1.0</b> (pack 1.1.0, 2026-12-15): Krea 2 support (Qwen3-VL text rows, reference tokens).</li></ul></details><!--/zld-tags-->
+<!--zld-tags--><img alt="node v1.1.0" src="https://img.shields.io/badge/node%20version-1.1.0-57606a?style=flat-square"><details><summary>Update history</summary><ul><li><b>1.1.0</b> (2026-12-15): Krea 2 support (Qwen3-VL text rows, reference tokens).</li></ul></details><!--/zld-tags-->
 
-**Example workflow:** [rosie.json](https://github.com/Z-L-D/comfyui-zld/blob/main/example_workflows/rosie.json)
+**Example workflow:** [rosie.json](https://github.com/Z-L-D/comfyui-zld/blob/main/example_workflows/rosie.json) <!--zld-tags-->Added in pack 1.0.0.<!--/zld-tags-->
 
 | Parameter | Range (default) | What it controls | Raising / lowering, on / off |
 |---|---|---|---|
@@ -2152,9 +2152,9 @@ Connect the source image the way the model expects it (ReferenceLatent for Klein
 
 #### RoSIE Steer
 
-<!--zld-tags--><img alt="v1.1.0" src="https://img.shields.io/badge/version-1.1.0-57606a?style=flat-square"><details><summary>Update history</summary><ul><li><b>1.1.0</b> (pack 1.1.0, 2026-12-15): Krea 2 support; skips the reference term safely when the reference tokens are missing from a call.</li></ul></details><!--/zld-tags-->
+<!--zld-tags--><img alt="node v1.1.0" src="https://img.shields.io/badge/node%20version-1.1.0-57606a?style=flat-square"><details><summary>Update history</summary><ul><li><b>1.1.0</b> (2026-12-15): Krea 2 support; skips the reference term safely when the reference tokens are missing from a call.</li></ul></details><!--/zld-tags-->
 
-**Example workflow:** [rosie.json](https://github.com/Z-L-D/comfyui-zld/blob/main/example_workflows/rosie.json)
+**Example workflow:** [rosie.json](https://github.com/Z-L-D/comfyui-zld/blob/main/example_workflows/rosie.json) <!--zld-tags-->Added in pack 1.0.0.<!--/zld-tags-->
 
 | Parameter | Range (default) | What it controls | Raising / lowering, on / off |
 |---|---|---|---|
@@ -2175,9 +2175,9 @@ Training-free ways to prompt a generator with a picture or a sound by sending it
 
 #### VL Splice Encode (Z-Image, Klein)
 
-<!--zld-tags--><img alt="v1.0.0" src="https://img.shields.io/badge/version-1.0.0-57606a?style=flat-square"><!--/zld-tags-->
+<!--zld-tags--><img alt="node v1.0.0" src="https://img.shields.io/badge/node%20version-1.0.0-57606a?style=flat-square"><!--/zld-tags-->
 
-`ZLD/conditioning`. Z-Image and FLUX.2 Klein read prompts with a text-only Qwen3 language model. Qwen3-VL is the same language model family with a vision tower in front. This node loads only the vision tower and merger from a Qwen3-VL encoder file (the donor) and puts it in front of the generator's own Qwen3 weights, so the picture's tokens enter the encoder the generator was trained with. The idea and the Z-Image results come from the [Latent Scaffolding](https://somepago.github.io/posts/latent-scaffolding-series/) "VL splice" experiments; Klein is our extension. The donor must match the language model's width: Qwen3-VL-4B for Z-Image and Klein 4B (the FIBO 2 or Krea 2 encoder file), Qwen3-VL-8B for Klein 9B (the Qwen-Image 2.1 encoder file).
+`ZLD/conditioning`. Z-Image and FLUX.2 Klein read prompts with a text-only Qwen3 language model. Qwen3-VL is the same language model family with a vision tower in front. This node loads only the vision tower and merger from a Qwen3-VL encoder file (the donor) and puts it in front of the generator's own Qwen3 weights, so the picture's tokens enter the encoder the generator was trained with. The idea and the Z-Image results come from the [Latent Scaffolding](https://somepago.github.io/posts/latent-scaffolding-series/) "VL splice" experiments; Klein is our extension. The donor must match the language model's width: Qwen3-VL-4B for Z-Image and Klein 4B (the FIBO 2 or Krea 2 encoder file), Qwen3-VL-8B for Klein 9B (the Qwen-Image 2.1 encoder file). <!--zld-tags-->Added in pack 1.0.0.<!--/zld-tags-->
 
 <img src="docs/diagrams/vl-splice-encode.svg" alt="VL Splice Encode wiring diagram" width="100%">
 
@@ -2202,9 +2202,9 @@ Outputs: `positive`, `negative` and `report` (donor, rows kept by kind, position
 
 #### LTX Media Prompt Encode
 
-<!--zld-tags--><img alt="ZLD original" src="https://img.shields.io/badge/ZLD-original-7b3fe4?style=flat-square"> <img alt="v1.0.0" src="https://img.shields.io/badge/version-1.0.0-57606a?style=flat-square"><!--/zld-tags-->
+<!--zld-tags--><img alt="ZLD original" src="https://img.shields.io/badge/ZLD-original-7b3fe4?style=flat-square"> <img alt="node v1.0.0" src="https://img.shields.io/badge/node%20version-1.0.0-57606a?style=flat-square"><!--/zld-tags-->
 
-`ZLD/conditioning`. Encodes a picture, a video clip or a sound clip through LTX-2.x's text encoder, with or without text. LTX-2.5's Gemma 4 encoder accepts images, video and audio directly; LTX-2.0 / 2.3's Gemma 3 accepts images only, and the node says so if a sound or video is connected. LTX-2.x reads every encoder layer, not only the last, so the whole encoder's reading of the media reaches the model.
+`ZLD/conditioning`. Encodes a picture, a video clip or a sound clip through LTX-2.x's text encoder, with or without text. LTX-2.5's Gemma 4 encoder accepts images, video and audio directly; LTX-2.0 / 2.3's Gemma 3 accepts images only, and the node says so if a sound or video is connected. LTX-2.x reads every encoder layer, not only the last, so the whole encoder's reading of the media reaches the model. <!--zld-tags-->Added in pack 1.0.0.<!--/zld-tags-->
 
 <img src="docs/diagrams/ltx-sound-prompt.svg" alt="LTX Media Prompt Encode and LTX Split Route wiring diagram" width="100%">
 
@@ -2224,9 +2224,9 @@ Output: `conditioning` and `report`. Not yet checked: whether the released LTX-2
 
 #### LTX Split Route
 
-<!--zld-tags--><img alt="ZLD original" src="https://img.shields.io/badge/ZLD-original-7b3fe4?style=flat-square"> <img alt="v1.0.0" src="https://img.shields.io/badge/version-1.0.0-57606a?style=flat-square"><!--/zld-tags-->
+<!--zld-tags--><img alt="ZLD original" src="https://img.shields.io/badge/ZLD-original-7b3fe4?style=flat-square"> <img alt="node v1.0.0" src="https://img.shields.io/badge/node%20version-1.0.0-57606a?style=flat-square"><!--/zld-tags-->
 
-`ZLD/conditioning`. LTX-2.x projects the encoder output into two separate streams, one read by the video blocks and one by the audio blocks. This node builds a positive whose video stream comes from one conditioning and whose audio stream comes from another. A sound prompt can then shape only the soundtrack while your text prompt keeps the picture.
+`ZLD/conditioning`. LTX-2.x projects the encoder output into two separate streams, one read by the video blocks and one by the audio blocks. This node builds a positive whose video stream comes from one conditioning and whose audio stream comes from another. A sound prompt can then shape only the soundtrack while your text prompt keeps the picture. <!--zld-tags-->Added in pack 1.0.0.<!--/zld-tags-->
 
 **Example workflow:** [ltx-sound-prompt.json](https://github.com/Z-L-D/comfyui-zld/blob/main/example_workflows/ltx-sound-prompt.json)
 
@@ -2240,9 +2240,9 @@ Output: `positive` (use it as the positive in place of the text conditioning) an
 
 ### RefKV Look-Ahead Edit
 
-<!--zld-tags--><img alt="NEW in 1.1.0" src="https://img.shields.io/badge/NEW-1.1.0-2ea043?style=flat-square"> <img alt="v1.0.0" src="https://img.shields.io/badge/version-1.0.0-57606a?style=flat-square"><!--/zld-tags-->
+<!--zld-tags--><img alt="NEW" src="https://img.shields.io/badge/NEW-2ea043?style=flat-square"> <img alt="node v1.0.0" src="https://img.shields.io/badge/node%20version-1.0.0-57606a?style=flat-square"><!--/zld-tags-->
 
-`ZLD/sampling/samplers`. Training-free text editing for rectified-flow models, after [Reference key and value guidance with latent look-ahead](https://arxiv.org/abs/2612.19179). The source latent is first inverted with the source prompt; the inversion records its states and the image keys and values of every attention call. Then the edit prompt is sampled from the inverted noise with two additions:
+`ZLD/sampling/samplers`. Training-free text editing for rectified-flow models, after [Reference key and value guidance with latent look-ahead](https://arxiv.org/abs/2612.19179). The source latent is first inverted with the source prompt; the inversion records its states and the image keys and values of every attention call. Then the edit prompt is sampled from the inverted noise with two additions: <!--zld-tags-->Added in pack 1.1.0.<!--/zld-tags-->
 
 1. **Reference K/V guidance.** Each image query also reads the source image's keys and values. Its text share of the attention is kept as it was, and only the image part is moved toward the source by `alpha`, so the text still steers the edit.
 2. **Look-ahead.** After every step a short virtual rollout of `horizon` steps is compared with the inverted source state at the same time, and a small correction capped at `rms_cap` of the latent's RMS pulls the edit back toward the source. No masks are needed.
@@ -2278,9 +2278,9 @@ Helpers for LTX-2.x and MiniMax H3. The sync guiders need a joint audio-video mo
 
 ### LTX-2 Scheduled Enhance-A-Video
 
-<!--zld-tags--><img alt="v1.0.0" src="https://img.shields.io/badge/version-1.0.0-57606a?style=flat-square"><!--/zld-tags-->
+<!--zld-tags--><img alt="node v1.0.0" src="https://img.shields.io/badge/node%20version-1.0.0-57606a?style=flat-square"><!--/zld-tags-->
 
-`ZLD/sampling/guiders`. Enhance-A-Video with a per-step enhance weight τ, for LTX-2 and LTX-2 AV. A high τ early on strengthens cross-frame attention for steadier motion and identity. Tapering it later lets fine detail come back.
+`ZLD/sampling/guiders`. Enhance-A-Video with a per-step enhance weight τ, for LTX-2 and LTX-2 AV. A high τ early on strengthens cross-frame attention for steadier motion and identity. Tapering it later lets fine detail come back. <!--zld-tags-->Added before pack 1.0.0.<!--/zld-tags-->
 
 <img src="docs/diagrams/ltx2-scheduled-eav.svg" alt="LTX-2 Scheduled Enhance-A-Video wiring diagram" width="100%">
 
@@ -2303,9 +2303,9 @@ Only the video self-attention (`attn1`) of each block is touched. Text cross-att
 
 ### Frequency-Decomposed Temporal Guidance
 
-<!--zld-tags--><img alt="v1.0.0" src="https://img.shields.io/badge/version-1.0.0-57606a?style=flat-square"><!--/zld-tags-->
+<!--zld-tags--><img alt="node v1.0.0" src="https://img.shields.io/badge/node%20version-1.0.0-57606a?style=flat-square"><!--/zld-tags-->
 
-`ZLD/sampling/guiders`. A model patch that splits each denoised prediction into low- and high-frequency Haar sub-bands and boosts the high-frequency (detail) bands. It can also blend each step's detail with the previous step's detail to calm flicker. The boost is strongest at `start_sigma` and fades to nothing at `end_sigma`. Based on [FDG](https://arxiv.org/abs/2506.19713).
+`ZLD/sampling/guiders`. A model patch that splits each denoised prediction into low- and high-frequency Haar sub-bands and boosts the high-frequency (detail) bands. It can also blend each step's detail with the previous step's detail to calm flicker. The boost is strongest at `start_sigma` and fades to nothing at `end_sigma`. Based on [FDG](https://arxiv.org/abs/2506.19713). <!--zld-tags-->Added before pack 1.0.0.<!--/zld-tags-->
 
 <img src="docs/diagrams/freq-decomp-temporal-guidance.svg" alt="Frequency-Decomposed Temporal Guidance wiring diagram" width="100%">
 
@@ -2324,9 +2324,9 @@ Needs an even latent height and width. The H3 version below handles odd sizes.
 
 ### LTXV Img2Vid Inplace (No Crop)
 
-<!--zld-tags--><img alt="ZLD original" src="https://img.shields.io/badge/ZLD-original-7b3fe4?style=flat-square"> <img alt="v1.0.0" src="https://img.shields.io/badge/version-1.0.0-57606a?style=flat-square"><!--/zld-tags-->
+<!--zld-tags--><img alt="ZLD original" src="https://img.shields.io/badge/ZLD-original-7b3fe4?style=flat-square"> <img alt="node v1.0.0" src="https://img.shields.io/badge/node%20version-1.0.0-57606a?style=flat-square"><!--/zld-tags-->
 
-`conditioning/video_models`. The stock LTX-2 image-to-video node with one change: the image is resized straight to the latent's size instead of cover-and-centre-cropped. Multi-segment and multi-stage image-to-video workflows stay aligned with the source framing.
+`conditioning/video_models`. The stock LTX-2 image-to-video node with one change: the image is resized straight to the latent's size instead of cover-and-centre-cropped. Multi-segment and multi-stage image-to-video workflows stay aligned with the source framing. <!--zld-tags-->Added before pack 1.0.0.<!--/zld-tags-->
 
 <img src="docs/diagrams/ltxv-img2vid-nocrop.svg" alt="LTXV Img2Vid Inplace (No Crop) wiring diagram" width="100%">
 
@@ -2348,9 +2348,9 @@ All architecture-aware nodes (EMAG, EMASync, SA-RF-Solver, RF-Solver) detect Min
 
 #### H3 Dual-Clock SA-RF-Solver
 
-<!--zld-tags--><img alt="v1.0.0" src="https://img.shields.io/badge/version-1.0.0-57606a?style=flat-square"><!--/zld-tags-->
+<!--zld-tags--><img alt="node v1.0.0" src="https://img.shields.io/badge/node%20version-1.0.0-57606a?style=flat-square"><!--/zld-tags-->
 
-`ZLD/sampling/solvers`. SA-RF-Solver with H3-tuned defaults and the SDE active over the whole run. On ComfyUI 0.30.0 and later, `ModelSamplingAV` handles H3's separate video and audio noise schedules, so this works like SA-RF-Solver. On older builds, use it for correct audio denoising.
+`ZLD/sampling/solvers`. SA-RF-Solver with H3-tuned defaults and the SDE active over the whole run. On ComfyUI 0.30.0 and later, `ModelSamplingAV` handles H3's separate video and audio noise schedules, so this works like SA-RF-Solver. On older builds, use it for correct audio denoising. <!--zld-tags-->Added before pack 1.0.0.<!--/zld-tags-->
 
 <img src="docs/diagrams/h3-dual-clock-solver.svg" alt="H3 Dual-Clock SA-RF-Solver wiring diagram" width="100%">
 
@@ -2364,9 +2364,9 @@ All architecture-aware nodes (EMAG, EMASync, SA-RF-Solver, RF-Solver) detect Min
 
 #### H3 Freq-Decomp Temporal Guidance
 
-<!--zld-tags--><img alt="v1.0.0" src="https://img.shields.io/badge/version-1.0.0-57606a?style=flat-square"><!--/zld-tags-->
+<!--zld-tags--><img alt="node v1.0.0" src="https://img.shields.io/badge/node%20version-1.0.0-57606a?style=flat-square"><!--/zld-tags-->
 
-`ZLD/sampling/guiders`. Frequency-Decomposed Temporal Guidance with lower defaults for H3, which is more sensitive to high-frequency boosts. It also handles odd latent sizes.
+`ZLD/sampling/guiders`. Frequency-Decomposed Temporal Guidance with lower defaults for H3, which is more sensitive to high-frequency boosts. It also handles odd latent sizes. <!--zld-tags-->Added before pack 1.0.0.<!--/zld-tags-->
 
 <img src="docs/diagrams/h3-freq-decomp-temporal-guidance.svg" alt="H3 Freq-Decomp Temporal Guidance wiring diagram" width="100%">
 
@@ -2380,9 +2380,9 @@ All architecture-aware nodes (EMAG, EMASync, SA-RF-Solver, RF-Solver) detect Min
 
 #### H3 Scheduled Enhance-A-Video
 
-<!--zld-tags--><img alt="v1.0.0" src="https://img.shields.io/badge/version-1.0.0-57606a?style=flat-square"><!--/zld-tags-->
+<!--zld-tags--><img alt="node v1.0.0" src="https://img.shields.io/badge/node%20version-1.0.0-57606a?style=flat-square"><!--/zld-tags-->
 
-`ZLD/sampling/guiders`. The same scheduled Enhance-A-Video for MiniMax H3. H3 runs one joint attention over packed text, audio and video rows, so this node reads the model's packed layout and works on the target video rows only. It measures the cross-frame factor on those rows and scales only their attention output. Text, audio, reference-image and keyframe rows are not touched, and the token refiner is skipped.
+`ZLD/sampling/guiders`. The same scheduled Enhance-A-Video for MiniMax H3. H3 runs one joint attention over packed text, audio and video rows, so this node reads the model's packed layout and works on the target video rows only. It measures the cross-frame factor on those rows and scales only their attention output. Text, audio, reference-image and keyframe rows are not touched, and the token refiner is skipped. <!--zld-tags-->Added before pack 1.0.0.<!--/zld-tags-->
 
 <img src="docs/diagrams/h3-scheduled-eav.svg" alt="H3 Scheduled Enhance-A-Video wiring diagram" width="100%">
 
@@ -2399,9 +2399,9 @@ It applies to all 50 blocks. Put it after `ModelSamplingMiniMaxH3`, and before t
 
 #### H3 Architecture Info
 
-<!--zld-tags--><img alt="ZLD original" src="https://img.shields.io/badge/ZLD-original-7b3fe4?style=flat-square"> <img alt="v1.0.0" src="https://img.shields.io/badge/version-1.0.0-57606a?style=flat-square"><!--/zld-tags-->
+<!--zld-tags--><img alt="ZLD original" src="https://img.shields.io/badge/ZLD-original-7b3fe4?style=flat-square"> <img alt="node v1.0.0" src="https://img.shields.io/badge/node%20version-1.0.0-57606a?style=flat-square"><!--/zld-tags-->
 
-`ZLD/utils`. A diagnostic pass-through. It reports whether the model is H3, its block count, and which blocks EMAG would hook. Wire it inline before a guider.
+`ZLD/utils`. A diagnostic pass-through. It reports whether the model is H3, its block count, and which blocks EMAG would hook. Wire it inline before a guider. <!--zld-tags-->Added before pack 1.0.0.<!--/zld-tags-->
 
 <img src="docs/diagrams/h3-architecture-info.svg" alt="H3 Architecture Info wiring diagram" width="100%">
 
@@ -2413,9 +2413,9 @@ It applies to all 50 blocks. Put it after `ModelSamplingMiniMaxH3`, and before t
 
 #### H3 Split Detail Sampler (SAM3 Face)
 
-<!--zld-tags--><img alt="ZLD original" src="https://img.shields.io/badge/ZLD-original-7b3fe4?style=flat-square"> <img alt="v1.0.0" src="https://img.shields.io/badge/version-1.0.0-57606a?style=flat-square"><!--/zld-tags-->
+<!--zld-tags--><img alt="ZLD original" src="https://img.shields.io/badge/ZLD-original-7b3fe4?style=flat-square"> <img alt="node v1.0.0" src="https://img.shields.io/badge/node%20version-1.0.0-57606a?style=flat-square"><!--/zld-tags-->
 
-`ZLD/sampling/samplers`. A shared-trajectory face detailer that replaces SamplerCustomAdvanced. Stage 1 samples the full frame down to `split_sigma`. SAM3 then finds the face in the predicted image, and a smoothed, fixed-size crop follows it. The crop is zoomed to full canvas and re-noised. The face branch and the full frame then finish in lockstep, and the face is pushed back into the full frame every `sync_every` steps. Finally both are decoded, colour-matched and composited.
+`ZLD/sampling/samplers`. A shared-trajectory face detailer that replaces SamplerCustomAdvanced. Stage 1 samples the full frame down to `split_sigma`. SAM3 then finds the face in the predicted image, and a smoothed, fixed-size crop follows it. The crop is zoomed to full canvas and re-noised. The face branch and the full frame then finish in lockstep, and the face is pushed back into the full frame every `sync_every` steps. Finally both are decoded, colour-matched and composited. <!--zld-tags-->Added before pack 1.0.0.<!--/zld-tags-->
 
 ```
 sigma_max ── stage 1: full frame ──► split_sigma
@@ -2463,9 +2463,9 @@ Outputs: `latent` (full branch, with audio; decode the soundtrack from this), `f
 
 #### H3 Encode To Template (V2V Init)
 
-<!--zld-tags--><img alt="ZLD original" src="https://img.shields.io/badge/ZLD-original-7b3fe4?style=flat-square"> <img alt="v1.0.0" src="https://img.shields.io/badge/version-1.0.0-57606a?style=flat-square"><!--/zld-tags-->
+<!--zld-tags--><img alt="ZLD original" src="https://img.shields.io/badge/ZLD-original-7b3fe4?style=flat-square"> <img alt="node v1.0.0" src="https://img.shields.io/badge/node%20version-1.0.0-57606a?style=flat-square"><!--/zld-tags-->
 
-`ZLD/latent`. Encodes a video into an H3 AV latent for video-to-video. It snaps the clip to H3's 17k+5 frame grid, resizes it to the template latent's resolution, and returns a proper video+audio latent, optionally with the real soundtrack in the audio slot. Feed it to a sampler with the lower part of the schedule (SplitSigmas) to control how much is changed.
+`ZLD/latent`. Encodes a video into an H3 AV latent for video-to-video. It snaps the clip to H3's 17k+5 frame grid, resizes it to the template latent's resolution, and returns a proper video+audio latent, optionally with the real soundtrack in the audio slot. Feed it to a sampler with the lower part of the schedule (SplitSigmas) to control how much is changed. <!--zld-tags-->Added before pack 1.0.0.<!--/zld-tags-->
 
 <img src="docs/diagrams/h3-encode-to-template.svg" alt="H3 Encode To Template wiring diagram" width="100%">
 
@@ -2485,9 +2485,9 @@ The second output, `source_frames`, is the original frame count, so you can trim
 
 ### Syncphony Sync Guider
 
-<!--zld-tags--><img alt="v1.0.0" src="https://img.shields.io/badge/version-1.0.0-57606a?style=flat-square"><!--/zld-tags-->
+<!--zld-tags--><img alt="node v1.0.0" src="https://img.shields.io/badge/node%20version-1.0.0-57606a?style=flat-square"><!--/zld-tags-->
 
-`ZLD/sampling/guiders`. [Syncphony](https://arxiv.org/abs/2509.21893)-style sync guidance. Besides the usual cond and uncond, it runs one extra pass with the cross-attention between audio and video switched off, and pushes the result away from it. That amplifies whatever the two streams take from each other: lip movement following speech, hits landing on beats. On LTX-2 it turns off the audio-to-video and video-to-audio cross-attention. On H3, which mixes audio and video inside joint self-attention, it masks the audio↔video blocks.
+`ZLD/sampling/guiders`. [Syncphony](https://arxiv.org/abs/2509.21893)-style sync guidance. Besides the usual cond and uncond, it runs one extra pass with the cross-attention between audio and video switched off, and pushes the result away from it. That amplifies whatever the two streams take from each other: lip movement following speech, hits landing on beats. On LTX-2 it turns off the audio-to-video and video-to-audio cross-attention. On H3, which mixes audio and video inside joint self-attention, it masks the audio↔video blocks. <!--zld-tags-->Added before pack 1.0.0.<!--/zld-tags-->
 
 <img src="docs/diagrams/syncphony-guider.svg" alt="Syncphony Sync Guider wiring diagram" width="100%">
 
@@ -2504,9 +2504,9 @@ Costs 3 model calls per step. Other models fall back to plain CFG with a console
 
 ### CounterFlow Guider
 
-<!--zld-tags--><img alt="v1.0.0" src="https://img.shields.io/badge/version-1.0.0-57606a?style=flat-square"><!--/zld-tags-->
+<!--zld-tags--><img alt="node v1.0.0" src="https://img.shields.io/badge/node%20version-1.0.0-57606a?style=flat-square"><!--/zld-tags-->
 
-`ZLD/sampling/guiders`. Edits one modality while keeping the other: for example, change a cat's meow into a dog's bark while keeping its timing to the video. [CounterFlow](https://arxiv.org/abs/2605.18916) runs two phases. Phase 1 (early steps) is guided by the other modality, for timing, plus the difference between the target and source prompts. Phase 2 (late steps) uses only target-versus-source guidance, for timbre and identity.
+`ZLD/sampling/guiders`. Edits one modality while keeping the other: for example, change a cat's meow into a dog's bark while keeping its timing to the video. [CounterFlow](https://arxiv.org/abs/2605.18916) runs two phases. Phase 1 (early steps) is guided by the other modality, for timing, plus the difference between the target and source prompts. Phase 2 (late steps) uses only target-versus-source guidance, for timbre and identity. <!--zld-tags-->Added before pack 1.0.0.<!--/zld-tags-->
 
 <img src="docs/diagrams/counterflow-guider.svg" alt="CounterFlow Guider wiring diagram" width="100%">
 
@@ -2528,9 +2528,9 @@ For an edit, pair it with a latent that fixes the modality you want to keep (for
 
 ### AV Attention Triangle
 
-<!--zld-tags--><img alt="v1.0.0" src="https://img.shields.io/badge/version-1.0.0-57606a?style=flat-square"><!--/zld-tags-->
+<!--zld-tags--><img alt="node v1.0.0" src="https://img.shields.io/badge/node%20version-1.0.0-57606a?style=flat-square"><!--/zld-tags-->
 
-`ZLD/model_patches`. Fixes "semantic leakage" in audio-video models, for example a barking sound coming out of the cat instead of the dog. Following [The Attention Triangle](https://arxiv.org/abs/2609.03586), it adds biases to the attention logits on three edges: text → video (boost the object's region for its words, penalise the competitor), text → audio, and audio ↔ video (penalise the sound attending to the wrong object's region and the other way round). For the first `record_steps` steps it watches the attention to find where the sound is in the audio and, without masks, where each object is in the video. After that the biases switch on.
+`ZLD/model_patches`. Fixes "semantic leakage" in audio-video models, for example a barking sound coming out of the cat instead of the dog. Following [The Attention Triangle](https://arxiv.org/abs/2609.03586), it adds biases to the attention logits on three edges: text → video (boost the object's region for its words, penalise the competitor), text → audio, and audio ↔ video (penalise the sound attending to the wrong object's region and the other way round). For the first `record_steps` steps it watches the attention to find where the sound is in the audio and, without masks, where each object is in the video. After that the biases switch on. <!--zld-tags-->Added before pack 1.0.0.<!--/zld-tags-->
 
 <img src="docs/diagrams/av-attention-triangle.svg" alt="AV Attention Triangle wiring diagram" width="100%">
 
@@ -2554,9 +2554,9 @@ For an edit, pair it with a latent that fixes the modality you want to keep (for
 
 ### Interaction Sync Guider
 
-<!--zld-tags--><img alt="ZLD original" src="https://img.shields.io/badge/ZLD-original-7b3fe4?style=flat-square"> <img alt="v1.0.0" src="https://img.shields.io/badge/version-1.0.0-57606a?style=flat-square"><!--/zld-tags-->
+<!--zld-tags--><img alt="ZLD original" src="https://img.shields.io/badge/ZLD-original-7b3fe4?style=flat-square"> <img alt="node v1.0.0" src="https://img.shields.io/badge/node%20version-1.0.0-57606a?style=flat-square"><!--/zld-tags-->
 
-`ZLD/sampling/guiders`. A ZLD method that combines two papers. [Joint Residual Reweighting](https://arxiv.org/abs/2606.25672) splits CFG for an audio-video model into the audio prompt's effect T, the video prompt's effect S and an interaction residual I, the part that only appears when both are present. [The Attention Triangle](https://arxiv.org/abs/2609.03586) says where audio and video should bind: the sound source's region in the video and the sound's frames in the audio. This guider adds a fifth prediction, the full prompt with the audio ↔ video cross-attention cut, and its difference to the full prediction, X = v_full − v_cut, which is what the audio-video link contributes. Both interaction terms are weighted by a binding map W:
+`ZLD/sampling/guiders`. A ZLD method that combines two papers. [Joint Residual Reweighting](https://arxiv.org/abs/2606.25672) splits CFG for an audio-video model into the audio prompt's effect T, the video prompt's effect S and an interaction residual I, the part that only appears when both are present. [The Attention Triangle](https://arxiv.org/abs/2609.03586) says where audio and video should bind: the sound source's region in the video and the sound's frames in the audio. This guider adds a fifth prediction, the full prompt with the audio ↔ video cross-attention cut, and its difference to the full prediction, X = v_full − v_cut, which is what the audio-video link contributes. Both interaction terms are weighted by a binding map W: <!--zld-tags-->Added before pack 1.0.0.<!--/zld-tags-->
 
 out = v_full + g_a T + g_b S + g_i (W · I) + g_x (W · X)
 
@@ -2599,9 +2599,9 @@ Run Depth Anything 3 in **multiview** mode for moving shots (it estimates a came
 
 #### SurfShot Camera Path
 
-<!--zld-tags--><img alt="v1.0.0" src="https://img.shields.io/badge/version-1.0.0-57606a?style=flat-square"><!--/zld-tags-->
+<!--zld-tags--><img alt="node v1.0.0" src="https://img.shields.io/badge/node%20version-1.0.0-57606a?style=flat-square"><!--/zld-tags-->
 
-**Example workflow:** [surfshot.json](https://github.com/Z-L-D/comfyui-zld/blob/main/example_workflows/surfshot.json)
+**Example workflow:** [surfshot.json](https://github.com/Z-L-D/comfyui-zld/blob/main/example_workflows/surfshot.json) <!--zld-tags-->Added in pack 1.0.0.<!--/zld-tags-->
 
 | Parameter | Range (default) | What it controls | Raising / lowering, on / off |
 |---|---|---|---|
@@ -2614,9 +2614,9 @@ Run Depth Anything 3 in **multiview** mode for moving shots (it estimates a came
 
 #### SurfShot Reproject
 
-<!--zld-tags--><img alt="v1.2.0" src="https://img.shields.io/badge/version-1.2.0-57606a?style=flat-square"><details><summary>Update history</summary><ul><li><b>1.2.0</b> (pack 1.1.0, 2026-12-16): Multi-source: optional <code>shot_frames</code>, <code>reference_photos</code>, <code>match_colors</code> fill holes from extra photos in the order shot, reference, support (after WorldTour). New fourth output <code>source_map</code>.</li><li><b>1.1.0</b> (pack 1.1.0, 2026-12-15): Optional <code>lifted</code> input: renders the unseen sides that SurfShot Lift adds.</li></ul></details><!--/zld-tags-->
+<!--zld-tags--><img alt="node v1.2.0" src="https://img.shields.io/badge/node%20version-1.2.0-57606a?style=flat-square"><details><summary>Update history</summary><ul><li><b>1.2.0</b> (2026-12-16): Multi-source: optional <code>shot_frames</code>, <code>reference_photos</code>, <code>match_colors</code> fill holes from extra photos in the order shot, reference, support (after WorldTour). New fourth output <code>source_map</code>.</li><li><b>1.1.0</b> (2026-12-15): Optional <code>lifted</code> input: renders the unseen sides that SurfShot Lift adds.</li></ul></details><!--/zld-tags-->
 
-**Example workflow:** [surfshot.json](https://github.com/Z-L-D/comfyui-zld/blob/main/example_workflows/surfshot.json)
+**Example workflow:** [surfshot.json](https://github.com/Z-L-D/comfyui-zld/blob/main/example_workflows/surfshot.json) <!--zld-tags-->Added in pack 1.0.0.<!--/zld-tags-->
 
 | Parameter | Range (default) | What it controls | Raising / lowering, on / off |
 |---|---|---|---|
@@ -2650,9 +2650,9 @@ WorldTour feeds these to a trained model that sorts out mismatched lighting. Her
 
 #### SurfShot Init Noise
 
-<!--zld-tags--><img alt="v1.0.0" src="https://img.shields.io/badge/version-1.0.0-57606a?style=flat-square"><!--/zld-tags-->
+<!--zld-tags--><img alt="node v1.0.0" src="https://img.shields.io/badge/node%20version-1.0.0-57606a?style=flat-square"><!--/zld-tags-->
 
-**Example workflow:** [surfshot.json](https://github.com/Z-L-D/comfyui-zld/blob/main/example_workflows/surfshot.json)
+**Example workflow:** [surfshot.json](https://github.com/Z-L-D/comfyui-zld/blob/main/example_workflows/surfshot.json) <!--zld-tags-->Added in pack 1.0.0.<!--/zld-tags-->
 
 | Parameter | Range (default) | What it controls | Raising / lowering, on / off |
 |---|---|---|---|
@@ -2683,9 +2683,9 @@ These nodes are a native port of the official renderer: block packing, the box-o
 
 #### Box World Planner
 
-<!--zld-tags--><img alt="NEW in 1.1.0" src="https://img.shields.io/badge/NEW-1.1.0-2ea043?style=flat-square"> <img alt="ZLD original" src="https://img.shields.io/badge/ZLD-original-7b3fe4?style=flat-square"> <img alt="v1.0.0" src="https://img.shields.io/badge/version-1.0.0-57606a?style=flat-square"><!--/zld-tags-->
+<!--zld-tags--><img alt="NEW" src="https://img.shields.io/badge/NEW-2ea043?style=flat-square"> <img alt="ZLD original" src="https://img.shields.io/badge/ZLD-original-7b3fe4?style=flat-square"> <img alt="node v1.0.0" src="https://img.shields.io/badge/node%20version-1.0.0-57606a?style=flat-square"><!--/zld-tags-->
 
-**Example workflow:** [box-worlds.json](https://github.com/Z-L-D/comfyui-zld/blob/main/example_workflows/box-worlds.json)
+**Example workflow:** [box-worlds.json](https://github.com/Z-L-D/comfyui-zld/blob/main/example_workflows/box-worlds.json) <!--zld-tags-->Added in pack 1.1.0.<!--/zld-tags-->
 
 `ZLD/conditioning`. **Open planner** shows a full-window 3D editor (three.js) modelled on SketchUp:
 
@@ -2706,9 +2706,9 @@ These nodes are a native port of the official renderer: block packing, the box-o
 
 #### JiT-World LoRA Loader
 
-<!--zld-tags--><img alt="NEW in 1.1.0" src="https://img.shields.io/badge/NEW-1.1.0-2ea043?style=flat-square"> <img alt="v1.0.0" src="https://img.shields.io/badge/version-1.0.0-57606a?style=flat-square"><!--/zld-tags-->
+<!--zld-tags--><img alt="NEW" src="https://img.shields.io/badge/NEW-2ea043?style=flat-square"> <img alt="node v1.0.0" src="https://img.shields.io/badge/node%20version-1.0.0-57606a?style=flat-square"><!--/zld-tags-->
 
-**Example workflow:** [box-worlds.json](https://github.com/Z-L-D/comfyui-zld/blob/main/example_workflows/box-worlds.json)
+**Example workflow:** [box-worlds.json](https://github.com/Z-L-D/comfyui-zld/blob/main/example_workflows/box-worlds.json) <!--zld-tags-->Added in pack 1.1.0.<!--/zld-tags-->
 
 | Parameter | Range (default) | What it controls | Raising / lowering, on / off |
 |---|---|---|---|
@@ -2718,9 +2718,9 @@ These nodes are a native port of the official renderer: block packing, the box-o
 
 #### JiT-World Conditioning (H3)
 
-<!--zld-tags--><img alt="NEW in 1.1.0" src="https://img.shields.io/badge/NEW-1.1.0-2ea043?style=flat-square"> <img alt="v1.0.0" src="https://img.shields.io/badge/version-1.0.0-57606a?style=flat-square"><!--/zld-tags-->
+<!--zld-tags--><img alt="NEW" src="https://img.shields.io/badge/NEW-2ea043?style=flat-square"> <img alt="node v1.0.0" src="https://img.shields.io/badge/node%20version-1.0.0-57606a?style=flat-square"><!--/zld-tags-->
 
-**Example workflow:** [box-worlds.json](https://github.com/Z-L-D/comfyui-zld/blob/main/example_workflows/box-worlds.json)
+**Example workflow:** [box-worlds.json](https://github.com/Z-L-D/comfyui-zld/blob/main/example_workflows/box-worlds.json) <!--zld-tags-->Added in pack 1.1.0.<!--/zld-tags-->
 
 | Parameter | Range (default) | What it controls | Raising / lowering, on / off |
 |---|---|---|---|
@@ -2734,9 +2734,9 @@ These nodes are a native port of the official renderer: block packing, the box-o
 
 #### JiT-World Block Sampler (H3)
 
-<!--zld-tags--><img alt="NEW in 1.1.0" src="https://img.shields.io/badge/NEW-1.1.0-2ea043?style=flat-square"> <img alt="v1.0.0" src="https://img.shields.io/badge/version-1.0.0-57606a?style=flat-square"><!--/zld-tags-->
+<!--zld-tags--><img alt="NEW" src="https://img.shields.io/badge/NEW-2ea043?style=flat-square"> <img alt="node v1.0.0" src="https://img.shields.io/badge/node%20version-1.0.0-57606a?style=flat-square"><!--/zld-tags-->
 
-**Example workflow:** [box-worlds.json](https://github.com/Z-L-D/comfyui-zld/blob/main/example_workflows/box-worlds.json)
+**Example workflow:** [box-worlds.json](https://github.com/Z-L-D/comfyui-zld/blob/main/example_workflows/box-worlds.json) <!--zld-tags-->Added in pack 1.1.0.<!--/zld-tags-->
 
 | Parameter | Range (default) | What it controls | Raising / lowering, on / off |
 |---|---|---|---|
@@ -2754,17 +2754,17 @@ These nodes are a native port of the official renderer: block packing, the box-o
 
 #### JiT-World Export Recording
 
-<!--zld-tags--><img alt="NEW in 1.1.0" src="https://img.shields.io/badge/NEW-1.1.0-2ea043?style=flat-square"> <img alt="v1.0.0" src="https://img.shields.io/badge/version-1.0.0-57606a?style=flat-square"><!--/zld-tags-->
+<!--zld-tags--><img alt="NEW" src="https://img.shields.io/badge/NEW-2ea043?style=flat-square"> <img alt="node v1.0.0" src="https://img.shields.io/badge/node%20version-1.0.0-57606a?style=flat-square"><!--/zld-tags-->
 
-**Example workflow:** [box-worlds.json](https://github.com/Z-L-D/comfyui-zld/blob/main/example_workflows/box-worlds.json)
+**Example workflow:** [box-worlds.json](https://github.com/Z-L-D/comfyui-zld/blob/main/example_workflows/box-worlds.json) <!--zld-tags-->Added in pack 1.1.0.<!--/zld-tags-->
 
 Writes the plan as a folder the official JiT-World renderer accepts (`request.json`, `annotation.json`, `reference.png`) under `output/jit_world_recordings/<name>`. Inputs: plan, prompt, name, optional first_frame. The official renderer only takes 832×480.
 
 ### GenMap Geometry (SurfShot)
 
-<!--zld-tags--><img alt="NEW in 1.1.0" src="https://img.shields.io/badge/NEW-1.1.0-2ea043?style=flat-square"> <img alt="v1.0.0" src="https://img.shields.io/badge/version-1.0.0-57606a?style=flat-square"><!--/zld-tags-->
+<!--zld-tags--><img alt="NEW" src="https://img.shields.io/badge/NEW-2ea043?style=flat-square"> <img alt="node v1.0.0" src="https://img.shields.io/badge/node%20version-1.0.0-57606a?style=flat-square"><!--/zld-tags-->
 
-`ZLD/latent`. Depth, cameras and metric scale for SurfShot from Wan 2.1, after [GenMap](https://arxiv.org/abs/2612.22925). GenMap turns the Wan 2.1 T2V 14B video model into a feed-forward 3D reconstructor: every view becomes one latent frame, the DiT (with GenMap's LoRA) runs once at timestep 0 with learned camera and scale tokens, and small heads read out per-view cameras, intrinsics, a metric scale and dense depth. The output is the same `DA3_GEOMETRY` that Depth Anything 3 gives, so it plugs straight into SurfShot Reproject and the Box World Planner. GenMap's poses and metric scale are strongest with 2 to 4 photos of one scene.
+`ZLD/latent`. Depth, cameras and metric scale for SurfShot from Wan 2.1, after [GenMap](https://arxiv.org/abs/2612.22925). GenMap turns the Wan 2.1 T2V 14B video model into a feed-forward 3D reconstructor: every view becomes one latent frame, the DiT (with GenMap's LoRA) runs once at timestep 0 with learned camera and scale tokens, and small heads read out per-view cameras, intrinsics, a metric scale and dense depth. The output is the same `DA3_GEOMETRY` that Depth Anything 3 gives, so it plugs straight into SurfShot Reproject and the Box World Planner. GenMap's poses and metric scale are strongest with 2 to 4 photos of one scene. <!--zld-tags-->Added in pack 1.1.0.<!--/zld-tags-->
 
 The node runs the DiT through the Wan model ComfyUI already loaded, with the LoRA applied as ordinary weight patches. On a tiny random Wan it matches the official GenMap to 1e-7. **GenMap's dense head is adapted from VGGT-Omega and is under the FAIR Noncommercial Research License**, so it is not bundled here: install the official package yourself (`git clone https://github.com/szqwu/GenMap` then `pip install --no-deps -e GenMap`). The rest of GenMap is Apache-2.0. Put `genmap_14b.safetensors` (huggingface.co/szqwu/GenMap) in `models/genmap`. It needs about 32 GB at bf16, or less with ComfyUI's offloading.
 
@@ -2786,9 +2786,9 @@ Left open by the paper and exposed here: the processing size (trained at 512×28
 
 ### SurfShot Lift
 
-<!--zld-tags--><img alt="NEW in 1.1.0" src="https://img.shields.io/badge/NEW-1.1.0-2ea043?style=flat-square"> <img alt="v1.0.0" src="https://img.shields.io/badge/version-1.0.0-57606a?style=flat-square"><!--/zld-tags-->
+<!--zld-tags--><img alt="NEW" src="https://img.shields.io/badge/NEW-2ea043?style=flat-square"> <img alt="node v1.0.0" src="https://img.shields.io/badge/node%20version-1.0.0-57606a?style=flat-square"><!--/zld-tags-->
 
-`ZLD/latent`. Puts what the video model invented back into 3D, so a second, bigger camera move can reuse it. This is the "lift" step from [ArchaeoRestore](https://arxiv.org/abs/2612.18421)'s EA-Lift, applied to SurfShot (that paper has no code; this is our training-free version). After a reshoot, run Depth Anything 3 or GenMap on the generated frames. For each lifted frame, SurfShot Lift:
+`ZLD/latent`. Puts what the video model invented back into 3D, so a second, bigger camera move can reuse it. This is the "lift" step from [ArchaeoRestore](https://arxiv.org/abs/2612.18421)'s EA-Lift, applied to SurfShot (that paper has no code; this is our training-free version). After a reshoot, run Depth Anything 3 or GenMap on the generated frames. For each lifted frame, SurfShot Lift: <!--zld-tags-->Added in pack 1.1.0.<!--/zld-tags-->
 
 1. renders the depth of the geometry it already has into that frame's camera (the SurfShot target camera, so the pose is known);
 2. fits the generated depth to it where the reshoot borrowed pixels: a robust scale, or scale and shift for relative mono depth, smoothed over time;
@@ -2833,9 +2833,9 @@ The weights carry the MiniMax H3 Community Licence plus the release's own terms;
 
 #### RH-H3 Infinite Convert Checkpoint
 
-<!--zld-tags--><img alt="NEW in 1.1.0" src="https://img.shields.io/badge/NEW-1.1.0-2ea043?style=flat-square"> <img alt="v1.0.0" src="https://img.shields.io/badge/version-1.0.0-57606a?style=flat-square"><!--/zld-tags-->
+<!--zld-tags--><img alt="NEW" src="https://img.shields.io/badge/NEW-2ea043?style=flat-square"> <img alt="node v1.0.0" src="https://img.shields.io/badge/node%20version-1.0.0-57606a?style=flat-square"><!--/zld-tags-->
 
-**Example workflow:** [rh-h3-infinite.json](https://github.com/Z-L-D/comfyui-zld/blob/main/example_workflows/rh-h3-infinite.json)
+**Example workflow:** [rh-h3-infinite.json](https://github.com/Z-L-D/comfyui-zld/blob/main/example_workflows/rh-h3-infinite.json) <!--zld-tags-->Added in pack 1.1.0.<!--/zld-tags-->
 
 Run it once; it writes `<output_name>_<weights>.safetensors` into `models/diffusion_models` and skips the work if that file exists. Load the result with **Load Diffusion Model**. Also available offline as `python tools/rh_h3_convert.py <in> <out> --weights fp8`.
 
@@ -2849,9 +2849,9 @@ Run it once; it writes `<output_name>_<weights>.safetensors` into `models/diffus
 
 #### RH-H3 Sigmas
 
-<!--zld-tags--><img alt="NEW in 1.1.0" src="https://img.shields.io/badge/NEW-1.1.0-2ea043?style=flat-square"> <img alt="v1.0.0" src="https://img.shields.io/badge/version-1.0.0-57606a?style=flat-square"><!--/zld-tags-->
+<!--zld-tags--><img alt="NEW" src="https://img.shields.io/badge/NEW-2ea043?style=flat-square"> <img alt="node v1.0.0" src="https://img.shields.io/badge/node%20version-1.0.0-57606a?style=flat-square"><!--/zld-tags-->
 
-**Example workflow:** [rh-h3-infinite.json](https://github.com/Z-L-D/comfyui-zld/blob/main/example_workflows/rh-h3-infinite.json)
+**Example workflow:** [rh-h3-infinite.json](https://github.com/Z-L-D/comfyui-zld/blob/main/example_workflows/rh-h3-infinite.json) <!--zld-tags-->Added in pack 1.1.0.<!--/zld-tags-->
 
 | Parameter | Range (default) | What it controls | Raising / lowering, on / off |
 |---|---|---|---|
@@ -2862,9 +2862,9 @@ Run it once; it writes `<output_name>_<weights>.safetensors` into `models/diffus
 
 #### H3 Window Anchor
 
-<!--zld-tags--><img alt="NEW in 1.1.0" src="https://img.shields.io/badge/NEW-1.1.0-2ea043?style=flat-square"> <img alt="v1.0.0" src="https://img.shields.io/badge/version-1.0.0-57606a?style=flat-square"><!--/zld-tags-->
+<!--zld-tags--><img alt="NEW" src="https://img.shields.io/badge/NEW-2ea043?style=flat-square"> <img alt="node v1.0.0" src="https://img.shields.io/badge/node%20version-1.0.0-57606a?style=flat-square"><!--/zld-tags-->
 
-**Example workflow:** [rh-h3-infinite.json](https://github.com/Z-L-D/comfyui-zld/blob/main/example_workflows/rh-h3-infinite.json)
+**Example workflow:** [rh-h3-infinite.json](https://github.com/Z-L-D/comfyui-zld/blob/main/example_workflows/rh-h3-infinite.json) <!--zld-tags-->Added in pack 1.1.0.<!--/zld-tags-->
 
 Put it after each window's sampler (mode G), and/or on the frames you hand to the next window as history (mode C). Audio in an audio+video latent is passed through untouched.
 
@@ -2879,9 +2879,9 @@ Put it after each window's sampler (mode G), and/or on the frames you hand to th
 
 #### H3 Reference to Video (Budget)
 
-<!--zld-tags--><img alt="NEW in 1.1.0" src="https://img.shields.io/badge/NEW-1.1.0-2ea043?style=flat-square"> <img alt="v1.0.0" src="https://img.shields.io/badge/version-1.0.0-57606a?style=flat-square"><!--/zld-tags-->
+<!--zld-tags--><img alt="NEW" src="https://img.shields.io/badge/NEW-2ea043?style=flat-square"> <img alt="node v1.0.0" src="https://img.shields.io/badge/node%20version-1.0.0-57606a?style=flat-square"><!--/zld-tags-->
 
-**Example workflow:** [rh-h3-infinite.json](https://github.com/Z-L-D/comfyui-zld/blob/main/example_workflows/rh-h3-infinite.json)
+**Example workflow:** [rh-h3-infinite.json](https://github.com/Z-L-D/comfyui-zld/blob/main/example_workflows/rh-h3-infinite.json) <!--zld-tags-->Added in pack 1.1.0.<!--/zld-tags-->
 
 The same inputs and outputs as ComfyUI's MiniMax H3 Reference to Video, plus the budget switch. With `budget` off it behaves exactly like the stock node.
 
@@ -2910,9 +2910,9 @@ What differs from the paper: CSVR encodes the guide in a separate pass, so guide
 
 #### Box World Guide Render
 
-<!--zld-tags--><img alt="NEW in 1.1.0" src="https://img.shields.io/badge/NEW-1.1.0-2ea043?style=flat-square"> <img alt="v1.0.0" src="https://img.shields.io/badge/version-1.0.0-57606a?style=flat-square"><!--/zld-tags-->
+<!--zld-tags--><img alt="NEW" src="https://img.shields.io/badge/NEW-2ea043?style=flat-square"> <img alt="node v1.0.0" src="https://img.shields.io/badge/node%20version-1.0.0-57606a?style=flat-square"><!--/zld-tags-->
 
-**Example workflow:** [csvr-guides.json](https://github.com/Z-L-D/comfyui-zld/blob/main/example_workflows/csvr-guides.json)
+**Example workflow:** [csvr-guides.json](https://github.com/Z-L-D/comfyui-zld/blob/main/example_workflows/csvr-guides.json) <!--zld-tags-->Added in pack 1.1.0.<!--/zld-tags-->
 
 | Parameter | Range (default) | What it controls | Raising / lowering, on / off |
 |---|---|---|---|
@@ -2927,9 +2927,9 @@ What differs from the paper: CSVR encodes the guide in a separate pass, so guide
 
 #### CSVR Guide Priority
 
-<!--zld-tags--><img alt="NEW in 1.1.0" src="https://img.shields.io/badge/NEW-1.1.0-2ea043?style=flat-square"> <img alt="v1.0.0" src="https://img.shields.io/badge/version-1.0.0-57606a?style=flat-square"><!--/zld-tags-->
+<!--zld-tags--><img alt="NEW" src="https://img.shields.io/badge/NEW-2ea043?style=flat-square"> <img alt="node v1.0.0" src="https://img.shields.io/badge/node%20version-1.0.0-57606a?style=flat-square"><!--/zld-tags-->
 
-**Example workflow:** [csvr-guides.json](https://github.com/Z-L-D/comfyui-zld/blob/main/example_workflows/csvr-guides.json)
+**Example workflow:** [csvr-guides.json](https://github.com/Z-L-D/comfyui-zld/blob/main/example_workflows/csvr-guides.json) <!--zld-tags-->Added in pack 1.1.0.<!--/zld-tags-->
 
 | Parameter | Range (default) | What it controls | Raising / lowering, on / off |
 |---|---|---|---|
@@ -2948,9 +2948,9 @@ Audio guiders, music style transfer and spectrogram editing with image models.
 
 #### Audio to Mel Image / Mel Image to Audio
 
-<!--zld-tags--><img alt="v1.0.0" src="https://img.shields.io/badge/version-1.0.0-57606a?style=flat-square"><!--/zld-tags-->
+<!--zld-tags--><img alt="node v1.0.0" src="https://img.shields.io/badge/node%20version-1.0.0-57606a?style=flat-square"><!--/zld-tags-->
 
-`ZLD/audio`. Turn audio into a mel-spectrogram picture that an image model can work on, and turn the picture back into audio. Settings follow Stylus and riffusion: 44.1 kHz mono, 512 mel bins from 0 to 10 kHz, 10 ms hop, loud parts dark, low frequencies at the bottom. The clip is centre-cropped to a square. Mel Image to Audio uses the phase of a reference recording, normally the content clip, which is what the paper does.
+`ZLD/audio`. Turn audio into a mel-spectrogram picture that an image model can work on, and turn the picture back into audio. Settings follow Stylus and riffusion: 44.1 kHz mono, 512 mel bins from 0 to 10 kHz, 10 ms hop, loud parts dark, low frequencies at the bottom. The clip is centre-cropped to a square. Mel Image to Audio uses the phase of a reference recording, normally the content clip, which is what the paper does. <!--zld-tags-->Added before pack 1.0.0.<!--/zld-tags-->
 
 <img src="docs/diagrams/audio-mel.svg" alt="Audio to Mel Image / Mel Image to Audio wiring diagram" width="100%">
 
@@ -2967,9 +2967,9 @@ Audio guiders, music style transfer and spectrogram editing with image models.
 
 #### Stylus Style Guider
 
-<!--zld-tags--><img alt="v1.0.0" src="https://img.shields.io/badge/version-1.0.0-57606a?style=flat-square"><!--/zld-tags-->
+<!--zld-tags--><img alt="node v1.0.0" src="https://img.shields.io/badge/node%20version-1.0.0-57606a?style=flat-square"><!--/zld-tags-->
 
-`ZLD/sampling/guiders`. Training-free music style transfer, after [Stylus](https://arxiv.org/abs/2411.15913). Both the content clip and the style clip, as mel pictures, are inverted with the image model and their attention queries, keys and values are recorded. While the content clip is sampled again, self-attention in the late blocks keeps the content's queries and takes its keys and values from the style clip, so the timbre and texture change and the melody and rhythm stay.
+`ZLD/sampling/guiders`. Training-free music style transfer, after [Stylus](https://arxiv.org/abs/2411.15913). Both the content clip and the style clip, as mel pictures, are inverted with the image model and their attention queries, keys and values are recorded. While the content clip is sampled again, self-attention in the late blocks keeps the content's queries and takes its keys and values from the style clip, so the timbre and texture change and the melody and rhythm stay. <!--zld-tags-->Added before pack 1.0.0.<!--/zld-tags-->
 
 <img src="docs/diagrams/stylus-guider.svg" alt="Stylus Style Guider wiring diagram" width="100%">
 
@@ -2995,9 +2995,9 @@ Feed the content clip's encoded mel picture as the sampler's latent. The sampler
 
 ### Selective CFG Guider
 
-<!--zld-tags--><img alt="v1.0.0" src="https://img.shields.io/badge/version-1.0.0-57606a?style=flat-square"><!--/zld-tags-->
+<!--zld-tags--><img alt="node v1.0.0" src="https://img.shields.io/badge/node%20version-1.0.0-57606a?style=flat-square"><!--/zld-tags-->
 
-`ZLD/sampling/guiders`. [Selective CFG](https://arxiv.org/abs/2509.19668) for zero-shot voice cloning: after the first steps, guide against a negative that drops **only** the reference (the speaker or timbre) and keeps the text, so the guidance strengthens the voice without pushing the words around. With a noise recording encoded as the negative's reference (Noise Reference Audio), this is [MM-Sonate](https://arxiv.org/abs/2601.01568)'s noise-negative trick. Nothing here is audio-specific: the same works for an image reference (see Noise Reference Image).
+`ZLD/sampling/guiders`. [Selective CFG](https://arxiv.org/abs/2509.19668) for zero-shot voice cloning: after the first steps, guide against a negative that drops **only** the reference (the speaker or timbre) and keeps the text, so the guidance strengthens the voice without pushing the words around. With a noise recording encoded as the negative's reference (Noise Reference Audio), this is [MM-Sonate](https://arxiv.org/abs/2601.01568)'s noise-negative trick. Nothing here is audio-specific: the same works for an image reference (see Noise Reference Image). <!--zld-tags-->Added before pack 1.0.0.<!--/zld-tags-->
 
 <img src="docs/diagrams/selective-cfg-guider.svg" alt="Selective CFG Guider wiring diagram" width="100%">
 
@@ -3015,9 +3015,9 @@ Feed the content clip's encoded mel picture as the sampler's latent. The sampler
 
 ### Melodia Guider
 
-<!--zld-tags--><img alt="v1.0.0" src="https://img.shields.io/badge/version-1.0.0-57606a?style=flat-square"><!--/zld-tags-->
+<!--zld-tags--><img alt="node v1.0.0" src="https://img.shields.io/badge/node%20version-1.0.0-57606a?style=flat-square"><!--/zld-tags-->
 
-`ZLD/sampling/guiders`. Training-free music editing, after [Melodia](https://arxiv.org/abs/2511.08252). The source is inverted to a chosen noise level while the self-attention queries and keys of the late layers are recorded. Sampling with the new prompt then reuses the source's queries and keys in those layers (the values stay live), so melody and rhythm stay and genre, instrument or timbre change.
+`ZLD/sampling/guiders`. Training-free music editing, after [Melodia](https://arxiv.org/abs/2511.08252). The source is inverted to a chosen noise level while the self-attention queries and keys of the late layers are recorded. Sampling with the new prompt then reuses the source's queries and keys in those layers (the values stay live), so melody and rhythm stay and genre, instrument or timbre change. <!--zld-tags-->Added before pack 1.0.0.<!--/zld-tags-->
 
 <img src="docs/diagrams/melodia-guider.svg" alt="Melodia Guider wiring diagram" width="100%">
 
@@ -3035,9 +3035,9 @@ Connect the source latent (VAE Encode Audio) as the latent. The guider runs its 
 
 ### Region Edit Guider (AST)
 
-<!--zld-tags--><img alt="v1.0.0" src="https://img.shields.io/badge/version-1.0.0-57606a?style=flat-square"><!--/zld-tags-->
+<!--zld-tags--><img alt="node v1.0.0" src="https://img.shields.io/badge/node%20version-1.0.0-57606a?style=flat-square"><!--/zld-tags-->
 
-`ZLD/sampling/guiders`. Edit a time window of a recording and keep the rest, after [AST](https://arxiv.org/abs/2604.16056) (speech editing). The source is inverted step by step. Outside the window the inverted noise is kept; inside it fresh noise is drawn. Sampling with the new prompt then regenerates the window, and frames outside it that drift from the source are pulled back with a gate g = λ (1 − e^(−d)), where d is the drift.
+`ZLD/sampling/guiders`. Edit a time window of a recording and keep the rest, after [AST](https://arxiv.org/abs/2604.16056) (speech editing). The source is inverted step by step. Outside the window the inverted noise is kept; inside it fresh noise is drawn. Sampling with the new prompt then regenerates the window, and frames outside it that drift from the source are pulled back with a gate g = λ (1 − e^(−d)), where d is the drift. <!--zld-tags-->Added before pack 1.0.0.<!--/zld-tags-->
 
 <img src="docs/diagrams/region-edit-guider.svg" alt="Region Edit Guider wiring diagram" width="100%">
 
@@ -3059,9 +3059,9 @@ Connect the source latent as the latent; the sampler input is not used.
 
 ### Timed Prompt Guider (FreeAudio)
 
-<!--zld-tags--><img alt="v1.0.0" src="https://img.shields.io/badge/version-1.0.0-57606a?style=flat-square"><!--/zld-tags-->
+<!--zld-tags--><img alt="node v1.0.0" src="https://img.shields.io/badge/node%20version-1.0.0-57606a?style=flat-square"><!--/zld-tags-->
 
-`ZLD/sampling/guiders`. A prompt per time window, after [FreeAudio](https://arxiv.org/abs/2507.08557). Each window's prompt is used inside its window, with soft edges, and mixed with the global prompt, so events happen when you say. The plan is one line per window (`0-3: a dog barking`) or FreeAudio's `@caption&<start,end>` format.
+`ZLD/sampling/guiders`. A prompt per time window, after [FreeAudio](https://arxiv.org/abs/2507.08557). Each window's prompt is used inside its window, with soft edges, and mixed with the global prompt, so events happen when you say. The plan is one line per window (`0-3: a dog barking`) or FreeAudio's `@caption&<start,end>` format. <!--zld-tags-->Added before pack 1.0.0.<!--/zld-tags-->
 
 <img src="docs/diagrams/timed-prompt-guider.svg" alt="Timed Prompt Guider wiring diagram" width="100%">
 
@@ -3084,9 +3084,9 @@ Connect the source latent as the latent; the sampler input is not used.
 
 ### Noise Reference Audio / Noise Reference Image
 
-<!--zld-tags--><img alt="v1.0.0" src="https://img.shields.io/badge/version-1.0.0-57606a?style=flat-square"><!--/zld-tags-->
+<!--zld-tags--><img alt="node v1.0.0" src="https://img.shields.io/badge/node%20version-1.0.0-57606a?style=flat-square"><!--/zld-tags-->
 
-`ZLD/audio`, `ZLD/conditioning`. Make a noise stand-in for a reference, with the reference's length and loudness (audio) or size and statistics (image), to encode as the negative's reference. MM-Sonate uses recorded white noise; pink and brown noise sound more natural. For images the options are Gaussian noise with the reference's statistics, uniform noise, shuffled patches of the reference and a heavy blur.
+`ZLD/audio`, `ZLD/conditioning`. Make a noise stand-in for a reference, with the reference's length and loudness (audio) or size and statistics (image), to encode as the negative's reference. MM-Sonate uses recorded white noise; pink and brown noise sound more natural. For images the options are Gaussian noise with the reference's statistics, uniform noise, shuffled patches of the reference and a heavy blur. <!--zld-tags-->Added before pack 1.0.0.<!--/zld-tags-->
 
 <img src="docs/diagrams/noise-reference-image.svg" alt="Noise Reference Image wiring diagram" width="100%">
 
@@ -3120,9 +3120,9 @@ Differences from the reference scripts: the STFT runs at the clip's own sample r
 
 #### Audio to Spectrogram Image
 
-<!--zld-tags--><img alt="v1.0.0" src="https://img.shields.io/badge/version-1.0.0-57606a?style=flat-square"><!--/zld-tags-->
+<!--zld-tags--><img alt="node v1.0.0" src="https://img.shields.io/badge/node%20version-1.0.0-57606a?style=flat-square"><!--/zld-tags-->
 
-**Example workflow:** [spectrogram-bridge.json](https://github.com/Z-L-D/comfyui-zld/blob/main/example_workflows/spectrogram-bridge.json)
+**Example workflow:** [spectrogram-bridge.json](https://github.com/Z-L-D/comfyui-zld/blob/main/example_workflows/spectrogram-bridge.json) <!--zld-tags-->Added in pack 1.0.0.<!--/zld-tags-->
 
 | Parameter | Range (default) | What it controls | Raising / lowering, on / off |
 |---|---|---|---|
@@ -3136,9 +3136,9 @@ Differences from the reference scripts: the STFT runs at the clip's own sample r
 
 #### Spectrogram Edit Prompt
 
-<!--zld-tags--><img alt="v1.0.0" src="https://img.shields.io/badge/version-1.0.0-57606a?style=flat-square"><!--/zld-tags-->
+<!--zld-tags--><img alt="node v1.0.0" src="https://img.shields.io/badge/node%20version-1.0.0-57606a?style=flat-square"><!--/zld-tags-->
 
-**Example workflow:** [spectrogram-bridge.json](https://github.com/Z-L-D/comfyui-zld/blob/main/example_workflows/spectrogram-bridge.json)
+**Example workflow:** [spectrogram-bridge.json](https://github.com/Z-L-D/comfyui-zld/blob/main/example_workflows/spectrogram-bridge.json) <!--zld-tags-->Added in pack 1.0.0.<!--/zld-tags-->
 
 | Parameter | Range (default) | What it controls | Raising / lowering, on / off |
 |---|---|---|---|
@@ -3149,9 +3149,9 @@ Differences from the reference scripts: the STFT runs at the clip's own sample r
 
 #### Spectrogram Stems to Audio
 
-<!--zld-tags--><img alt="v1.0.0" src="https://img.shields.io/badge/version-1.0.0-57606a?style=flat-square"><!--/zld-tags-->
+<!--zld-tags--><img alt="node v1.0.0" src="https://img.shields.io/badge/node%20version-1.0.0-57606a?style=flat-square"><!--/zld-tags-->
 
-**Example workflow:** [spectrogram-bridge.json](https://github.com/Z-L-D/comfyui-zld/blob/main/example_workflows/spectrogram-bridge.json)
+**Example workflow:** [spectrogram-bridge.json](https://github.com/Z-L-D/comfyui-zld/blob/main/example_workflows/spectrogram-bridge.json) <!--zld-tags-->Added in pack 1.0.0.<!--/zld-tags-->
 
 | Parameter | Range (default) | What it controls | Raising / lowering, on / off |
 |---|---|---|---|
@@ -3165,9 +3165,9 @@ Differences from the reference scripts: the STFT runs at the clip's own sample r
 
 #### Spectrogram Image to Audio
 
-<!--zld-tags--><img alt="v1.0.0" src="https://img.shields.io/badge/version-1.0.0-57606a?style=flat-square"><!--/zld-tags-->
+<!--zld-tags--><img alt="node v1.0.0" src="https://img.shields.io/badge/node%20version-1.0.0-57606a?style=flat-square"><!--/zld-tags-->
 
-**Example workflow:** [spectrogram-bridge.json](https://github.com/Z-L-D/comfyui-zld/blob/main/example_workflows/spectrogram-bridge.json)
+**Example workflow:** [spectrogram-bridge.json](https://github.com/Z-L-D/comfyui-zld/blob/main/example_workflows/spectrogram-bridge.json) <!--zld-tags-->Added in pack 1.0.0.<!--/zld-tags-->
 
 | Parameter | Range (default) | What it controls | Raising / lowering, on / off |
 |---|---|---|---|
@@ -3185,9 +3185,9 @@ Retrieval-augmented generation and memories that carry over between runs.
 
 ### ImageRAG Retrieve
 
-<!--zld-tags--><img alt="v1.0.0" src="https://img.shields.io/badge/version-1.0.0-57606a?style=flat-square"><!--/zld-tags-->
+<!--zld-tags--><img alt="node v1.0.0" src="https://img.shields.io/badge/node%20version-1.0.0-57606a?style=flat-square"><!--/zld-tags-->
 
-`ZLD/retrieval`. Retrieval-augmented generation for images, after [ImageRAG](https://arxiv.org/abs/2502.09411). The model's own vision-language text encoder looks at a first generation, says whether it matches the prompt, lists what is missing, writes a caption for each missing concept, and the best-matching images are taken from a folder (BM25 text match against the images' captions; the paper found text retrieval works as well as CLIP retrieval). The output is the reference images and a rewritten prompt ("According to these images of …, generate …") to use with a model that takes reference images: FLUX Kontext, Qwen-Image Edit, MOSS references, or Retrieval Guidance below.
+`ZLD/retrieval`. Retrieval-augmented generation for images, after [ImageRAG](https://arxiv.org/abs/2502.09411). The model's own vision-language text encoder looks at a first generation, says whether it matches the prompt, lists what is missing, writes a caption for each missing concept, and the best-matching images are taken from a folder (BM25 text match against the images' captions; the paper found text retrieval works as well as CLIP retrieval). The output is the reference images and a rewritten prompt ("According to these images of …, generate …") to use with a model that takes reference images: FLUX Kontext, Qwen-Image Edit, MOSS references, or Retrieval Guidance below. <!--zld-tags-->Added before pack 1.0.0.<!--/zld-tags-->
 
 <img src="docs/diagrams/imagerag-retrieve.svg" alt="ImageRAG Retrieve wiring diagram" width="100%">
 
@@ -3208,9 +3208,9 @@ Outputs: `references`, `rag_prompt`, `concepts` and `log`.
 
 ### Experience Memory Plan / Record (MemoGen)
 
-<!--zld-tags--><img alt="v1.0.0" src="https://img.shields.io/badge/version-1.0.0-57606a?style=flat-square"><!--/zld-tags-->
+<!--zld-tags--><img alt="node v1.0.0" src="https://img.shields.io/badge/node%20version-1.0.0-57606a?style=flat-square"><!--/zld-tags-->
 
-`ZLD/retrieval`. A memory of what worked, after [MemoGen](https://arxiv.org/abs/2606.03243). **Record** judges a finished image against its prompt (with the text encoder, or your own good/bad verdict), writes a short reusable lesson, and appends it to a memory file. **Plan** finds the lessons of the most similar earlier prompts and has the text encoder rewrite the new prompt with them ("do" lessons from successes, "avoid" lessons from failures). Over many generations the prompts improve for your model and your kind of subjects.
+`ZLD/retrieval`. A memory of what worked, after [MemoGen](https://arxiv.org/abs/2606.03243). **Record** judges a finished image against its prompt (with the text encoder, or your own good/bad verdict), writes a short reusable lesson, and appends it to a memory file. **Plan** finds the lessons of the most similar earlier prompts and has the text encoder rewrite the new prompt with them ("do" lessons from successes, "avoid" lessons from failures). Over many generations the prompts improve for your model and your kind of subjects. <!--zld-tags-->Added before pack 1.0.0.<!--/zld-tags-->
 
 <img src="docs/diagrams/experience-memory.svg" alt="Experience Memory wiring diagram" width="100%">
 
@@ -3229,9 +3229,9 @@ The paper's version has no public code; this follows the paper's description.
 
 ### Trajectory Cache Sampler
 
-<!--zld-tags--><img alt="v1.0.0" src="https://img.shields.io/badge/version-1.0.0-57606a?style=flat-square"><!--/zld-tags-->
+<!--zld-tags--><img alt="node v1.0.0" src="https://img.shields.io/badge/node%20version-1.0.0-57606a?style=flat-square"><!--/zld-tags-->
 
-`ZLD/retrieval`. Latent trajectory retrieval, after [NIRVANA](https://arxiv.org/abs/2312.04429), here for flow models. Every run stores its latents at a few points (keyed by prompt embedding, latent size and sigma schedule). When a new prompt is similar enough to a stored one, the run starts from the stored point and skips the first steps. With `renoise` on, the stored x0 is re-noised with this run's own noise, so different seeds still give different results.
+`ZLD/retrieval`. Latent trajectory retrieval, after [NIRVANA](https://arxiv.org/abs/2312.04429), here for flow models. Every run stores its latents at a few points (keyed by prompt embedding, latent size and sigma schedule). When a new prompt is similar enough to a stored one, the run starts from the stored point and skips the first steps. With `renoise` on, the stored x0 is re-noised with this run's own noise, so different seeds still give different results. <!--zld-tags-->Added before pack 1.0.0.<!--/zld-tags-->
 
 <img src="docs/diagrams/trajectory-cache-sampler.svg" alt="Trajectory Cache Sampler wiring diagram" width="100%">
 
@@ -3248,9 +3248,9 @@ The paper's version has no public code; this follows the paper's description.
 
 ### Retrieval Guidance
 
-<!--zld-tags--><img alt="v1.0.0" src="https://img.shields.io/badge/version-1.0.0-57606a?style=flat-square"><!--/zld-tags-->
+<!--zld-tags--><img alt="node v1.0.0" src="https://img.shields.io/badge/node%20version-1.0.0-57606a?style=flat-square"><!--/zld-tags-->
 
-`ZLD/retrieval`. A kNN / retrieval guidance term, after [Reference-Mean Guidance](https://arxiv.org/abs/2605.10302). On the noisy steps the prediction is pulled toward a softmax-weighted mean of reference latents: x0' = x0 + γ0 σ² (μ − x0), where each reference's weight depends on how close it is to the current latent at this noise level. No extra model calls.
+`ZLD/retrieval`. A kNN / retrieval guidance term, after [Reference-Mean Guidance](https://arxiv.org/abs/2605.10302). On the noisy steps the prediction is pulled toward a softmax-weighted mean of reference latents: x0' = x0 + γ0 σ² (μ − x0), where each reference's weight depends on how close it is to the current latent at this noise level. No extra model calls. <!--zld-tags-->Added before pack 1.0.0.<!--/zld-tags-->
 
 <img src="docs/diagrams/retrieval-guidance.svg" alt="Retrieval Guidance wiring diagram" width="100%">
 
@@ -3271,9 +3271,9 @@ For audio-video latents only the video part is pulled.
 
 ### Revisit Memory Bank / Revisit Memory Guidance
 
-<!--zld-tags--><img alt="ZLD original" src="https://img.shields.io/badge/ZLD-original-7b3fe4?style=flat-square"> <img alt="v1.0.0" src="https://img.shields.io/badge/version-1.0.0-57606a?style=flat-square"><!--/zld-tags-->
+<!--zld-tags--><img alt="ZLD original" src="https://img.shields.io/badge/ZLD-original-7b3fe4?style=flat-square"> <img alt="node v1.0.0" src="https://img.shields.io/badge/node%20version-1.0.0-57606a?style=flat-square"><!--/zld-tags-->
 
-`ZLD/retrieval`. For long videos built from extensions, which tend to forget places they have already shown. [MemCWM](https://arxiv.org/abs/2612.06486) fixes this on LTX-2.3 by warping colour from earlier keyframes into the reference input when the camera comes back, which needs a reference input plus depth and pose. This version works on any video model, with no extra model calls (digest synthesis S4):
+`ZLD/retrieval`. For long videos built from extensions, which tend to forget places they have already shown. [MemCWM](https://arxiv.org/abs/2612.06486) fixes this on LTX-2.3 by warping colour from earlier keyframes into the reference input when the camera comes back, which needs a reference input plus depth and pose. This version works on any video model, with no extra model calls (digest synthesis S4): <!--zld-tags-->Added in pack 1.0.0.<!--/zld-tags-->
 
 - **Bank.** Picks the latent frames of earlier clips worth remembering with [CovRAG](https://arxiv.org/abs/2606.02479)'s residual coverage gain: greedily, the frame that covers most of what the chosen frames do not yet cover. A place seen once survives a long history. Banks chain across segments through `previous_memory`.
 - **Match.** Each pooled token of the current x0 finds its best memory token (cosine).
@@ -3316,9 +3316,9 @@ Patches that change what happens inside the model's blocks, and tools for lookin
 
 ### Trajectory Probe
 
-<!--zld-tags--><img alt="ZLD original" src="https://img.shields.io/badge/ZLD-original-7b3fe4?style=flat-square"> <img alt="v1.0.0" src="https://img.shields.io/badge/version-1.0.0-57606a?style=flat-square"><!--/zld-tags-->
+<!--zld-tags--><img alt="ZLD original" src="https://img.shields.io/badge/ZLD-original-7b3fe4?style=flat-square"> <img alt="node v1.0.0" src="https://img.shields.io/badge/node%20version-1.0.0-57606a?style=flat-square"><!--/zld-tags-->
 
-`ZLD/utils`. A diagnostic that records, at every step, where the sampler is still changing its mind. It wraps any guider, adds no model calls and does not change the render. It records three maps per step at latent resolution:
+`ZLD/utils`. A diagnostic that records, at every step, where the sampler is still changing its mind. It wraps any guider, adds no model calls and does not change the render. It records three maps per step at latent resolution: <!--zld-tags-->Added before pack 1.0.0.<!--/zld-tags-->
 
 - **x0_drift** is how far the predicted clean image moved since the previous step.
 - **velocity_angle** is how much the guided velocity turned since the previous step. It is the signal TrajCFG feeds back into its scale.
@@ -3350,9 +3350,9 @@ The `report` output (also printed to the console) lists, per step and per stream
 
 ### Loop Blocks (Hidden-State Refinement)
 
-<!--zld-tags--><img alt="v1.1.0" src="https://img.shields.io/badge/version-1.1.0-57606a?style=flat-square"><details><summary>Update history</summary><ul><li><b>1.1.0</b> (pack 1.1.0, 2026-12-16): Optional <code>token_budget</code> and <code>complexity</code> (compressed loops after the first dense loop, from C-Looped-DiTs) and <code>carry</code> / <code>carry_loops</code> (start each step's loop where the last one ended, from Don't Restart the Loop). Defaults match 1.0.0.</li></ul></details><!--/zld-tags-->
+<!--zld-tags--><img alt="node v1.1.0" src="https://img.shields.io/badge/node%20version-1.1.0-57606a?style=flat-square"><details><summary>Update history</summary><ul><li><b>1.1.0</b> (2026-12-16): Optional <code>token_budget</code> and <code>complexity</code> (compressed loops after the first dense loop, from C-Looped-DiTs) and <code>carry</code> / <code>carry_loops</code> (start each step's loop where the last one ended, from Don't Restart the Loop). Defaults match 1.0.0.</li></ul></details><!--/zld-tags-->
 
-`ZLD/model_patches`. Runs some of the model's transformer blocks several times per step, with small updates, so the hidden state is refined without any training. This follows [Training-Free Hidden-State Refinement](https://arxiv.org/abs/2608.29160): with K loops and strength λ, a block's output becomes z ← z + (λ/K)(block(z) − z), applied K times. With K = 1 and λ = 1 that is the normal block. The paper finds the gain comes from the middle-to-late blocks on the early steps, where layout and structure form.
+`ZLD/model_patches`. Runs some of the model's transformer blocks several times per step, with small updates, so the hidden state is refined without any training. This follows [Training-Free Hidden-State Refinement](https://arxiv.org/abs/2608.29160): with K loops and strength λ, a block's output becomes z ← z + (λ/K)(block(z) − z), applied K times. With K = 1 and λ = 1 that is the normal block. The paper finds the gain comes from the middle-to-late blocks on the early steps, where layout and structure form. <!--zld-tags-->Added before pack 1.0.0.<!--/zld-tags-->
 
 <img src="docs/diagrams/loop-blocks.svg" alt="Loop Blocks wiring diagram" width="100%">
 
@@ -3380,9 +3380,9 @@ Works on MOSS, Qwen-Image 2.1, LTX-2, H3, ACE-Step XL and YuE 2. The paper saw n
 
 ### Spectral Block Reweight (FreeU for DiT)
 
-<!--zld-tags--><img alt="ZLD original" src="https://img.shields.io/badge/ZLD-original-7b3fe4?style=flat-square"> <img alt="v1.0.0" src="https://img.shields.io/badge/version-1.0.0-57606a?style=flat-square"><!--/zld-tags-->
+<!--zld-tags--><img alt="ZLD original" src="https://img.shields.io/badge/ZLD-original-7b3fe4?style=flat-square"> <img alt="node v1.0.0" src="https://img.shields.io/badge/node%20version-1.0.0-57606a?style=flat-square"><!--/zld-tags-->
 
-`ZLD/model_patches`. A ZLD method. [FreeU](https://arxiv.org/abs/2309.11497) improves U-Net models by boosting the backbone features and damping the low frequencies of the skip connections, but DiTs have no skips, and no published method does the same for them (the closest, [Token Flattening](https://arxiv.org/abs/2611.02551) and SpectralDiT, are different or need training). This node takes each selected transformer block's **update** (output minus input) on the image or video tokens, lays it back out on the token grid, and reweights it in the 2-D frequency domain: one gain below `cutoff`, another above it. FreeU's backbone factor is applied too, on half the channels where the update is strongest. Text tokens are left alone. Audio streams are optional, with a 1-D FFT over time.
+`ZLD/model_patches`. A ZLD method. [FreeU](https://arxiv.org/abs/2309.11497) improves U-Net models by boosting the backbone features and damping the low frequencies of the skip connections, but DiTs have no skips, and no published method does the same for them (the closest, [Token Flattening](https://arxiv.org/abs/2611.02551) and SpectralDiT, are different or need training). This node takes each selected transformer block's **update** (output minus input) on the image or video tokens, lays it back out on the token grid, and reweights it in the 2-D frequency domain: one gain below `cutoff`, another above it. FreeU's backbone factor is applied too, on half the channels where the update is strongest. Text tokens are left alone. Audio streams are optional, with a 1-D FFT over time. <!--zld-tags-->Added before pack 1.0.0.<!--/zld-tags-->
 
 <img src="docs/diagrams/spectral-block-reweight.svg" alt="Spectral Block Reweight wiring diagram" width="100%">
 
@@ -3403,9 +3403,9 @@ All gains at 1.0 equal the plain model exactly. The defaults are a mild starting
 
 ### Conduit Gate Probe
 
-<!--zld-tags--><img alt="ZLD original" src="https://img.shields.io/badge/ZLD-original-7b3fe4?style=flat-square"> <img alt="v1.0.0" src="https://img.shields.io/badge/version-1.0.0-57606a?style=flat-square"><!--/zld-tags-->
+<!--zld-tags--><img alt="ZLD original" src="https://img.shields.io/badge/ZLD-original-7b3fe4?style=flat-square"> <img alt="node v1.0.0" src="https://img.shields.io/badge/node%20version-1.0.0-57606a?style=flat-square"><!--/zld-tags-->
 
-`ZLD/utils`. Shows whether a picture or sound survives the trip through a text encoder. It runs one encode and records, block by block, the size of the media rows' hidden states against the text rows'. When media rows start far fainter than the text, the encoder can ignore them for many layers before they matter ([2612.15170](https://arxiv.org/abs/2612.15170) found SiLU-gated language models stall for 2–7 blocks on faint visual inputs). The probe marks those blocks and suggests the factor that lifts the media to the text's size, for `norm_match = manual` in the encode nodes. With a donor connected, it probes a VL splice instead (same options as [VL Splice Encode](#vl-splice-encode-z-image-klein)).
+`ZLD/utils`. Shows whether a picture or sound survives the trip through a text encoder. It runs one encode and records, block by block, the size of the media rows' hidden states against the text rows'. When media rows start far fainter than the text, the encoder can ignore them for many layers before they matter ([2612.15170](https://arxiv.org/abs/2612.15170) found SiLU-gated language models stall for 2–7 blocks on faint visual inputs). The probe marks those blocks and suggests the factor that lifts the media to the text's size, for `norm_match = manual` in the encode nodes. With a donor connected, it probes a VL splice instead (same options as [VL Splice Encode](#vl-splice-encode-z-image-klein)). <!--zld-tags-->Added in pack 1.0.0.<!--/zld-tags-->
 
 <img src="docs/diagrams/conduit-gate-probe.svg" alt="Conduit Gate Probe wiring diagram" width="100%">
 
@@ -3423,9 +3423,9 @@ Outputs: `report` (per-block table), `rescale` (the suggested factor, 1.0 when n
 
 ### AGPR Likeness Score
 
-<!--zld-tags--><img alt="ZLD original" src="https://img.shields.io/badge/ZLD-original-7b3fe4?style=flat-square"> <img alt="v1.0.0" src="https://img.shields.io/badge/version-1.0.0-57606a?style=flat-square"><!--/zld-tags-->
+<!--zld-tags--><img alt="ZLD original" src="https://img.shields.io/badge/ZLD-original-7b3fe4?style=flat-square"> <img alt="node v1.0.0" src="https://img.shields.io/badge/node%20version-1.0.0-57606a?style=flat-square"><!--/zld-tags-->
 
-`ZLD/utils`. Scores how closely a generated image or video follows the picture used as the prompt. Two model-free scores are always given: **structure** (cosine of the 32×32 luminance layouts, mean removed) and **colour** (overlap of 512-bin colour histograms). With a CLIP or SigLIP vision model connected, an **embed** score (cosine of the two image embeddings) is added. For video, every frame is scored and the mean is reported. The comfy-compare runner's AGPR suite uses this node to rank picture-prompt methods against a caption round trip (picture to caption to text prompt).
+`ZLD/utils`. Scores how closely a generated image or video follows the picture used as the prompt. Two model-free scores are always given: **structure** (cosine of the 32×32 luminance layouts, mean removed) and **colour** (overlap of 512-bin colour histograms). With a CLIP or SigLIP vision model connected, an **embed** score (cosine of the two image embeddings) is added. For video, every frame is scored and the mean is reported. The comfy-compare runner's AGPR suite uses this node to rank picture-prompt methods against a caption round trip (picture to caption to text prompt). <!--zld-tags-->Added in pack 1.0.0.<!--/zld-tags-->
 
 <img src="docs/diagrams/agpr-likeness-score.svg" alt="AGPR Likeness Score wiring diagram" width="100%">
 
@@ -3444,9 +3444,9 @@ Outputs: `image` (unchanged), `score` (the embed score if available, otherwise t
 
 ### Splat Resample Latent
 
-<!--zld-tags--><img alt="ZLD original" src="https://img.shields.io/badge/ZLD-original-7b3fe4?style=flat-square"> <img alt="v1.0.0" src="https://img.shields.io/badge/version-1.0.0-57606a?style=flat-square"><!--/zld-tags-->
+<!--zld-tags--><img alt="ZLD original" src="https://img.shields.io/badge/ZLD-original-7b3fe4?style=flat-square"> <img alt="node v1.0.0" src="https://img.shields.io/badge/node%20version-1.0.0-57606a?style=flat-square"><!--/zld-tags-->
 
-`ZLD/latent`. Crops, zooms or shrinks a **partly denoised** latent without breaking its noise statistics. A plain resize of a noisy latent averages neighbouring noise samples. The result has less noise than its sigma says, and the noise is spatially correlated. The sampler then treats leftover noise as image detail. This node splits the latent into its clean estimate x0 and its noise part (noisy − denoised). x0 is resampled with an [EWA](https://www.cs.umd.edu/~zwicker/publications/EWASplatting-TVCG02.pdf) Gaussian footprint that widens when shrinking, so it does not alias. The noise part is resampled with **integral noise** from [How I Warped Your Noise](https://arxiv.org/abs/2504.03072) and [Infinite-Resolution Integral Noise Warping](https://arxiv.org/abs/2411.01212). When zooming in, each source cell's n children are d/√n + (Z − mean Z). They are exactly white, unit-variance noise and sum back to the source sample. When shrinking, covered cells are summed and divided by √count. The node needs no model by default. It works on image and video latents, for flow and EPS models alike, because the noise part is standardised per sample and per channel before resampling and scaled back after.
+`ZLD/latent`. Crops, zooms or shrinks a **partly denoised** latent without breaking its noise statistics. A plain resize of a noisy latent averages neighbouring noise samples. The result has less noise than its sigma says, and the noise is spatially correlated. The sampler then treats leftover noise as image detail. This node splits the latent into its clean estimate x0 and its noise part (noisy − denoised). x0 is resampled with an [EWA](https://www.cs.umd.edu/~zwicker/publications/EWASplatting-TVCG02.pdf) Gaussian footprint that widens when shrinking, so it does not alias. The noise part is resampled with **integral noise** from [How I Warped Your Noise](https://arxiv.org/abs/2504.03072) and [Infinite-Resolution Integral Noise Warping](https://arxiv.org/abs/2411.01212). When zooming in, each source cell's n children are d/√n + (Z − mean Z). They are exactly white, unit-variance noise and sum back to the source sample. When shrinking, covered cells are summed and divided by √count. The node needs no model by default. It works on image and video latents, for flow and EPS models alike, because the noise part is standardised per sample and per channel before resampling and scaled back after. <!--zld-tags-->Added before pack 1.0.0.<!--/zld-tags-->
 
 **Why noisy − denoised is the noise.** A ComfyUI run that stops at σ does not return the raw state x_σ. It returns `inverse_noise_scaling(σ, x_σ)`, which for flow models is x_σ / (1 − σ) = x0 + σ/(1 − σ)·ε, and for EPS / V models is x_σ = x0 + σ·ε. Both are additive in the noise, so noisy − denoised is an exact multiple of ε. The formula (x_σ − (1 − σ)·x0)/σ is for the raw state, not for this output. Checked through a real ComfyUI flow run with a known denoiser: the recovered noise correlates 1.000000 with the true ε (exact scale) and 0.997 with per-channel statistics, while that formula applied to the output gives 0.971. `denoised` should be the x0 of the last model call of the same run. With Euler / DDIM-type samplers on the last high step, the state lies exactly on the line through that x0. Multistep samplers (dpmpp_2m and similar) mix in earlier x0's, and ancestral / SDE samplers add fresh noise, so with those the split is approximate.
 
@@ -3474,9 +3474,9 @@ Continue from `noisy` with **DisableNoise** and the low part of the schedule. Th
 
 ### Sigmas Preview
 
-<!--zld-tags--><img alt="ZLD original" src="https://img.shields.io/badge/ZLD-original-7b3fe4?style=flat-square"> <img alt="v1.0.0" src="https://img.shields.io/badge/version-1.0.0-57606a?style=flat-square"><!--/zld-tags-->
+<!--zld-tags--><img alt="ZLD original" src="https://img.shields.io/badge/ZLD-original-7b3fe4?style=flat-square"> <img alt="node v1.0.0" src="https://img.shields.io/badge/node%20version-1.0.0-57606a?style=flat-square"><!--/zld-tags-->
 
-`ZLD/utils`. Shows the values of a SIGMAS schedule on the node. The Ranged Guider's **Pull sigmas** button runs this node on just the scheduler branch, without running the rest of the graph, and draws the result; it can also be used on its own to check a schedule.
+`ZLD/utils`. Shows the values of a SIGMAS schedule on the node. The Ranged Guider's **Pull sigmas** button runs this node on just the scheduler branch, without running the rest of the graph, and draws the result; it can also be used on its own to check a schedule. <!--zld-tags-->Added before pack 1.0.0.<!--/zld-tags-->
 
 <img src="docs/diagrams/sigmas-preview.svg" alt="Sigmas Preview wiring diagram" width="100%">
 
@@ -3488,9 +3488,9 @@ Continue from `noisy` with **DisableNoise** and the low part of the schedule. Th
 
 ### Splat VAE Decode
 
-<!--zld-tags--><img alt="ZLD original" src="https://img.shields.io/badge/ZLD-original-7b3fe4?style=flat-square"> <img alt="v1.1.0" src="https://img.shields.io/badge/version-1.1.0-57606a?style=flat-square"><details><summary>Update history</summary><ul><li><b>1.1.0</b> (pack 1.1.0, 2026-12-16): Optional <code>frame_scale</code>, <code>motion_radius</code>, <code>motion_footprint</code>: in-between video frames drawn as motion-moved Gaussian splats (after GaMEnhancer). Defaults match 1.0.0.</li></ul></details><!--/zld-tags-->
+<!--zld-tags--><img alt="ZLD original" src="https://img.shields.io/badge/ZLD-original-7b3fe4?style=flat-square"> <img alt="node v1.1.0" src="https://img.shields.io/badge/node%20version-1.1.0-57606a?style=flat-square"><details><summary>Update history</summary><ul><li><b>1.1.0</b> (2026-12-16): Optional <code>frame_scale</code>, <code>motion_radius</code>, <code>motion_footprint</code>: in-between video frames drawn as motion-moved Gaussian splats (after GaMEnhancer). Defaults match 1.0.0.</li></ul></details><!--/zld-tags-->
 
-`ZLD/latent`. Decodes at `scale` × the normal size by treating the decoder's conv kernels the way Splat Resample treats the latent. The latent is EWA-resampled. Every decoder conv kernel is then **splatted** onto the finer grid: each tap K_i at offset i becomes a tent of width s centred on s·i, keeping its mass. That is the adjoint of the resample, so a kernel gives the same response on the finer grid (a 3×3 kernel at 2× becomes 7×7). The result is the same picture with every nonlinearity (GroupNorm, SiLU, attention, the upsamplers' convs) run at the target size: edges are drawn there instead of interpolated afterwards. It adds no new detail; that is what a refine pass is for.
+`ZLD/latent`. Decodes at `scale` × the normal size by treating the decoder's conv kernels the way Splat Resample treats the latent. The latent is EWA-resampled. Every decoder conv kernel is then **splatted** onto the finer grid: each tap K_i at offset i becomes a tent of width s centred on s·i, keeping its mass. That is the adjoint of the resample, so a kernel gives the same response on the finer grid (a 3×3 kernel at 2× becomes 7×7). The result is the same picture with every nonlinearity (GroupNorm, SiLU, attention, the upsamplers' convs) run at the target size: edges are drawn there instead of interpolated afterwards. It adds no new detail; that is what a refine pass is for. <!--zld-tags-->Added in pack 1.0.0.<!--/zld-tags-->
 
 Convs with stride 1 and "same" padding are splatted (every k > 1 conv of the SD, Flux, Qwen and Wan-style decoders); others are left as they are and counted in the log.
 
