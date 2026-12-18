@@ -1,0 +1,775 @@
+{
+  "id": "f1e32900-724c-449c-a9eb-05073b9d36d1",
+  "revision": 0,
+  "last_node_id": 12,
+  "last_link_id": 15,
+  "nodes": [
+    {
+      "id": 1,
+      "type": "LoadAudio",
+      "pos": [
+        0,
+        30
+      ],
+      "size": [
+        270,
+        136
+      ],
+      "flags": {},
+      "order": 0,
+      "mode": 0,
+      "properties": {
+        "Node name for S&R": "LoadAudio"
+      },
+      "inputs": [],
+      "outputs": [
+        {
+          "name": "AUDIO",
+          "type": "AUDIO",
+          "links": [
+            2
+          ]
+        }
+      ],
+      "widgets_values": [
+        "example.wav",
+        ""
+      ],
+      "widgets_values_named": {
+        "audio": "example.wav",
+        "upload": ""
+      }
+    },
+    {
+      "id": 2,
+      "type": "AudioEncoderLoader",
+      "pos": [
+        0,
+        236
+      ],
+      "size": [
+        284.966796875,
+        58
+      ],
+      "flags": {},
+      "order": 1,
+      "mode": 0,
+      "properties": {
+        "Node name for S&R": "AudioEncoderLoader"
+      },
+      "inputs": [],
+      "outputs": [
+        {
+          "name": "AUDIO_ENCODER",
+          "type": "AUDIO_ENCODER",
+          "links": [
+            1
+          ]
+        }
+      ],
+      "widgets_values": [
+        "sheetsage2.safetensors"
+      ],
+      "widgets_values_named": {
+        "audio_encoder_name": "sheetsage2.safetensors"
+      }
+    },
+    {
+      "id": 3,
+      "type": "SheetSage2AudioToABC",
+      "pos": [
+        470,
+        30
+      ],
+      "size": [
+        272.1861328125,
+        78
+      ],
+      "flags": {},
+      "order": 5,
+      "mode": 0,
+      "properties": {
+        "Node name for S&R": "SheetSage2AudioToABC"
+      },
+      "inputs": [
+        {
+          "name": "audio_encoder",
+          "type": "AUDIO_ENCODER",
+          "link": 1
+        },
+        {
+          "name": "audio",
+          "type": "AUDIO",
+          "link": 2
+        }
+      ],
+      "outputs": [
+        {
+          "name": "abc",
+          "shape": 6,
+          "type": "STRING",
+          "links": [
+            3
+          ]
+        }
+      ],
+      "title": "SheetSage 2 Audio to ABC",
+      "widgets_values": [
+        "full"
+      ],
+      "widgets_values_named": {
+        "mode": "full"
+      }
+    },
+    {
+      "id": 4,
+      "type": "LeadSheetFromABC",
+      "pos": [
+        812.1861328125,
+        30
+      ],
+      "size": [
+        400,
+        210
+      ],
+      "flags": {},
+      "order": 6,
+      "mode": 0,
+      "properties": {
+        "Node name for S&R": "LeadSheetFromABC"
+      },
+      "inputs": [
+        {
+          "name": "abc",
+          "type": "STRING",
+          "widget": {
+            "name": "abc"
+          },
+          "link": 3
+        }
+      ],
+      "outputs": [
+        {
+          "name": "lead_sheet",
+          "type": "LEAD_SHEET",
+          "links": [
+            4,
+            5
+          ]
+        },
+        {
+          "name": "report",
+          "type": "STRING",
+          "links": [
+            13
+          ]
+        }
+      ],
+      "widgets_values": [
+        "",
+        "[verse]\nsun-light on the wa-ter\nhold _ me close\n\n[chorus]\nhere the ri-ver bends",
+        "Vocal",
+        0
+      ],
+      "widgets_values_named": {
+        "abc": "",
+        "lyrics": "[verse] sun-light on t\u2026",
+        "voice": "Vocal",
+        "bpm": 0
+      }
+    },
+    {
+      "id": 5,
+      "type": "LeadSheetFromKern",
+      "pos": [
+        0,
+        364
+      ],
+      "size": [
+        400,
+        200
+      ],
+      "flags": {},
+      "order": 2,
+      "mode": 0,
+      "properties": {
+        "Node name for S&R": "LeadSheetFromKern"
+      },
+      "inputs": [],
+      "outputs": [
+        {
+          "name": "lead_sheet",
+          "type": "LEAD_SHEET",
+          "links": null
+        },
+        {
+          "name": "report",
+          "type": "STRING",
+          "links": null
+        }
+      ],
+      "widgets_values": [
+        "**kern\t**cdata\t**text\n*clefG2\t*\t*\n*k[f#]\t*\t*\n*G:\t*\t*\n*M4/4\t*\t*\n*MM96\t*\t*\n=1\t=1\t=1\n4g\tG:maj\tsun-\n4a\t.\t-light\n2b\t.\ton\n=2\t=2\t=2\n4cc\tC:maj\tthe\n4b\t.\twa-\n2a\t.\t-ter\n=3\t=3\t=3\n2dd\tD:maj\thold\n4b_\t.\tme_\n4a\t.\t.\n=4\t=4\t=4\n1g\tG:maj\tclose\n==\t==\t==\n*-\t*-\t*-\n",
+        "",
+        0
+      ],
+      "widgets_values_named": {
+        "kern": "",
+        "file": "",
+        "bpm": 0
+      }
+    },
+    {
+      "id": 6,
+      "type": "LeadSheetToABC",
+      "pos": [
+        1282.1861328125,
+        30
+      ],
+      "size": [
+        308.4439453125,
+        130
+      ],
+      "flags": {},
+      "order": 7,
+      "mode": 0,
+      "properties": {
+        "Node name for S&R": "LeadSheetToABC"
+      },
+      "inputs": [
+        {
+          "name": "lead_sheet",
+          "type": "LEAD_SHEET",
+          "link": 4
+        }
+      ],
+      "outputs": [
+        {
+          "name": "abc",
+          "type": "STRING",
+          "links": [
+            6
+          ]
+        }
+      ],
+      "widgets_values": [
+        "rests",
+        4,
+        false,
+        ""
+      ],
+      "widgets_values_named": {
+        "ins_voice": "rests",
+        "group_bars": 4,
+        "lyric_lines": false,
+        "title": ""
+      }
+    },
+    {
+      "id": 7,
+      "type": "LeadSheetToMusicPrompt",
+      "pos": [
+        1282.1861328125,
+        406
+      ],
+      "size": [
+        290.29453125,
+        254
+      ],
+      "flags": {},
+      "order": 8,
+      "mode": 0,
+      "properties": {
+        "Node name for S&R": "LeadSheetToMusicPrompt"
+      },
+      "inputs": [
+        {
+          "name": "lead_sheet",
+          "type": "LEAD_SHEET",
+          "link": 5
+        }
+      ],
+      "outputs": [
+        {
+          "name": "lyrics",
+          "type": "STRING",
+          "links": [
+            7,
+            8
+          ]
+        },
+        {
+          "name": "bpm",
+          "type": "INT",
+          "links": [
+            9
+          ]
+        },
+        {
+          "name": "duration",
+          "type": "FLOAT",
+          "links": [
+            10
+          ]
+        },
+        {
+          "name": "timesignature",
+          "type": "COMBO",
+          "links": [
+            11
+          ]
+        },
+        {
+          "name": "keyscale",
+          "type": "COMBO",
+          "links": [
+            12
+          ]
+        },
+        {
+          "name": "report",
+          "type": "STRING",
+          "links": null
+        }
+      ],
+      "widgets_values": [
+        0,
+        0.5,
+        "verse",
+        12,
+        0
+      ],
+      "widgets_values_named": {
+        "bpm": 0,
+        "phrase_rest": 0.5,
+        "default_section": "verse",
+        "max_words": 12,
+        "tail_seconds": 0
+      }
+    },
+    {
+      "id": 8,
+      "type": "YuE2GenerateMusic",
+      "pos": [
+        1660.6300781250002,
+        30
+      ],
+      "size": [
+        400,
+        432
+      ],
+      "flags": {},
+      "order": 10,
+      "mode": 0,
+      "properties": {
+        "Node name for S&R": "YuE2GenerateMusic"
+      },
+      "inputs": [
+        {
+          "name": "clip",
+          "type": "CLIP",
+          "link": 14
+        },
+        {
+          "name": "lyrics",
+          "type": "STRING",
+          "widget": {
+            "name": "lyrics"
+          },
+          "link": 7
+        },
+        {
+          "name": "abc",
+          "type": "STRING",
+          "widget": {
+            "name": "abc"
+          },
+          "link": 6
+        }
+      ],
+      "outputs": [
+        {
+          "name": "CONDITIONING",
+          "type": "CONDITIONING",
+          "links": null
+        },
+        {
+          "name": "seconds",
+          "type": "FLOAT",
+          "links": null
+        }
+      ],
+      "title": "YuE 2 Generate Music",
+      "widgets_values": [
+        "...",
+        "",
+        "",
+        0,
+        "randomize",
+        "full",
+        360,
+        1,
+        0.95,
+        100,
+        1.2,
+        1
+      ],
+      "widgets_values_named": {
+        "style": "...",
+        "lyrics": "",
+        "abc": "",
+        "seed": 0,
+        "control_after_generate": "randomize",
+        "mode": "full",
+        "max_duration": 360,
+        "temperature": 1,
+        "top_p": 0.95,
+        "top_k": 100,
+        "repetition_penalty": 1.2,
+        "cfg_scale": 1
+      }
+    },
+    {
+      "id": 9,
+      "type": "TextEncodeAceStepAudio1.5",
+      "pos": [
+        1660.6300781250002,
+        532
+      ],
+      "size": [
+        400,
+        454
+      ],
+      "flags": {},
+      "order": 11,
+      "mode": 0,
+      "properties": {
+        "Node name for S&R": "TextEncodeAceStepAudio1.5"
+      },
+      "inputs": [
+        {
+          "name": "clip",
+          "type": "CLIP",
+          "link": 15
+        },
+        {
+          "name": "lyrics",
+          "type": "STRING",
+          "widget": {
+            "name": "lyrics"
+          },
+          "link": 8
+        },
+        {
+          "name": "bpm",
+          "type": "INT",
+          "widget": {
+            "name": "bpm"
+          },
+          "link": 9
+        },
+        {
+          "name": "duration",
+          "type": "FLOAT",
+          "widget": {
+            "name": "duration"
+          },
+          "link": 10
+        },
+        {
+          "name": "timesignature",
+          "type": "COMBO",
+          "widget": {
+            "name": "timesignature"
+          },
+          "link": 11
+        },
+        {
+          "name": "keyscale",
+          "type": "COMBO",
+          "widget": {
+            "name": "keyscale"
+          },
+          "link": 12
+        }
+      ],
+      "outputs": [
+        {
+          "name": "CONDITIONING",
+          "type": "CONDITIONING",
+          "links": null
+        }
+      ],
+      "widgets_values": [
+        "...",
+        "",
+        0,
+        "randomize",
+        120,
+        120,
+        "2",
+        "en",
+        "C major",
+        true,
+        2,
+        0.85,
+        0.9,
+        0,
+        0
+      ],
+      "widgets_values_named": {
+        "tags": "...",
+        "lyrics": "",
+        "seed": 0,
+        "control_after_generate": "randomize",
+        "bpm": 120,
+        "duration": 120,
+        "timesignature": "2",
+        "language": "en",
+        "keyscale": "C major",
+        "generate_audio_codes": true,
+        "cfg_scale": 2,
+        "temperature": 0.85,
+        "top_p": 0.9,
+        "top_k": 0,
+        "min_p": 0
+      }
+    },
+    {
+      "id": 10,
+      "type": "PreviewAny",
+      "pos": [
+        1282.1861328125,
+        730
+      ],
+      "size": [
+        210,
+        122
+      ],
+      "flags": {},
+      "order": 9,
+      "mode": 0,
+      "properties": {
+        "Node name for S&R": "PreviewAny"
+      },
+      "inputs": [
+        {
+          "name": "source",
+          "type": "*",
+          "link": 13
+        }
+      ],
+      "outputs": [
+        {
+          "name": "STRING",
+          "type": "STRING",
+          "links": null
+        }
+      ],
+      "title": "Show Text",
+      "widgets_values": [],
+      "widgets_values_named": {}
+    },
+    {
+      "id": 11,
+      "type": "CLIPLoader",
+      "pos": [
+        1282.1861328125,
+        230
+      ],
+      "size": [
+        270,
+        106
+      ],
+      "flags": {},
+      "order": 3,
+      "mode": 0,
+      "properties": {
+        "Node name for S&R": "CLIPLoader"
+      },
+      "inputs": [],
+      "outputs": [
+        {
+          "name": "CLIP",
+          "type": "CLIP",
+          "links": [
+            14,
+            15
+          ]
+        }
+      ],
+      "widgets_values": [
+        "text_encoder.safetensors",
+        "stable_diffusion",
+        "default"
+      ],
+      "widgets_values_named": {
+        "clip_name": "text_encoder.safetensors",
+        "type": "stable_diffusion",
+        "device": "default"
+      }
+    },
+    {
+      "id": 12,
+      "type": "MarkdownNote",
+      "pos": [
+        -500,
+        30
+      ],
+      "size": [
+        440,
+        300
+      ],
+      "flags": {},
+      "order": 4,
+      "mode": 0,
+      "properties": {},
+      "inputs": [],
+      "outputs": [],
+      "title": "About this workflow",
+      "widgets_values": [
+        "### Lead sheets: a song's melody, chords and words as a YuE 2 / ACE score and prompt\n\nExample workflow from **ZLD Nodes** (comfyui-zld).\n\nThe loader nodes hold placeholder file names. Pick your own model, text encoder and VAE files before you run it, and swap the empty latent for the one your model uses.\n\nEvery control is explained in the README: [Lead sheets: a song's melody, chords and words as a YuE 2 / ACE score and prompt](https://github.com/Z-L-D/comfyui-zld#)"
+      ],
+      "widgets_values_named": {
+        "text": "### Lead sheets: a song's melody, chords and words as a YuE 2 / ACE score and prompt\n\nExample workflow from **ZLD Nodes** (comfyui-zld).\n\nThe loader nodes hold placeholder file names. Pick your own model, text encoder and VAE files before you run it, and swap the empty latent for the one your model uses.\n\nEvery control is explained in the README: [Lead sheets: a song's melody, chords and words as a YuE 2 / ACE score and prompt](https://github.com/Z-L-D/comfyui-zld#)"
+      },
+      "color": "#432",
+      "bgcolor": "#653"
+    }
+  ],
+  "links": [
+    [
+      1,
+      2,
+      0,
+      3,
+      0,
+      "AUDIO_ENCODER"
+    ],
+    [
+      2,
+      1,
+      0,
+      3,
+      1,
+      "AUDIO"
+    ],
+    [
+      3,
+      3,
+      0,
+      4,
+      0,
+      "STRING"
+    ],
+    [
+      4,
+      4,
+      0,
+      6,
+      0,
+      "LEAD_SHEET"
+    ],
+    [
+      5,
+      4,
+      0,
+      7,
+      0,
+      "LEAD_SHEET"
+    ],
+    [
+      6,
+      6,
+      0,
+      8,
+      2,
+      "STRING"
+    ],
+    [
+      7,
+      7,
+      0,
+      8,
+      1,
+      "STRING"
+    ],
+    [
+      8,
+      7,
+      0,
+      9,
+      1,
+      "STRING"
+    ],
+    [
+      9,
+      7,
+      1,
+      9,
+      2,
+      "INT"
+    ],
+    [
+      10,
+      7,
+      2,
+      9,
+      3,
+      "FLOAT"
+    ],
+    [
+      11,
+      7,
+      3,
+      9,
+      4,
+      "COMBO"
+    ],
+    [
+      12,
+      7,
+      4,
+      9,
+      5,
+      "COMBO"
+    ],
+    [
+      13,
+      4,
+      1,
+      10,
+      0,
+      "STRING"
+    ],
+    [
+      14,
+      11,
+      0,
+      8,
+      0,
+      "CLIP"
+    ],
+    [
+      15,
+      11,
+      0,
+      9,
+      0,
+      "CLIP"
+    ]
+  ],
+  "groups": [],
+  "config": {},
+  "extra": {
+    "ds": {
+      "scale": 0.9,
+      "offset": [
+        416,
+        110
+      ]
+    },
+    "frontendVersion": "1.62.3"
+  },
+  "version": 0.4
+}

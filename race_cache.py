@@ -30,6 +30,23 @@
 # about every 2nd-4th step refreshes in the middle of a 30-step schedule and every early step refreshes. `interval` mode refreshes on a fixed schedule instead. The first and last steps
 # always refresh (as in the paper); `max_reuse` caps consecutive skipped steps.
 #
+# Other refresh rules (one RACE node, several ways to choose the full steps):
+#   pace anchors   a fixed anchor table from PACE Anchors (arXiv 2612.29356, see pace.py); SGVE/RAIC as above.
+#   darc           DARC, Defect-Adaptive Reanchoring (arXiv 2612.29444; github.com/umair1221/DARC, Apache-2.0).
+#                  The controller below is a port of darc/controller.py (Copyright the DARC authors, Apache License
+#                  2.0): a skipped step's output is hold + beta (secant - hold), with the secant through the last two
+#                  fresh outputs at a coordinate alpha that mixes the schedule position and the state's projection
+#                  on the anchor chord (weighted by the squared cosine); beta is refitted by least squares at every
+#                  fresh call. Each fresh call measures the relative RMS defect of the forecast saved for it; the
+#                  defect, times the step size, times a geometry inflation (1 + transverse ratio + coordinate
+#                  disagreement), charged by 1 / (1 - sigma), accumulates into an exposure score, and the model runs
+#                  again when the score would reach the budget epsilon or after max_span steps. Steps 0, 1, 2 and the
+#                  last always run. In ComfyUI the "model output" is the derivative d = (x - denoised) / sigma per
+#                  stream (cond / uncond keep their own anchors and beta; the decision is shared per step and made
+#                  on the first stream with the largest measured defect). RAIC is not applied with DARC (DARC has no
+#                  such correction). Budget: the repository's default is 0.1; the paper uses 0.003-0.012 on its
+#                  world models (only the budget and the span cap are set per model).
+#
 # Not specified by the paper (exposed): the latent-space gate metric, max_reuse, the sigma mapping for non-flow
 # models (sigma / (1 + sigma) for sigma > 1), and the treatment of extra sub-step calls of multi-call samplers
 # (they run in full and are not recorded).
@@ -135,10 +152,80 @@ class Trajectory:
         return out
 
 
+def _sig_rows(parts, k=8192):
+    """Strided signature [B, <=k] of a list of parts (DARC: 8192 deterministically strided values)."""
+    flat = torch.cat([p.detach().reshape(p.shape[0], -1).float() for p in parts], 1)
+    stride = max(1, flat.shape[1] // k)
+    return flat[:, ::stride][:, :k]
+
+
+def _rel_rms(a, b):
+    a = a.float().flatten(1)
+    b = b.float().flatten(1)
+    return float(((a - b).square().mean(1).sqrt() / a.square().mean(1).sqrt().clamp_min(1e-6)).max())
+
+
+class DarcStream:
+    """One stream's DARC anchors (step, coordinate, signature, output parts) and fitted beta."""
+
+    def __init__(self):
+        self.anchors = []
+        self.beta = None
+        self.saved = None       # (hold, secant, prediction) saved for the next fresh call
+
+    def ready(self):
+        return len(self.anchors) >= 2
+
+    def coords(self, t, xs, amin=-0.25, amax=2.0):
+        (_, t0, z0, _), (_, t1, z1, _) = self.anchors[-2:]
+        den = t1 - t0
+        ta = 0.0 if abs(den) < 1e-8 else (t - t1) / den
+        ta = max(amin, min(amax, ta))
+        z = _sig_rows(xs)
+        chord = z1 - z0
+        disp = z - z1
+        ce = chord.square().sum(1).clamp_min(1e-8)
+        de = disp.square().sum(1).clamp_min(1e-8)
+        dot = (disp * chord).sum(1)
+        sa = (dot / ce).clamp(amin, amax)
+        conf = (dot / (ce.sqrt() * de.sqrt())).abs().clamp(0, 1).square()
+        alpha = conf * sa + (1 - conf) * ta
+        trans = (disp - sa[:, None] * chord).square().sum(1).sqrt() / de.sqrt()
+        return alpha, ta, sa, trans
+
+    def predict(self, t, xs):
+        alpha, ta, sa, trans = self.coords(t, xs)
+        (_, _, _, y0), (_, _, _, y1) = self.anchors[-2:]
+        hold = [y.clone() for y in y1]
+        sec = [a + alpha.reshape([-1] + [1] * (a.ndim - 1)).to(a) * (a - b) for a, b in zip(y1, y0)]
+        beta = self.beta if self.beta is not None else torch.zeros(alpha.shape[0])
+        pred = [h + beta.reshape([-1] + [1] * (h.ndim - 1)).to(h) * (c - h) for h, c in zip(hold, sec)]
+        dis = _rel_rms(_sig_rows(sec), _sig_rows(hold))
+        geo = {"time_alpha": ta, "state_alpha": sa, "transverse": float(trans.max())}
+        return pred, hold, sec, dis, geo
+
+    def commit(self, i, t, xs, ds):
+        defect = None
+        if self.saved is not None:
+            hold, sec, pred = self.saved
+            ex = _sig_rows(ds)
+            defect = _rel_rms(ex, _sig_rows(pred))
+            hs, ss = _sig_rows(hold), _sig_rows(sec)
+            dirn = ss - hs
+            self.beta = (((ex - hs) * dirn).sum(1) / dirn.square().sum(1).clamp_min(1e-8)).clamp(0, 1).cpu()
+        self.saved = None
+        self.anchors.append((i, t, _sig_rows(xs), [d.detach().clone() for d in ds]))
+        del self.anchors[:-2]
+        return defect
+
+
 class RaceState:
     def __init__(self, gate="spectral", threshold=0.25, interval=2, max_reuse=3, sgve=True, correct=True,
-                 power=3.0, log_tag=""):
+                 power=3.0, log_tag="", pace_anchors=None, darc_budget=0.1, darc_span=10):
         self.gate = gate
+        self.pace = pace_anchors
+        self.darc_budget = float(darc_budget)
+        self.darc_span = max(2, int(darc_span))
         self.threshold = float(threshold)
         self.interval = max(1, int(interval))
         self.max_reuse = max(1, int(max_reuse))
@@ -157,6 +244,11 @@ class RaceState:
         self.acc = 0.0
         self.run_reuse = 0
         self.stats = {"full": 0, "skip": 0, "sub": 0, "corr": 0, "dist": []}
+        self.darc = {}         # stream key -> DarcStream
+        self.darc_risk = 0.0
+        self.darc_defect = None
+        self.darc_last_exact = 0
+        self.darc_step_defect = {}
 
     def _metric(self, x, sigma, shapes, flow):
         parts, _, shp = _segments(x, shapes)
@@ -170,6 +262,11 @@ class RaceState:
             return self.decision[i]
         endpoint = i == 0 or i >= n - 1
         refresh = endpoint
+        if self.gate == "pace anchors":
+            from .pace import anchors_for
+            refresh = endpoint or i in anchors_for(self.pace, n)
+            self.decision[i] = refresh
+            return refresh
         if self.gate == "spectral":
             m = self._metric(x, sigma, shapes, flow)
             if self.prev_metric is not None and self.prev_metric.shape == m.shape and not endpoint:
@@ -209,6 +306,10 @@ class RaceState:
             if self.gate == "spectral" and self.stats["dist"]:
                 d = self.stats["dist"]
                 print(f"{LOG} gate distances per step (sum to {self.threshold} triggers a refresh): {d[:60]}")
+        if self.gate == "darc" and tot:
+            steps = sorted(self.decision)
+            print(f"{LOG}[DARC] schedule " + "".join("E" if self.decision[k] else "T" for k in steps)
+                  + f" (E = model call, T = predicted); budget {self.darc_budget}, span cap {self.darc_span}")
         if self.log_tag and tot:
             from .runlog import emit
             st = self.stats
@@ -220,6 +321,58 @@ class RaceState:
                  settings={"gate": self.gate, "threshold": self.threshold, "interval": self.interval,
                            "max_reuse": self.max_reuse, "sgve": self.sgve, "raic": self.correct})
         self.reset()
+
+
+def darc_decide(st, i, n, sigma, dsig, flow, stream, xs):
+    """Shared per-step DARC decision (made by the first stream that reaches step i)."""
+    if i in st.decision:
+        return st.decision[i]
+    sg = sigma if (flow or sigma <= 1) else sigma / (1.0 + sigma)
+    charge = 1.0 / max(1.0 - sg, 1e-3)
+    if i <= 2 or i >= n - 1 or st.darc_defect is None or not stream.ready():
+        exact = True
+    else:
+        pred, hold, sec, dis, geo = stream.predict(sigma, xs)
+        qd = min(float((geo["state_alpha"] - geo["time_alpha"]).abs().max()), 1.0)
+        infl = 1.0 + geo["transverse"] + qd
+        beta_s = float(stream.beta.abs().max()) if stream.beta is not None else 0.0
+        defect = max(st.darc_defect, beta_s * qd)
+        inc = defect * dsig * infl * charge
+        proj = st.darc_risk + inc
+        span = i - st.darc_last_exact
+        exact = proj >= st.darc_budget or span >= st.darc_span
+        if not exact:
+            st.darc_risk = proj
+    if exact:
+        st.darc_risk = 0.0
+        st.darc_last_exact = i
+    st.decision[i] = exact
+    return exact
+
+
+def _darc_call(st, apply_model, args, run, i, n, sigma, dsig, flow, key, shapes):
+    x = args["input"]
+    parts, rebuild, _ = _segments(x, shapes)
+    ds_ = st.darc.get(key)
+    if ds_ is None or (ds_.anchors and [p.shape for p in ds_.anchors[-1][3]] != [p.shape for p in parts]):
+        ds_ = st.darc[key] = DarcStream()
+    exact = darc_decide(st, i, n, sigma, dsig, flow, ds_, parts)
+    if not exact and ds_.ready():
+        pred, _, _, _, _ = ds_.predict(sigma, parts)
+        st.stats["skip"] += 1
+        return rebuild([p - sigma * d for p, d in zip(parts, pred)])
+    if ds_.ready() and i > 1:
+        pred, hold, sec, _, _ = ds_.predict(sigma, parts)
+        ds_.saved = (hold, sec, pred)
+    den_raw = run(apply_model, args)
+    st.stats["full"] += 1
+    dparts, _, _ = _segments(den_raw, shapes)
+    ds = [(p - q) / sigma for p, q in zip(parts, dparts)]
+    d = ds_.commit(i, sigma, parts, ds)
+    if d is not None:
+        st.darc_step_defect[i] = max(st.darc_step_defect.get(i, 0.0), d)
+        st.darc_defect = st.darc_step_defect[i]
+    return den_raw
 
 
 def make_wrapper(st, flow, prev=None):
@@ -253,6 +406,9 @@ def make_wrapper(st, flow, prev=None):
         shapes = getattr(getattr(apply_model, "__self__", None), "latent_shapes", None)
         key = tuple(to.get("cond_or_uncond", args.get("cond_or_uncond", ())) or ()) + \
             tuple(str(u) for u in (to.get("uuids", ()) or ()))
+        if st.gate == "darc":
+            dsig = abs(float(ss[i - 1]) - sigma) if i > 0 else 0.0
+            return _darc_call(st, apply_model, args, run, i, n, sigma, dsig, flow, key, shapes)
         refresh = st.decide(i, n, x, sigma, shapes, flow)
         h = float(ss[i + 1]) - sigma
         tr = st.traj.get(key)
@@ -279,9 +435,12 @@ def make_wrapper(st, flow, prev=None):
 
 
 def apply_race(model, gate="spectral", threshold=0.25, interval=2, max_reuse=3, sgve=True, correct=True,
-               power=3.0, log_tag=""):
+               power=3.0, log_tag="", pace_anchors=None, darc_budget=0.1, darc_span=10):
+    if gate == "pace anchors" and pace_anchors is None:
+        raise ValueError(f"{LOG} refresh rule 'pace anchors' needs the pace_anchors input (PACE Anchors node)")
     m = model.clone()
-    st = RaceState(gate, threshold, interval, max_reuse, sgve, correct, power, log_tag)
+    st = RaceState(gate, threshold, interval, max_reuse, sgve, correct, power, log_tag, pace_anchors, darc_budget,
+                   darc_span)
     try:
         import comfy.model_sampling as ms
         flow = isinstance(m.get_model_object("model_sampling"), ms.CONST)
@@ -291,6 +450,9 @@ def apply_race(model, gate="spectral", threshold=0.25, interval=2, max_reuse=3, 
     m.set_model_unet_function_wrapper(make_wrapper(st, flow, prev))
     from .runlog import attach_flush
     attach_flush(m, "zld_race", st.reset, st.finish)
-    print(f"{LOG} {gate} refresh" + (f" (threshold {threshold})" if gate == "spectral" else f" (every {interval} steps)")
+    how = {"spectral": f" (threshold {threshold})", "interval": f" (every {interval} steps)",
+           "pace anchors": f" ({pace_anchors['anchors'] if pace_anchors else ''})",
+           "darc": f" (budget {darc_budget}, span cap {darc_span}; DARC's own predictor, RAIC off)"}.get(gate, "")
+    print(f"{LOG} {gate} refresh" + how
           + f", max {max_reuse} reused steps in a row; SGVE {'on' if sgve else 'off'}, RAIC {'on' if correct else 'off'}")
     return m

@@ -257,13 +257,19 @@
       "section": "Loop Blocks (Hidden-State Refinement)",
       "original": false,
       "added": "0.x",
-      "version": "1.1.0",
+      "version": "1.2.0",
       "history": [
         {
           "version": "1.1.0",
           "date": "2026-12-16",
           "change": "Optional `token_budget` and `complexity` (compressed loops after the first dense loop, from C-Looped-DiTs) and `carry` / `carry_loops` (start each step's loop where the last one ended, from Don't Restart the Loop). Defaults match 1.0.0.",
           "pack": "1.1.0"
+        },
+        {
+          "version": "1.2.0",
+          "date": "2026-12-18",
+          "change": "Accepts a per-step loop depth and step-skip schedule from OptLoop Schedule, and per-call depth from LoopHR Sampler. Defaults unchanged.",
+          "pack": "1.3.0"
         }
       ]
     },
@@ -391,13 +397,19 @@
       "section": "Grouped Residual Cache (LiteCa)",
       "original": false,
       "added": "1.0.0",
-      "version": "1.1.0",
+      "version": "1.2.0",
       "history": [
         {
           "version": "1.1.0",
           "date": "2026-12-15",
           "change": "Block groups no longer straddle two block lists (Flux double/single blocks), so groups follow the model's structure. Krea 2 support.",
           "pack": "1.1.0"
+        },
+        {
+          "version": "1.2.0",
+          "date": "2026-12-18",
+          "change": "Optional `pace_anchors` input: the blocks run in full exactly on the steps of a PACE Anchors table. Defaults unchanged.",
+          "pack": "1.3.0"
         }
       ]
     },
@@ -833,7 +845,15 @@
       "section": "RACE Cache (SGVE + RAIC)",
       "original": false,
       "added": "1.1.0",
-      "version": "1.0.0"
+      "version": "1.1.0",
+      "history": [
+        {
+          "version": "1.1.0",
+          "date": "2026-12-18",
+          "change": "Refresh rules `pace anchors` (a PACE Anchors table) and `darc` (Defect-Adaptive Reanchoring), with optional `pace_anchors`, `darc_budget` and `darc_span` inputs. Defaults unchanged.",
+          "pack": "1.3.0"
+        }
+      ]
     },
     "SliderFieldSweepSampler": {
       "section": "SliderField Sweep Sampler",
@@ -869,7 +889,15 @@
       "section": "Box World Planner",
       "original": true,
       "added": "1.1.0",
-      "version": "1.0.0"
+      "version": "1.1.0",
+      "history": [
+        {
+          "version": "1.1.0",
+          "date": "2026-12-17",
+          "change": "Boxes may carry optional `pitch` and `roll` besides `yaw` (used by Box Actor Program's limbs). Plans without them draw exactly as before.",
+          "pack": "1.2.0"
+        }
+      ]
     },
     "JiTWorldLoRALoader": {
       "section": "JiT-World LoRA Loader",
@@ -881,7 +909,15 @@
       "section": "JiT-World Conditioning (H3)",
       "original": false,
       "added": "1.1.0",
-      "version": "1.0.0"
+      "version": "1.1.0",
+      "history": [
+        {
+          "version": "1.1.0",
+          "date": "2026-12-17",
+          "change": "Boxes may carry optional `pitch` and `roll` besides `yaw` (used by Box Actor Program's limbs). Plans without them draw exactly as before.",
+          "pack": "1.2.0"
+        }
+      ]
     },
     "JiTWorldSampler": {
       "section": "JiT-World Block Sampler (H3)",
@@ -935,7 +971,15 @@
       "section": "Box World Guide Render",
       "original": false,
       "added": "1.1.0",
-      "version": "1.0.0"
+      "version": "1.1.0",
+      "history": [
+        {
+          "version": "1.1.0",
+          "date": "2026-12-17",
+          "change": "Boxes may carry optional `pitch` and `roll` besides `yaw` (used by Box Actor Program's limbs). Plans without them draw exactly as before.",
+          "pack": "1.2.0"
+        }
+      ]
     },
     "CSVRGuidePriority": {
       "section": "CSVR Guide Priority",
@@ -953,6 +997,150 @@
       "section": "ReSeed Noise Init",
       "original": false,
       "added": "1.1.0",
+      "version": "1.0.0"
+    },
+    "DraftGapSampler": {
+      "section": "Draft the Gap Sampler",
+      "original": false,
+      "added": "1.2.0",
+      "version": "1.0.0"
+    },
+    "DraftGapHeadInfo": {
+      "section": "Draft the Gap Head Info",
+      "original": false,
+      "added": "1.2.0",
+      "version": "1.0.0"
+    },
+    "DonorMotionWindow": {
+      "section": "Donor Motion Window (model patch)",
+      "original": false,
+      "added": "1.2.0",
+      "version": "1.0.0"
+    },
+    "MotionMatchScore": {
+      "section": "Motion Match Score",
+      "original": false,
+      "added": "1.2.0",
+      "version": "1.0.0"
+    },
+    "BoxActorProgram": {
+      "section": "Box Actor Program",
+      "original": false,
+      "added": "1.2.0",
+      "version": "1.0.0"
+    },
+    "BoxWorldShotGraph": {
+      "section": "Box World Shot Graph",
+      "original": false,
+      "added": "1.2.0",
+      "version": "1.0.0"
+    },
+    "ScaleLockReference": {
+      "section": "Scale Lock Reference",
+      "original": false,
+      "added": "1.2.0",
+      "version": "1.0.0"
+    },
+    "CoRActGuider": {
+      "section": "CoRAct Guider",
+      "original": false,
+      "added": "1.2.0",
+      "version": "1.0.0"
+    },
+    "ObsSplatROIFromMask": {
+      "section": "ObsSplat ROI From Mask",
+      "original": true,
+      "added": "1.2.0",
+      "version": "1.0.0"
+    },
+    "ObsSplatTiming": {
+      "section": "ObsSplat Timing",
+      "original": true,
+      "added": "1.2.0",
+      "version": "1.0.0"
+    },
+    "StereoBranchSampler": {
+      "section": "Stereo Branch Sampler",
+      "original": false,
+      "added": "1.3.0",
+      "version": "1.0.0"
+    },
+    "StereoPairCompose": {
+      "section": "Stereo Pair Compose",
+      "original": true,
+      "added": "1.3.0",
+      "version": "1.0.0"
+    },
+    "PACECalibrate": {
+      "section": "PACE Calibrate / PACE Anchors",
+      "original": false,
+      "added": "1.3.0",
+      "version": "1.0.0"
+    },
+    "PACEAnchors": {
+      "section": "PACE Anchors",
+      "original": false,
+      "added": "1.3.0",
+      "version": "1.0.0"
+    },
+    "JacobianEnergySeedPick": {
+      "section": "Jacobian Energy Seed Pick",
+      "original": false,
+      "added": "1.3.0",
+      "version": "1.0.0"
+    },
+    "OptLoopCalibrate": {
+      "section": "OptLoop Calibrate / OptLoop Schedule",
+      "original": false,
+      "added": "1.3.0",
+      "version": "1.0.0"
+    },
+    "OptLoopSchedule": {
+      "section": "OptLoop Schedule",
+      "original": false,
+      "added": "1.3.0",
+      "version": "1.0.0"
+    },
+    "LoopHRSampler": {
+      "section": "LoopHR Sampler",
+      "original": false,
+      "added": "1.3.0",
+      "version": "1.0.0"
+    },
+    "MICASampler": {
+      "section": "MICA Sampler",
+      "original": false,
+      "added": "1.3.0",
+      "version": "1.0.0"
+    },
+    "MICASparseAttention": {
+      "section": "MICA Sparse Attention",
+      "original": false,
+      "added": "1.3.0",
+      "version": "1.0.0"
+    },
+    "LeadSheetFromKern": {
+      "section": "Lead Sheet From Kern",
+      "original": true,
+      "added": "1.3.0",
+      "version": "1.0.0"
+    },
+    "LeadSheetFromABC": {
+      "section": "Lead Sheet From ABC + Lyrics",
+      "original": true,
+      "added": "1.3.0",
+      "version": "1.0.0"
+    },
+    "LeadSheetToABC": {
+      "section": "Lead Sheet To ABC (YuE / ACE)",
+      "original": true,
+      "added": "1.3.0",
+      "version": "1.0.0"
+    },
+    "LeadSheetToMusicPrompt": {
+      "section": "Lead Sheet To Music Prompt",
+      "original": true,
+      "added": "1.3.0",
       "version": "1.0.0"
     }
   }

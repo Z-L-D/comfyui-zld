@@ -167,7 +167,12 @@ def build(text, tags, version, names=None):
         m = re.match(r"(#{2,4}) (.+)$", out[i])
         if m:
             cur = m.group(2).strip() if m.group(2).strip() in sections else None
-        elif cur and out[i].strip() and not out[i].startswith((OPEN, "|", "<", "!", "#", "-", "```")):
+        elif cur and out[i].startswith(("|", "#")):
+            # no description paragraph before the table: give the sentence its own paragraph
+            out[i:i] = [f"{OPEN}{added_text(sections[cur]['added'])}{CLOSE}", ""]
+            cur = None
+            i += 2
+        elif cur and out[i].strip() and not out[i].startswith((OPEN, "|", "<", "!", "#", "-", "```", "**Example workflow:**")):
             j = i
             while j + 1 < len(out) and out[j + 1].strip() and not out[j + 1].startswith(("|", "#", "<")):
                 j += 1

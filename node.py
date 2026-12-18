@@ -4957,6 +4957,7 @@ class GroupedResidualCache:
                 "tooltip": "Upper clip of the fitted lambda (the lower clip is 0, plain residual caching)."}),
         }, "optional": {
             "log_tag": _log_tag_input(),
+            "pace_anchors": ("PACE_ANCHORS", {"tooltip": "Optional anchor table from PACE Anchors: the blocks run in full exactly on these steps (interval and warm-up are then unused)."}),
         }}
 
     RETURN_TYPES = ("MODEL",)
@@ -4967,10 +4968,12 @@ class GroupedResidualCache:
                    "adds a forecast residual and the rest of the group is skipped. Memory is two hidden states per group "
                    "per stream instead of one cache per module. The embedder and final layer always run.")
 
-    def patch(self, model, groups, interval, warmup_steps, final_full_steps, order, calibrate, lambda_max, log_tag=""):
+    def patch(self, model, groups, interval, warmup_steps, final_full_steps, order, calibrate, lambda_max, log_tag="",
+              pace_anchors=None):
         from .feature_cache import apply_cache
         return (apply_cache(model, groups=groups, interval=interval, warmup=warmup_steps, final=final_full_steps,
-                            order=order, calibrate=calibrate, lambda_max=lambda_max, log_tag=log_tag),)
+                            order=order, calibrate=calibrate, lambda_max=lambda_max, log_tag=log_tag,
+                            pace_anchors=pace_anchors),)
 
 
 NODE_CLASS_MAPPINGS["GroupedResidualCache"] = GroupedResidualCache
@@ -6156,8 +6159,8 @@ class RACECache:
     def INPUT_TYPES(cls):
         return {"required": {
             "model": ("MODEL", {"tooltip": "Any model. AV latents (MiniMax H3, LTX-2) keep separate video and audio fits; each CFG branch keeps its own history."}),
-            "refresh_rule": (["spectral", "interval"], {"default": "spectral",
-                "tooltip": "spectral: SeaCache's spectral filter applied to the noisy latent; the model runs when the accumulated relative change reaches the threshold. interval: the model runs every `interval` steps."}),
+            "refresh_rule": (["spectral", "interval", "pace anchors", "darc"], {"default": "spectral",
+                "tooltip": "spectral: SeaCache's spectral filter applied to the noisy latent; the model runs when the accumulated relative change reaches the threshold. interval: the model runs every `interval` steps. pace anchors: a fixed table from PACE Anchors (connect pace_anchors). darc: Defect-Adaptive Reanchoring (arXiv 2612.29444), which measures its own forecast error at every call and runs the model when the accumulated exposure reaches darc_budget; uses DARC's own predictor (sgve / raic / threshold unused)."}),
             "threshold": ("FLOAT", {"default": 0.25, "min": 0.0, "max": 5.0, "step": 0.01,
                 "tooltip": "Spectral rule: accumulated change that forces a full model call. 0 = every step runs (no speed-up). Higher = more skipped steps. The paper's values do not transfer (different metric); the console prints the per-step distances so you can set it from a real run."}),
             "interval": ("INT", {"default": 2, "min": 1, "max": 20, "tooltip": "Interval rule: a full model call every this many steps. 1 = no skipping."}),
@@ -6166,6 +6169,9 @@ class RACECache:
             "raic": ("BOOLEAN", {"default": True, "tooltip": "Refresh-anchored correction: at each full call, estimate the drift the skipped steps caused and add it to this step's update. Exact for Euler-type samplers, approximate for multistep ones."}),
         }, "optional": {
             "log_tag": _log_tag_input(),
+            "pace_anchors": ("PACE_ANCHORS", {"tooltip": "Anchor table from PACE Anchors (for refresh_rule 'pace anchors')."}),
+            "darc_budget": ("FLOAT", {"default": 0.1, "min": 0.0001, "max": 10.0, "step": 0.001, "tooltip": "DARC exposure budget epsilon: larger = fewer model calls. Repository default 0.1; the paper uses 0.003-0.012 on its world models. The console prints the call schedule (E/T) to tune it."}),
+            "darc_span": ("INT", {"default": 10, "min": 2, "max": 100, "tooltip": "DARC span cap m: at most m - 1 predicted steps after a model call. Paper: 10 (5 on one setting)."}),
         }}
 
     RETURN_TYPES = ("MODEL",)
@@ -6177,10 +6183,12 @@ class RACECache:
                    "last steps always run. Works on any model; best with single-call samplers (euler, res_multistep, "
                    "dpmpp_2m). Extra sub-step calls of multi-call samplers always run in full.")
 
-    def patch(self, model, refresh_rule, threshold, interval, max_reuse, sgve, raic, log_tag=""):
+    def patch(self, model, refresh_rule, threshold, interval, max_reuse, sgve, raic, log_tag="", pace_anchors=None,
+              darc_budget=0.1, darc_span=10):
         from .race_cache import apply_race
         return (apply_race(model, gate=refresh_rule, threshold=threshold, interval=interval, max_reuse=max_reuse,
-                           sgve=sgve, correct=raic, log_tag=log_tag),)
+                           sgve=sgve, correct=raic, log_tag=log_tag, pace_anchors=pace_anchors,
+                           darc_budget=darc_budget, darc_span=darc_span),)
 
 
 NODE_CLASS_MAPPINGS["RACECache"] = RACECache
@@ -7155,3 +7163,894 @@ class ReSeedNoiseInit:
 
 NODE_CLASS_MAPPINGS["ReSeedNoiseInit"] = ReSeedNoiseInit
 NODE_DISPLAY_NAME_MAPPINGS["ReSeedNoiseInit"] = "ReSeed Noise Init"
+
+
+# :: Draft the Gap (arXiv 2612.26392): skip calls on re-noising samplers with a fitted linear draft head
+class DraftGapSamplerNode:
+    @classmethod
+    def INPUT_TYPES(cls):
+        from .draft_gap import MODES, CALIBRATIONS
+        return {"required": {
+            "mode": (list(MODES), {"default": "record", "tooltip": "record: run every call (same output as the 'lcm' sampler) and add this run to the head's statistics. draft: skip the gap and predict it with the fitted head. matched reuse: the paper's control (reuse the last clean estimate). full (no record): every call, nothing saved."}),
+            "head_name": ("STRING", {"default": "h3_draft", "tooltip": "Head file output/zld_draftgap/<name>.safetensors. Statistics accumulate over record runs; the paper fitted 32 runs."}),
+            "gap_start": ("INT", {"default": 5, "min": 3, "max": 200, "tooltip": "First skipped call (1-based). Paper on H3 (8 calls): 5, so calls 5 and 6 are skipped and 1-4, 7, 8 run."}),
+            "skip_calls": ("INT", {"default": 2, "min": 1, "max": 2, "tooltip": "Calls skipped in the gap. 2 = paper (the head also reads the draw that the skipped call would have seen). 1 = one call, no internal draw."}),
+            "calibration": (list(CALIBRATIONS), {"default": "midpoint (paper)", "tooltip": "Moment calibration of the head (paper eq. 7). midpoint = half-way to the target channel moments (paper); none = plain ridge fit; full transport = match the moments exactly."}),
+            "ridge": ("FLOAT", {"default": 0.001, "min": 0.0, "max": 1.0, "step": 0.0001, "tooltip": "Ridge weight on diag(X^T X). Paper: 1e-3."}),
+        }, "optional": {"log_tag": _log_tag_input()}}
+
+    RETURN_TYPES = ("SAMPLER",)
+    FUNCTION = "get"
+    CATEGORY = "ZLD/sampling/samplers"
+    DESCRIPTION = ("Draft the Gap (arXiv 2612.26392). For samplers that rebuild each state from a clean estimate and fresh "
+                   "noise (MiniMax H3 distilled 8-call, LCM-style), skip model calls and predict the skipped clean estimate "
+                   "with a tiny linear head fitted on your own runs: c^ = c_k + [c_k, c_k - c_k-1, x_k+1, z_k+2] B*. "
+                   "On H3 that is 2,304 numbers, 6 calls instead of 8. Record a few runs first, then switch to draft.")
+
+    def get(self, mode, head_name, gap_start, skip_calls, calibration, ridge, log_tag=""):
+        from .draft_gap import make_sampler
+        return (make_sampler(mode, head_name, gap_start, skip_calls, ridge, calibration, log_tag),)
+
+
+class DraftGapHeadInfo:
+    @classmethod
+    def INPUT_TYPES(cls):
+        from .draft_gap import CALIBRATIONS
+        return {"required": {
+            "head_name": ("STRING", {"default": "h3_draft"}),
+            "calibration": (list(CALIBRATIONS), {"default": "midpoint (paper)"}),
+            "ridge": ("FLOAT", {"default": 0.001, "min": 0.0, "max": 1.0, "step": 0.0001}),
+        }}
+
+    RETURN_TYPES = ("STRING",)
+    RETURN_NAMES = ("report",)
+    FUNCTION = "info"
+    CATEGORY = "ZLD/utils"
+    OUTPUT_NODE = True
+    DESCRIPTION = ("Reports a Draft the Gap head: how many runs and latent sites were recorded, and the training error of "
+                   "the predicted clean estimate for plain reuse, the ridge fit and the calibrated head.")
+
+    @classmethod
+    def IS_CHANGED(cls, **kw):
+        return float("nan")
+
+    def info(self, head_name, calibration, ridge):
+        from .draft_gap import head_report
+        rep = head_report(head_name, ridge=ridge, calibration=calibration)
+        print(rep)
+        return {"ui": {"text": [rep]}, "result": (rep,)}
+
+
+NODE_CLASS_MAPPINGS["DraftGapSampler"] = DraftGapSamplerNode
+NODE_DISPLAY_NAME_MAPPINGS["DraftGapSampler"] = "Draft the Gap Sampler"
+NODE_CLASS_MAPPINGS["DraftGapHeadInfo"] = DraftGapHeadInfo
+NODE_DISPLAY_NAME_MAPPINGS["DraftGapHeadInfo"] = "Draft the Gap Head Info"
+
+
+# :: Donor Motion Window (clean-room re-implementation of the H3 Latent Steer idea) + Motion Match measure
+class DonorMotionWindow:
+    @classmethod
+    def INPUT_TYPES(cls):
+        return {"required": {
+            "model": ("MODEL",),
+            "donor_latent": ("LATENT", {"tooltip": "The donor clip's saved MiniMax H3 latent (same width and height as the new clip; the first latent frames are used if it is longer)."}),
+            "slots": ("STRING", {"default": "all", "tooltip": "Donor latent frames to use: 'all' (one keyframe covering the clip), or a list/ranges like '0,5,10,15' or '0-8'. Each sits at the same time position as the clip's own frame."}),
+            "start_step": ("INT", {"default": 0, "min": 0, "max": 1000, "tooltip": "First sampling step (0-based) with the donor present. Write-up default: 0."}),
+            "end_step": ("INT", {"default": 2, "min": 0, "max": 1000, "tooltip": "Last sampling step (inclusive) with the donor present. Write-up default: 2 of 8. Later = closer timing, more of the donor's set and look."}),
+            "blocks": ("STRING", {"default": "0-19", "tooltip": "Blocks that can see the donor, e.g. '0-19' (write-up default, of H3's 50), or 'all'."}),
+            "hide_outside_blocks": ("BOOLEAN", {"default": True, "tooltip": "Mask the donor rows from the clip's tokens in the other blocks (exact key mask). Off = every block sees the donor during the window."}),
+            "donor_audio": ("BOOLEAN", {"default": False, "tooltip": "Also add the donor's audio latent (pack extension; the write-up uses video only)."}),
+        }}
+
+    RETURN_TYPES = ("MODEL",)
+    FUNCTION = "patch"
+    CATEGORY = "ZLD/model_patches"
+    DESCRIPTION = ("MiniMax H3: a new clip borrows an earlier clip's motion with no training, pose or flow. The donor's saved "
+                   "latent rides along as keyframe tokens at the same time positions, only for the first sampling steps and "
+                   "only visible to the early blocks, then is dropped; early steps and blocks set layout and motion, later "
+                   "ones the look. Clean-room re-implementation of the idea published as H3 Latent Steer.")
+
+    def patch(self, model, donor_latent, slots, start_step, end_step, blocks, hide_outside_blocks, donor_audio):
+        from .donor_motion import patch_model
+        if end_step < start_step:
+            raise ValueError("Donor Motion Window: end_step is before start_step.")
+        m, _ = patch_model(model, donor_latent, slots, start_step, end_step, blocks, hide_outside_blocks, donor_audio)
+        return (m,)
+
+
+class MotionMatchScore:
+    @classmethod
+    def INPUT_TYPES(cls):
+        return {"required": {
+            "donor_frames": ("IMAGE", {"tooltip": "Decoded frames of the donor clip."}),
+            "new_frames": ("IMAGE", {"tooltip": "Decoded frames of the new clip (resized to the donor's size if they differ)."}),
+            "grid": ("INT", {"default": 4, "min": 1, "max": 32, "tooltip": "Cells per side. Write-up measure: 4 x 4."}),
+            "max_lag": ("INT", {"default": 24, "min": 0, "max": 240, "tooltip": "Largest time shift (frames) searched for the best-aligned score."}),
+        }, "optional": {"log_tag": _log_tag_input()}}
+
+    RETURN_TYPES = ("FLOAT", "FLOAT", "INT", "STRING")
+    RETURN_NAMES = ("motion_match", "best_match", "lag_frames", "report")
+    FUNCTION = "score"
+    CATEGORY = "ZLD/utils"
+    OUTPUT_NODE = True
+    DESCRIPTION = ("Motion match between two clips: frame differences averaged over a grid of cells, correlated across all "
+                   "frames (1 = identical movement, 0 = unrelated). Also searches a time shift and reports the lag "
+                   "(positive = the new clip moves later). Measures where and when things move, not who is on screen.")
+
+    def score(self, donor_frames, new_frames, grid, max_lag, log_tag=""):
+        from .donor_motion import motion_match
+        s0, sb, lag, n = motion_match(donor_frames, new_frames, grid, max_lag)
+        rep = (f"Motion match {s0:.3f} at lag 0 over {n} frame steps ({grid}x{grid} grid); best {sb:.3f} at lag {lag:+d} "
+               f"frame(s){' (no lag)' if lag == 0 else ''}.")
+        print("[ZLD][MotionMatch] " + rep)
+        if log_tag:
+            from . import runlog
+            runlog.emit(log_tag, "MotionMatchScore", headline=rep,
+                        metrics=dict(motion_match=float(s0), best_match=float(sb), lag_frames=int(lag)))
+        return {"ui": {"text": [rep]}, "result": (float(s0), float(sb), int(lag), rep)}
+
+
+NODE_CLASS_MAPPINGS["DonorMotionWindow"] = DonorMotionWindow
+NODE_DISPLAY_NAME_MAPPINGS["DonorMotionWindow"] = "Donor Motion Window"
+NODE_CLASS_MAPPINGS["MotionMatchScore"] = MotionMatchScore
+NODE_DISPLAY_NAME_MAPPINGS["MotionMatchScore"] = "Motion Match Score"
+
+
+# :: Code-world -> video concepts on the box-world plan (WorldMax 2612.25832, articulated motion 2612.25288)
+class BoxActorProgram:
+    @classmethod
+    def INPUT_TYPES(cls):
+        from .codeworld import MOTIONS, BODIES, DETAIL
+        return {"required": {
+            "plan": ("BOX_PLAN", {"tooltip": "From Box World Planner. One of its boxes is the actor's stand-in: its keys give the path and facing, its size the actor's height and width."}),
+            "actor_box": ("STRING", {"default": "person", "tooltip": "Id of the stand-in box."}),
+            "body": (list(BODIES), {"default": BODIES[0]}),
+            "motion": (list(MOTIONS), {"default": "walk", "tooltip": "Procedural motion program. Outside start/end frame the actor idles (sit holds after the end)."}),
+            "detail": (list(DETAIL), {"default": DETAIL[0], "tooltip": "L2: articulated parts (torso, head, upper/lower limbs, feet). L0: a column plus a head, which WorldMax found as good as L2 for path, depth, onset and crossings; limb gestures then need the prompt."}),
+            "start_frame": ("INT", {"default": 0, "min": 0, "max": 100000}),
+            "end_frame": ("INT", {"default": -1, "min": -1, "max": 100000, "tooltip": "-1 = last frame."}),
+            "cadence": ("FLOAT", {"default": 0.0, "min": 0.0, "max": 6.0, "step": 0.05, "tooltip": "Steps per second (wave: waves per second). 0 = from the distance the stand-in travels, so feet don't slide."}),
+            "stride_deg": ("FLOAT", {"default": 28.0, "min": 0.0, "max": 80.0, "step": 0.5, "tooltip": "Hip swing amplitude (slider)."}),
+            "knee_deg": ("FLOAT", {"default": 45.0, "min": 0.0, "max": 120.0, "step": 0.5, "tooltip": "Knee bend in the swing phase."}),
+            "arm_swing_deg": ("FLOAT", {"default": 25.0, "min": 0.0, "max": 90.0, "step": 0.5}),
+            "bounce": ("FLOAT", {"default": 0.03, "min": 0.0, "max": 0.5, "step": 0.005, "tooltip": "Vertical bob of the pelvis per step (metres)."}),
+            "lean_deg": ("FLOAT", {"default": 3.0, "min": -30.0, "max": 45.0, "step": 0.5, "tooltip": "Forward lean of the torso."}),
+            "jump_height": ("FLOAT", {"default": 0.4, "min": 0.0, "max": 3.0, "step": 0.01, "tooltip": "Jump: peak height of the flight (metres)."}),
+            "face_direction_of_travel": ("BOOLEAN", {"default": True, "tooltip": "Turn the actor toward where the stand-in moves (off: use the stand-in's yaw)."}),
+            "hide_stand_in": ("BOOLEAN", {"default": True, "tooltip": "Hide the stand-in box once the parts replace it."}),
+        }}
+
+    RETURN_TYPES = ("BOX_PLAN", "IMAGE", "STRING")
+    RETURN_NAMES = ("plan", "preview", "program")
+    FUNCTION = "bake"
+    CATEGORY = "ZLD/conditioning"
+    DESCRIPTION = ("Articulated box actor from a motion program: a walking, running, waving, jumping or sitting stand-in "
+                   "built from boxes with joint pivots, baked into ordinary keyed boxes of the plan, so JiT-World, the CSVR "
+                   "guides and SurfShot all see it. Every motion parameter is a slider; change one and re-render, the rest "
+                   "of the plan stays as it was (the persistent-program editing of arXiv 2612.25288).")
+
+    def bake(self, plan, actor_box, body, motion, detail, start_frame, end_frame, cadence, stride_deg, knee_deg,
+             arm_swing_deg, bounce, lean_deg, jump_height, face_direction_of_travel, hide_stand_in):
+        from .codeworld import bake_actor
+        from .csvr import render_guides
+        out, added = bake_actor(plan, actor_box.strip(), body, motion, detail, start_frame, end_frame, cadence,
+                                stride_deg, knee_deg, arm_swing_deg, bounce, lean_deg, jump_height,
+                                face_direction_of_travel, hide_stand_in)
+        for k in ("width", "height", "occlusion"):
+            if k in plan:
+                out[k] = plan[k]
+        W = int(plan.get("width", 832)) if isinstance(plan, dict) else 832
+        H = int(plan.get("height", 480)) if isinstance(plan, dict) else 480
+        s = min(1.0, 416.0 / max(W, 1))
+        vid, _, _ = render_guides(out, max(16, int(W * s)), max(16, int(H * s)))
+        print(f"[CodeWorld] actor '{actor_box}': {motion}, {detail}, {len(added)} parts baked over {out['frames']} frames")
+        return (out, vid, _json.dumps(out["programs"][-1], indent=1))
+
+
+class BoxWorldShotGraph:
+    @classmethod
+    def INPUT_TYPES(cls):
+        return {"required": {
+            "plan": ("BOX_PLAN",),
+            "cuts": ("STRING", {"default": "auto", "tooltip": "Frames where a new shot starts, e.g. '96, 180'. auto = camera keys one frame apart (a hard cut in the planner) or keys marked cut."}),
+            "tau_parallel": ("FLOAT", {"default": 0.20, "min": 0.0, "max": 1.0, "step": 0.01, "tooltip": "Overlap at or below this: the next shot does not depend on the previous one (paper: 0.20)."}),
+            "tau_serial": ("FLOAT", {"default": 0.60, "min": 0.0, "max": 1.0, "step": 0.01, "tooltip": "Overlap at or above this: the next shot's opening frame continues the previous last frame (paper: 0.60). In between: appearance-only anchor."}),
+            "samples": ("INT", {"default": 5, "min": 1, "max": 48, "tooltip": "Frames sampled in the last second before and the first second after each cut (paper: 5)."}),
+            "min_visible": ("FLOAT", {"default": 0.20, "min": 0.0, "max": 1.0, "step": 0.05, "tooltip": "An entity counts at a boundary when visible in at least this share of the samples (paper: 20%)."}),
+        }}
+
+    RETURN_TYPES = ("STRING", "STRING")
+    RETURN_NAMES = ("schedule_json", "report")
+    FUNCTION = "build"
+    CATEGORY = "ZLD/utils"
+    OUTPUT_NODE = True
+    DESCRIPTION = ("WorldMax shot graph: from the box plan's own visibility, decide for each cut whether the next shot can "
+                   "be generated in parallel, needs the previous shot's last frame as an appearance anchor, or must "
+                   "continue it (serial), and group shots into generation waves. Gives the reference wording per shot.")
+
+    def build(self, plan, cuts, tau_parallel, tau_serial, samples, min_visible):
+        from .codeworld import shot_graph
+        W = int(plan.get("width", 832)) if isinstance(plan, dict) else 832
+        H = int(plan.get("height", 480)) if isinstance(plan, dict) else 480
+        sched, rep = shot_graph(plan, cuts, tau_parallel, tau_serial, samples, min_visible, W, H)
+        print(rep)
+        return {"ui": {"text": [rep]}, "result": (_json.dumps(sched, indent=1), rep)}
+
+
+class ScaleLockReference:
+    @classmethod
+    def INPUT_TYPES(cls):
+        return {"required": {
+            "image": ("IMAGE", {"tooltip": "The reference / first frame painted over the proxy's first frame."}),
+            "subject_mask": ("MASK", {"tooltip": "The subject in that picture (e.g. from SAM)."}),
+            "plan": ("BOX_PLAN",),
+            "box_id": ("STRING", {"default": "person", "tooltip": "The subject's box (a baked actor's parts count with it)."}),
+            "frame": ("INT", {"default": 0, "min": 0, "max": 100000}),
+            "mode": (["lock", "check only"], {"default": "lock", "tooltip": "lock: rescale and shift the picture about the foot point when it fails. check only: report."}),
+            "ratio_low": ("FLOAT", {"default": 0.98, "min": 0.5, "max": 1.5, "step": 0.01, "tooltip": "Paper band: 0.98-1.10 of the proxy height."}),
+            "ratio_high": ("FLOAT", {"default": 1.10, "min": 0.5, "max": 2.0, "step": 0.01}),
+            "foot_tolerance": ("FLOAT", {"default": 0.03, "min": 0.0, "max": 0.5, "step": 0.005, "tooltip": "Foot contact tolerance as a share of the frame height (paper: 3%)."}),
+            "target_ratio": ("FLOAT", {"default": 1.0, "min": 0.5, "max": 1.5, "step": 0.01, "tooltip": "Height ratio aimed for when locking."}),
+        }}
+
+    RETURN_TYPES = ("IMAGE", "MASK", "BOOLEAN", "STRING")
+    RETURN_NAMES = ("image", "mask", "passed", "report")
+    FUNCTION = "lock"
+    CATEGORY = "ZLD/conditioning"
+    OUTPUT_NODE = True
+    DESCRIPTION = ("WorldMax scale lock: a repainted reference frame tends to blow subjects up toward portrait size, which "
+                   "pulls video off the proxy. Checks the subject's height against its box's projected height (band "
+                   "0.98-1.10) and its foot line (3%), and if it fails rescales and shifts the picture about the foot point.")
+
+    def lock(self, image, subject_mask, plan, box_id, frame, mode, ratio_low, ratio_high, foot_tolerance, target_ratio):
+        from .codeworld import proxy_bbox, scale_lock
+        H, W = image.shape[1], image.shape[2]
+        pb = proxy_bbox(plan, box_id.strip(), W, H, frame)
+        img, m, ratio, foot, ok, rep = scale_lock(image, subject_mask, pb, ratio_low, ratio_high, foot_tolerance,
+                                                  target_ratio, apply=(mode == "lock"))
+        print("[CodeWorld][ScaleLock] " + rep)
+        return {"ui": {"text": [rep]}, "result": (img, m, bool(ok), rep)}
+
+
+for _k, _c, _n in (("BoxActorProgram", BoxActorProgram, "Box Actor Program"),
+                   ("BoxWorldShotGraph", BoxWorldShotGraph, "Box World Shot Graph"),
+                   ("ScaleLockReference", ScaleLockReference, "Scale Lock Reference")):
+    NODE_CLASS_MAPPINGS[_k] = _c
+    NODE_DISPLAY_NAME_MAPPINGS[_k] = _n
+
+
+# :: CoRAct (arXiv 2612.26978): concurrent actions on their subjects (event-anchored subject + action guidance)
+class CoRActGuider:
+    @classmethod
+    def INPUT_TYPES(cls):
+        return {"required": {
+            "model": ("MODEL",),
+            "clip": ("CLIP", {"tooltip": "The text encoder that made `positive` (used for the token positions and the encoder's response to each action)."}),
+            "positive": ("CONDITIONING", {"tooltip": "The full prompt's conditioning from your model's text node, made from the prompt below with no picture tokens; its extra settings (keyframes, references) are kept."}),
+            "negative": ("CONDITIONING",),
+            "prompt": ("STRING", {"multiline": True, "default": "A man in a suit stands beside a woman, talking and giving her a high five while lifting sheet music, as the woman removes her glasses.", "tooltip": "The same prompt `positive` was encoded from."}),
+            "events": ("STRING", {"multiline": True, "default": "*man* in a suit | talking | 0-5\n*man* in a suit | giving her a high five | 2-4\n*man* in a suit | lifting sheet music | 0-5\nwoman | removes her glasses | 0-3",
+                       "tooltip": "One action per line: subject | action | start-end. Subject and action are phrases from the prompt; mark the subject's mention word with *stars* (default: its last word) and optionally the verb (default: the action's first word). Add #2 for a 2nd occurrence. Times in seconds with clip_seconds, else 0-1."}),
+            "clip_seconds": ("FLOAT", {"default": 5.0, "min": 0.0, "max": 600.0, "step": 0.01, "tooltip": "Clip length in seconds for the event times; 0 = times are fractions (0-1)."}),
+            "cfg": ("FLOAT", {"default": 5.0, "min": 0.0, "max": 30.0, "step": 0.1}),
+            "phi_max": ("FLOAT", {"default": 0.8, "min": 0.0, "max": 1.57, "step": 0.01, "tooltip": "Text side: largest rotation (radians) of a subject's token toward its current actions. Agreeing actions rotate it up to this; 0 = no text-side change."}),
+            "rho": ("FLOAT", {"default": 0.5, "min": 0.01, "max": 5.0, "step": 0.01, "tooltip": "Text side: bound on a weak action direction (eq. 2); larger = weak responses count less."}),
+            "mask_scope": (["verb", "whole action phrase"], {"default": "verb", "tooltip": "Interval masking: hide only the verb of actions not requested at that time (paper), or the whole action phrase."}),
+            "guide_until": ("FLOAT", {"default": 0.2, "min": 0.0, "max": 1.0, "step": 0.01, "tooltip": "Attention side: share of the steps (from the start) that get the latent update. 0 = text side and masking only."}),
+            "eta": ("FLOAT", {"default": 0.03, "min": 0.0, "max": 0.5, "step": 0.005, "tooltip": "Attention side: update size as a share of the latent's norm (decays linearly over the guided steps)."}),
+            "alpha": ("FLOAT", {"default": 0.5, "min": 0.05, "max": 1.0, "step": 0.05, "tooltip": "Share of a segment's frames (the weakest ones) each action's binding loss looks at."}),
+            "lambda_e": ("FLOAT", {"default": 0.5, "min": 0.0, "max": 5.0, "step": 0.05, "tooltip": "Weight of keeping each action off the other subjects."}),
+            "tau": ("FLOAT", {"default": 0.1, "min": 0.01, "max": 2.0, "step": 0.01, "tooltip": "Soft-minimum temperature over a subject's actions (relative); smaller = the weakest action gets nearly all the weight."}),
+            "blocks": ("STRING", {"default": "auto", "tooltip": "Blocks whose attention is read for the guidance: 'auto' (37-87% of the depth), 'all', or '4-18'. The backward pass stops after the last one."}),
+            "solver": (["ODE (euler)", "re-noise (lcm, H3 distilled)"], {"default": "ODE (euler)", "tooltip": "How the step continues from the updated latent: ODE samplers get a corrected x0; samplers that rebuild each state from x0 and fresh noise need none."}),
+        }}
+
+    RETURN_TYPES = ("GUIDER", "STRING")
+    RETURN_NAMES = ("guider", "report")
+    FUNCTION = "get_guider"
+    CATEGORY = "ZLD/sampling/guiders"
+    DESCRIPTION = ("CoRAct (arXiv 2612.26978): makes every action a prompt asks of a subject at the same time actually appear, "
+                   "on the right subject. Each stretch of frames reads a copy of the prompt in which the subject's token is "
+                   "turned toward its current actions and the verbs of other times are hidden; in the first steps the "
+                   "latent is nudged so the weakest concurrent action gets attention where its subject is. Wan, LTX-2, "
+                   "MiniMax H3. One model call per event segment per step.")
+
+    def get_guider(self, model, clip, positive, negative, prompt, events, clip_seconds, cfg, phi_max, rho, mask_scope,
+                   guide_until, eta, alpha, lambda_e, tau, blocks, solver):
+        from .coract import build_plan, CoRActGuider as Impl, model_kind, LOG
+        plan = build_plan(clip, prompt, events, clip_seconds, phi_max, rho, mask_scope="verb" if mask_scope == "verb" else "phrase")
+        H = plan["H"]
+        base = positive[0][0]
+        if base.shape[1] != H.shape[0]:
+            raise ValueError(f"{LOG} `positive` has {base.shape[1]} prompt tokens but the prompt encodes to {H.shape[0]} "
+                             f"with this clip: make `positive` from exactly this prompt (no picture tokens in the prompt).")
+        extra = dict(positive[0][1])
+        conds = {"positive": positive, "negative": negative}
+        for j, seg in enumerate(plan["segments"]):
+            conds[f"seg_{j}"] = [[seg["H"][None].to(base.dtype), dict(extra)]]
+        g = Impl(model, plan, model_kind(model), guide_until, eta, alpha, lambda_e, tau, blocks,
+                 "ODE (euler)" if solver.startswith("ODE") else "re-noise")
+        g.inner_set_conds(conds)
+        g.set_cfg(cfg)
+        rep = f"{LOG} {len(plan['events'])} actions, {len(plan['subjects'])} subject(s), {len(plan['segments'])} segment(s)\n  " + "\n  ".join(plan["report"])
+        print(rep)
+        return (g, rep)
+
+
+NODE_CLASS_MAPPINGS["CoRActGuider"] = CoRActGuider
+NODE_DISPLAY_NAME_MAPPINGS["CoRActGuider"] = "CoRAct Guider"
+
+
+class ObsSplatROIFromMask:
+    @classmethod
+    def INPUT_TYPES(cls):
+        return {"required": {
+            "mask": ("MASK", {"tooltip": "A mask per frame (or one mask) of what to zoom into, e.g. from SAM3 or a face detector. The box covers it on every frame, because ObsSplat's zoom box does not move."}),
+            "padding": ("FLOAT", {"default": 0.15, "min": 0.0, "max": 2.0, "step": 0.01, "tooltip": "Extra room around the mask on each side, as a share of the box size."}),
+            "aspect": (["frame", "square", "free"], {"default": "frame", "tooltip": "frame = same shape as the video (the zoom can replace the shot), square, or free = just the padded mask box."}),
+            "multiple": ("INT", {"default": 8, "min": 1, "max": 64, "tooltip": "Round the box size up to this many pixels."}),
+            "min_size": ("INT", {"default": 64, "min": 8, "max": 4096, "tooltip": "Smallest box side in pixels."}),
+            "threshold": ("FLOAT", {"default": 0.5, "min": 0.0, "max": 1.0, "step": 0.01}),
+        }, "optional": {
+            "images": ("IMAGE", {"tooltip": "The low-res video ObsSplat will zoom; sets the frame size (otherwise the mask's size) and gives the crop preview."}),
+        }}
+
+    RETURN_TYPES = ("INT", "INT", "INT", "INT", "IMAGE", "STRING")
+    RETURN_NAMES = ("y0", "x0", "y1", "x1", "crop_preview", "report")
+    FUNCTION = "run"
+    CATEGORY = "ZLD/utils"
+    DESCRIPTION = ("Turns a mask into the y0, x0, y1, x1 box that ObsSplat Upscale ROI asks for: one box that holds the masked "
+                   "subject on every frame, padded, kept to the video's shape and rounded to whole pixels. Shows the crop.")
+
+    def run(self, mask, padding, aspect, multiple, min_size, threshold, images=None):
+        from .obssplat_bridge import roi_from_mask
+        fh = fw = None
+        if images is not None:
+            fh, fw = int(images.shape[1]), int(images.shape[2])
+            if mask.shape[-2:] != (fh, fw):
+                mask = torch.nn.functional.interpolate(mask.reshape(-1, 1, *mask.shape[-2:]).float(), size=(fh, fw), mode="nearest")[:, 0]
+        (y0, x0, y1, x1), note = roi_from_mask(mask, threshold, padding, aspect, multiple, min_size, fh, fw)
+        if images is not None:
+            prev = images[:, y0:y1, x0:x1, :]
+        else:
+            m = mask if mask.ndim == 3 else mask[None]
+            prev = m[:, y0:y1, x0:x1, None].expand(-1, -1, -1, 3)
+        return (y0, x0, y1, x1, prev, "[ZLD ObsSplat ROI] " + note)
+
+
+class ObsSplatTiming:
+    @classmethod
+    def INPUT_TYPES(cls):
+        return {"required": {
+            "fps": ("FLOAT", {"default": 24.0, "min": 1.0, "max": 240.0, "step": 0.001, "tooltip": "Frame rate of the video going into ObsSplat."}),
+            "time_scale": ("INT", {"default": 2, "min": 1, "max": 8, "tooltip": "The same time_scale you give ObsSplat."}),
+            "target_frames": ("INT", {"default": 241, "min": 1, "max": 100000, "tooltip": "Frames you want out of ObsSplat; gives the 1 + 4k length to generate (when no images are connected)."}),
+        }, "optional": {
+            "images": ("IMAGE", {"tooltip": "The video going into ObsSplat; when connected, its frame count is used."}),
+            "audio": ("AUDIO", {"tooltip": "The clip's sound; trimmed or padded to the length of ObsSplat's output."}),
+        }}
+
+    RETURN_TYPES = ("INT", "INT", "FLOAT", "AUDIO", "STRING")
+    RETURN_NAMES = ("generate_frames", "output_frames", "output_fps", "audio", "report")
+    FUNCTION = "run"
+    CATEGORY = "ZLD/utils"
+    DESCRIPTION = ("Keeps picture and sound in step around ObsSplat's frame interpolation: ObsSplat turns T frames into "
+                   "(T-1) x time_scale + 1, so the frame rate is multiplied and the clip gets slightly shorter. Gives the "
+                   "frame count to generate (1 + 4k for H3/LTX), the output frame count and frame rate, and the audio "
+                   "cut to match.")
+
+    def run(self, fps, time_scale, target_frames, images=None, audio=None):
+        from .obssplat_bridge import timing, frames_for_target, fit_audio
+        if images is not None:
+            gen = int(images.shape[0])
+            out, ofps = timing(gen, fps, time_scale)
+        else:
+            gen, out = frames_for_target(target_frames, time_scale)
+            ofps = float(fps) * max(1, int(time_scale))
+        secs = out / ofps
+        rep = (f"[ZLD ObsSplat Timing] generate {gen} frames at {fps:g} fps -> ObsSplat x{time_scale} gives {out} frames "
+               f"at {ofps:g} fps ({secs:.3f} s)")
+        if audio is not None:
+            n_in = audio["waveform"].shape[-1] / float(audio["sample_rate"])
+            audio = fit_audio(audio, secs)
+            rep += f"; audio {n_in:.3f} s -> {secs:.3f} s"
+        return (gen, out, ofps, audio, rep)
+
+
+for _k, _c, _n in [("ObsSplatROIFromMask", ObsSplatROIFromMask, "ObsSplat ROI From Mask"),
+                   ("ObsSplatTiming", ObsSplatTiming, "ObsSplat Timing")]:
+    NODE_CLASS_MAPPINGS[_k] = _c
+    NODE_DISPLAY_NAME_MAPPINGS[_k] = _n
+
+
+# ::
+# :: ==========================================================================
+# :: Stereo Branch Sampler (StereoGraft + GeoSVS options), Stereo Pair Compose
+# :: ==========================================================================
+
+class StereoBranchSampler:
+    @classmethod
+    def INPUT_TYPES(cls):
+        from .stereo import MODES, DEPTH_MODES
+        return {"required": {
+            "noise": ("NOISE",), "guider": ("GUIDER",), "sampler": ("SAMPLER",), "sigmas": ("SIGMAS",),
+            "latent_image": ("LATENT", {"tooltip": "text to stereo: an empty latent (image or video). video to stereo: the VAE-encoded clip, which becomes the left view."}),
+            "vae": ("VAE", {"tooltip": "The model's VAE. Decodes the left clean estimate for depth (and encodes the cross-frame reference)."}),
+            "mode": (list(MODES), {"default": MODES[0], "tooltip": "text to stereo: generate both views. video to stereo: the input clip is the left view; its trajectory is found by inversion and only the right view is generated."}),
+            "schedule": ("STRING", {"default": "5,10,15,20", "tooltip": "Steps after which the right view is warped from the left: the first is the branch, the rest are refreshes. '5,10,15,20' or 'start:stop:step'. Paper: Wan 2.1 t2s 50 steps '5,10,15,20'; LTX-2.3 t2s 50 steps '10:35:5'; v2s 100 steps '30:80:10'. The last must be at most steps - 2."}),
+            "max_disparity_px": ("FLOAT", {"default": 32.0, "min": 0.0, "max": 512.0, "step": 1.0, "tooltip": "d_max: disparity of the nearest surface in output pixels (the farthest gets 0). Paper: 32 px at 480-832 px wide. A latent cell is 8 px on Wan/SDXL/Flux, 32 px on LTX-2."}),
+            "padding": ("INT", {"default": 1, "min": 0, "max": 8, "tooltip": "P: cells to the right of every hole also taken from the right view at refreshes (hides seams). Paper: 1."}),
+            "invert_iters": ("INT", {"default": 2, "min": 1, "max": 8, "tooltip": "video to stereo: fixed-point iterations per inversion step (unguided). Paper: 2 on Wan, 3 on LTX-2.3."}),
+            "depth_mode": (list(DEPTH_MODES), {"default": DEPTH_MODES[0], "tooltip": "multiview windows: Depth Anything 3 sees 32-frame windows jointly (overlap 4, later windows aligned by least squares), as in the paper. mono: one frame at a time."}),
+            "depth_resolution": ("INT", {"default": 504, "min": 140, "max": 2520, "step": 14, "tooltip": "Depth Anything 3 processing resolution (paper: 504)."}),
+        }, "optional": {
+            "da3_model": ("DA3_MODEL", {"tooltip": "From the native Load DA3 Model node. Paper: DA3-Large. Cross-frame fill needs Small or Base (camera poses)."}),
+            "depth_image": ("IMAGE", {"tooltip": "Instead of DA3: a fixed depth map or depth video (brighter = nearer), e.g. from any depth preprocessor. Used for every warp."}),
+            "cross_frame_fill": ("BOOLEAN", {"default": False, "tooltip": "GeoSVS cross-frame fill: holes are filled from other frames that saw the revealed background (DA3 poses + depth agreement). Video only; needs DA3 Small/Base."}),
+            "anchor_strength": ("FLOAT", {"default": 0.5, "min": 0.0, "max": 2.0, "step": 0.05, "tooltip": "GeoSVS anchor fusion in the holes: x0 <- k z_ref + (1 - k) x0 with k = strength x sigma, at every right-view step. Paper: k = sigma / 2 (0.5). Only with cross_frame_fill."}),
+            "dla_rho": ("FLOAT", {"default": 0.0, "min": 0.0, "max": 1.0, "step": 0.05, "tooltip": "GeoSVS Dual-Path Latent Alignment strength rho (paper 0.2-0.6). Costs one more model call per right-view step. 0 = off."}),
+            "neighbor_frames": ("INT", {"default": 8, "min": 1, "max": 64, "tooltip": "Cross-frame fill looks this many frames back and forward (inside one DA3 window)."}),
+        }}
+
+    RETURN_TYPES = ("LATENT", "LATENT", "MASK", "STRING")
+    RETURN_NAMES = ("left", "right", "holes", "report")
+    FUNCTION = "sample"
+    CATEGORY = "ZLD/sampling"
+    DESCRIPTION = ("Training-free stereo from any image or video model (StereoGraft, arXiv 2612.29130, with GeoSVS "
+                   "options from arXiv 2612.28176). The left view is the normal run; after the first scheduled step the "
+                   "right view branches off as a depth-based whole-cell shift of the left latent and is refreshed from "
+                   "the left at the later scheduled steps, with its own disocclusions. Video to stereo converts an "
+                   "existing clip. Depth comes from the native Depth Anything 3 nodes or a depth image.")
+
+    def sample(self, noise, guider, sampler, sigmas, latent_image, vae, mode, schedule, max_disparity_px, padding,
+               invert_iters, depth_mode, depth_resolution, da3_model=None, depth_image=None, cross_frame_fill=False,
+               anchor_strength=0.5, dla_rho=0.0, neighbor_frames=8):
+        from .stereo import DepthSource, stereo_sample
+        lat = _latent_in(guider.model_patcher, latent_image)
+        nz = noise.generate_noise(dict(latent_image, samples=lat))
+        depth = DepthSource(da3_model, depth_image, depth_mode, depth_resolution)
+        left, right, holes, rep = stereo_sample(
+            guider, sampler, sigmas, nz, lat, noise.seed, vae, depth, mode, schedule, max_disparity_px, padding,
+            invert_iters, cross_frame_fill, anchor_strength, dla_rho, neighbor_frames,
+            callback=_preview_cb(guider, sigmas))
+        print("[ZLD][Stereo] " + rep.replace("\n", "\n[ZLD][Stereo] "))
+        return (_latent_out(latent_image, left), _latent_out(latent_image, right), holes, rep)
+
+
+class StereoPairCompose:
+    @classmethod
+    def INPUT_TYPES(cls):
+        from .stereo import LAYOUTS
+        return {"required": {
+            "left": ("IMAGE",), "right": ("IMAGE",),
+            "layout": (list(LAYOUTS), {"default": LAYOUTS[0], "tooltip": "side by side: full-width SBS (VR players, parallel viewing). half width: each eye squeezed to half (3D TVs). cross-eyed: right eye on the left. top bottom: over-under. anaglyph: red-cyan glasses (simple, or Dubois' least-squares matrices with less ghosting)."}),
+        }}
+
+    RETURN_TYPES = ("IMAGE",)
+    FUNCTION = "compose"
+    CATEGORY = "ZLD/utils"
+    DESCRIPTION = "Puts a left and right view together as side-by-side, half-width SBS, cross-eyed, top-bottom or red-cyan anaglyph frames."
+
+    def compose(self, left, right, layout):
+        from .stereo import compose_pair
+        return (compose_pair(left, right, layout),)
+
+
+for _k, _c, _n in [("StereoBranchSampler", StereoBranchSampler, "Stereo Branch Sampler"),
+                   ("StereoPairCompose", StereoPairCompose, "Stereo Pair Compose")]:
+    NODE_CLASS_MAPPINGS[_k] = _c
+    NODE_DISPLAY_NAME_MAPPINGS[_k] = _n
+
+
+
+# ::
+# :: ==========================================================================
+# :: PACE (arXiv 2612.29356): phase-dispersion anchored cache schedules
+# :: ==========================================================================
+
+class PACECalibrate:
+    @classmethod
+    def INPUT_TYPES(cls):
+        return {"required": {
+            "sampler": ("SAMPLER",),
+            "profile_name": ("STRING", {"default": "my_model", "tooltip": "Profiles are saved to output/zld_pace/<name>.json (one per model; runs accumulate). The paper calibrates each model once from 6 full runs."}),
+            "kappa": ("FLOAT", {"default": 0.06, "min": 0.0, "max": 1.0, "step": 0.01, "tooltip": "Structure-band cutoff: frequencies with normalised radius below this are left out (phase barely moves there). Paper: 0.06 for every model."}),
+        }}
+
+    RETURN_TYPES = ("SAMPLER",)
+    FUNCTION = "get"
+    CATEGORY = "ZLD/sampling/samplers"
+    DESCRIPTION = ("PACE calibration (arXiv 2612.29356): wraps a sampler, runs it normally (no caching) and records how "
+                   "fast the Fourier phase of the predicted clean image bends at every step. Each run adds a normalised "
+                   "profile to the named file; PACE Anchors turns the profile into a cache schedule.")
+
+    def get(self, sampler, profile_name, kappa):
+        from .pace import PaceRecorder
+        return (PaceRecorder(sampler, profile_name, kappa),)
+
+
+class PACEAnchors:
+    @classmethod
+    def INPUT_TYPES(cls):
+        return {"required": {
+            "profile_name": ("STRING", {"default": "my_model"}),
+            "steps": ("INT", {"default": 50, "min": 3, "max": 1000, "tooltip": "Sampling steps of the run the table is for."}),
+            "budget": ("INT", {"default": 8, "min": 2, "max": 1000, "tooltip": "NFE budget B: how many steps run the model in full. Paper: 8 of 50 (6.25x fewer full calls)."}),
+            "warmup": ("INT", {"default": 3, "min": 0, "max": 100, "tooltip": "First steps that always run (the cache operator needs them to start its forecast). Paper: {0, 1, 2} for order-1 predictors."}),
+        }}
+
+    RETURN_TYPES = ("PACE_ANCHORS", "STRING")
+    RETURN_NAMES = ("pace_anchors", "report")
+    FUNCTION = "make"
+    CATEGORY = "ZLD/model_patches"
+    DESCRIPTION = ("PACE Anchors (arXiv 2612.29356): splits the calibrated phase-dispersion profile into equal-mass "
+                   "intervals and returns the steps where the model must run in full. Connect to Grouped Residual Cache "
+                   "or RACE Cache (refresh rule 'pace anchors').")
+
+    @classmethod
+    def IS_CHANGED(cls, **kw):
+        return float("nan")
+
+    def make(self, profile_name, steps, budget, warmup):
+        from .pace import make_anchors
+        a, rep = make_anchors(profile_name, steps, budget, warmup)
+        print(rep)
+        return (a, rep)
+
+
+for _k, _c, _n in [("PACECalibrate", PACECalibrate, "PACE Calibrate"),
+                   ("PACEAnchors", PACEAnchors, "PACE Anchors")]:
+    NODE_CLASS_MAPPINGS[_k] = _c
+    NODE_DISPLAY_NAME_MAPPINGS[_k] = _n
+
+
+# ::
+# :: ==========================================================================
+# :: Jacobian Energy Seed Pick (arXiv 2612.27729)
+# :: ==========================================================================
+
+class JacobianEnergySeedPick:
+    @classmethod
+    def INPUT_TYPES(cls):
+        from .jacobian_energy import PICKS
+        return {"required": {
+            "guider": ("GUIDER",), "sigmas": ("SIGMAS",), "latent_image": ("LATENT",),
+            "seed": ("INT", {"default": 0, "min": 0, "max": 0xffffffffffffffff, "control_after_generate": True, "tooltip": "Candidates are seed, seed + 1, ... (ComfyUI's normal noise for each)."}),
+            "candidates": ("INT", {"default": 8, "min": 1, "max": 256, "tooltip": "Seeds scored."}),
+            "probes": ("INT", {"default": 4, "min": 1, "max": 64, "tooltip": "Random probe directions per seed. Paper: 8 (Hutchinson)."}),
+            "probe_steps": ("INT", {"default": 8, "min": 1, "max": 100, "tooltip": "Euler steps of the short noise-to-image map the energy is measured on (the schedule resampled). Paper: the full 20-step map. Fewer = cheaper, rougher."}),
+            "epsilon": ("FLOAT", {"default": 0.01, "min": 0.0001, "max": 1.0, "step": 0.0001, "tooltip": "Finite-difference step on the noise (per element)."}),
+            "pick": (list(PICKS), {"default": PICKS[0], "tooltip": "lowest JE: smoothest region of the noise-to-image map, more typical images (paper: higher precision, fewer broken images, less diversity). highest: the most unusual."}),
+        }, "optional": {
+            "positive": ("CONDITIONING", {"tooltip": "With bank_name: the prompt key for the Noise Bank."}),
+            "bank_name": ("STRING", {"default": "", "tooltip": "Store the picked noise in this Noise Bank (reward = -log JE). Empty = don't store."}),
+        }}
+
+    RETURN_TYPES = ("NOISE", "INT", "STRING")
+    RETURN_NAMES = ("noise", "seed", "report")
+    FUNCTION = "pick"
+    CATEGORY = "ZLD/sampling"
+    DESCRIPTION = ("Scores candidate seeds by the Jacobian Energy of the noise-to-image map (arXiv 2612.27729): how much "
+                   "the image changes when the noise is nudged. Low-energy noises give more typical, less broken "
+                   "images. Measured with finite-difference probes on a short Euler run; returns the chosen noise and "
+                   "seed, and can store it in a Noise Bank.")
+
+    def pick(self, guider, sigmas, latent_image, seed, candidates, probes, probe_steps, epsilon, pick,
+             positive=None, bank_name=""):
+        from .jacobian_energy import pick_seed, store_in_bank, _Noise
+        lat = _latent_in(guider.model_patcher, latent_image)
+        best, z, rows, rep = pick_seed(guider, lat, sigmas, seed, candidates, probes, probe_steps, epsilon, pick)
+        if bank_name and positive is not None:
+            je = dict(rows)[best]
+            rep += "\n" + store_in_bank(bank_name, positive, [(best, je, z)])
+        print(rep)
+        return (_Noise(z, best), best, rep)
+
+
+NODE_CLASS_MAPPINGS["JacobianEnergySeedPick"] = JacobianEnergySeedPick
+NODE_DISPLAY_NAME_MAPPINGS["JacobianEnergySeedPick"] = "Jacobian Energy Seed Pick"
+
+
+# ::
+# :: ==========================================================================
+# :: OptLoop (arXiv 2612.28420): loop depth / step skipping schedule for Loop Blocks
+# :: ==========================================================================
+
+class OptLoopCalibrate:
+    @classmethod
+    def INPUT_TYPES(cls):
+        return {"required": {
+            "profile_name": ("STRING", {"default": "my_model_loops", "tooltip": "Error tables and latencies go to output/zld_optloop/<name>.json; runs with the same settings accumulate (paper: 12 prompts)."}),
+            "k_train": ("STRING", {"default": "1,2,3,4", "tooltip": "Loop depths the schedule may use (the largest is the full depth the calibration rolls out with). Use the Loop Blocks node's own loops as the largest."}),
+            "max_skip_run": ("INT", {"default": 10, "min": 1, "max": 100, "tooltip": "R_max: longest run of skipped steps (velocity reuse) the schedule may use. Paper: 35 of 100 steps."}),
+        }}
+
+    RETURN_TYPES = ("SAMPLER",)
+    FUNCTION = "get"
+    CATEGORY = "ZLD/sampling/samplers"
+    DESCRIPTION = ("OptLoop calibration (arXiv 2612.28420): an Euler sampler for a model patched by Loop Blocks. At every "
+                   "step it runs each loop depth once, measures how far each depth's velocity is from full depth and how "
+                   "far reusing an earlier step's velocity would be, and times each depth. OptLoop Schedule turns the "
+                   "tables into a schedule for any latency budget.")
+
+    def get(self, profile_name, k_train, max_skip_run):
+        from .optloop import make_calibration_sampler
+        return (make_calibration_sampler(profile_name, k_train, max_skip_run),)
+
+
+class OptLoopSchedule:
+    @classmethod
+    def INPUT_TYPES(cls):
+        return {"required": {
+            "model": ("MODEL", {"tooltip": "The Loop Blocks model the calibration was recorded with."}),
+            "profile_name": ("STRING", {"default": "my_model_loops"}),
+            "latency_budget": ("FLOAT", {"default": 0.5, "min": 0.01, "max": 1.0, "step": 0.01, "tooltip": "Fraction of the full-depth run's latency to spend. Paper: step skipping wins at moderate budgets; mixed depths help at tight ones."}),
+            "allow_skip": ("BOOLEAN", {"default": True, "tooltip": "Off = depth-only schedule (no velocity reuse; the paper's loop-only knapsack)."}),
+        }}
+
+    RETURN_TYPES = ("MODEL", "STRING")
+    RETURN_NAMES = ("model", "report")
+    FUNCTION = "apply"
+    CATEGORY = "ZLD/model_patches"
+    DESCRIPTION = ("OptLoop schedule (arXiv 2612.28420): the globally best static plan of loop depth per step, or skip and "
+                   "reuse the last velocity, for a latency budget (exact dynamic program over the calibrated error "
+                   "tables). Applied through Loop Blocks; use the same step count as the calibration.")
+
+    @classmethod
+    def IS_CHANGED(cls, **kw):
+        return float("nan")
+
+    def apply(self, model, profile_name, latency_budget, allow_skip):
+        from .optloop import make_schedule, apply_schedule
+        sched, rep = make_schedule(profile_name, latency_budget, allow_skip)
+        print(rep)
+        return (apply_schedule(model, sched), rep)
+
+
+class LoopHRSampler:
+    @classmethod
+    def INPUT_TYPES(cls):
+        from .loophr import MODES
+        return {"required": {
+            "noise": ("NOISE",), "guider": ("GUIDER",), "sampler": ("SAMPLER",), "sigmas": ("SIGMAS",),
+            "latent_image": ("LATENT", {"tooltip": "The NATIVE-size latent (the model's comfortable resolution); the output is larger."}),
+            "scales": ("STRING", {"default": "2,4", "tooltip": "Canvas size of each stage relative to the native size. Paper: 1024 -> 2048 -> 4096 from a 512 model = '2,4,8'."}),
+            "mode": (list(MODES), {"default": MODES[0], "tooltip": "native windows: the model only sees native-size windows (stride 1/2, Hann blend), the paper's method. whole canvas: one call on the full canvas per step, for models that handle large sizes; the guidance still applies."}),
+        }, "optional": {
+            "vae": ("VAE", {"tooltip": "For the flat-region rule (the luminance Laplacian of the first stage's result). Without it the rule is off."}),
+            "stage_steps": ("STRING", {"default": "", "tooltip": "Steps per stage, comma separated. Empty = paper presets 30, 15, 15..."}),
+            "stage_sigma_start": ("STRING", {"default": "", "tooltip": "Noise level each stage starts from. Empty = paper presets 0.6, 0.3, 0.3 (t_start 0.4, 0.7)."}),
+            "alpha0": ("STRING", {"default": "", "tooltip": "Structure guidance at the stage start (fades to 0). Empty = 0.8, 0.4, 0.4."}),
+            "beta0": ("STRING", {"default": "", "tooltip": "Velocity-change alignment at the stage start (fades to 0). Empty = 0.2, 0.15, 0.15."}),
+            "cutoff": ("STRING", {"default": "", "tooltip": "Low-pass cutoff at the stage start, as a fraction of the reference's Nyquist on the canvas. Empty = 0.6, 0.4, 0.3 (the paper's pixel cutoffs converted)."}),
+            "cutoff_end": ("STRING", {"default": "", "tooltip": "Cutoff at the end of the stage. Empty = 0.2, 0.12, 0.08."}),
+            "window_stride": ("FLOAT", {"default": 0.5, "min": 0.1, "max": 1.0, "step": 0.05, "tooltip": "Window stride as a fraction of the window (paper 0.5; 0.75 overlap shows a grid)."}),
+            "flat_threshold": ("FLOAT", {"default": 0.006, "min": 0.0, "max": 0.2, "step": 0.001, "tooltip": "Flat windows (|Laplacian| below this) keep the reference in stages after the first. Paper: 0.006. 0 = off."}),
+            "min_loops": ("INT", {"default": 2, "min": 1, "max": 16, "tooltip": "With a Loop Blocks model: depth of every window."}),
+            "max_loops": ("INT", {"default": 4, "min": 1, "max": 16, "tooltip": "With a Loop Blocks model: depth of the windows still changing most."}),
+            "q_min": ("FLOAT", {"default": 0.25, "min": 0.0, "max": 1.0, "step": 0.05, "tooltip": "Share of windows at max_loops at the stage start (grows to q_max)."}),
+            "q_max": ("FLOAT", {"default": 1.0, "min": 0.0, "max": 1.0, "step": 0.05}),
+        }}
+
+    RETURN_TYPES = ("LATENT", "STRING")
+    RETURN_NAMES = ("latent", "report")
+    FUNCTION = "sample"
+    CATEGORY = "ZLD/sampling"
+    DESCRIPTION = ("LoopHR (arXiv 2612.09152): high resolution from a model that only works at its native size. A native "
+                   "run gives a reference trajectory; each larger stage starts from it, predicts the canvas from "
+                   "overlapping native windows, pulls its low frequencies to the reference of the same noise level and "
+                   "aligns its velocity changes, and flat regions keep the reference. With a Loop Blocks model the "
+                   "windows still changing get more loops.")
+
+    def sample(self, noise, guider, sampler, sigmas, latent_image, scales, mode, vae=None, stage_steps="",
+               stage_sigma_start="", alpha0="", beta0="", cutoff="", cutoff_end="", window_stride=0.5,
+               flat_threshold=0.006, min_loops=2, max_loops=4, q_min=0.25, q_max=1.0):
+        from .loophr import loophr_sample
+        lat = _latent_in(guider.model_patcher, latent_image)
+        nz = noise.generate_noise(dict(latent_image, samples=lat))
+        out, rep = loophr_sample(guider, sampler, sigmas, nz, lat, noise.seed, scales, stage_steps, stage_sigma_start,
+                                 alpha0, beta0, cutoff, cutoff_end, mode, window_stride, vae, flat_threshold,
+                                 min_loops, max_loops, q_min, q_max, callback=_preview_cb(guider, sigmas))
+        print("[ZLD][LoopHR] " + rep.replace("\n", "\n[ZLD][LoopHR] "))
+        return (_latent_out(latent_image, out), rep)
+
+
+for _k, _c, _n in [("OptLoopCalibrate", OptLoopCalibrate, "OptLoop Calibrate"),
+                   ("OptLoopSchedule", OptLoopSchedule, "OptLoop Schedule"),
+                   ("LoopHRSampler", LoopHRSampler, "LoopHR Sampler")]:
+    NODE_CLASS_MAPPINGS[_k] = _c
+    NODE_DISPLAY_NAME_MAPPINGS[_k] = _n
+
+
+# ::
+# :: ==========================================================================
+# :: MICA (arXiv 2612.27995): curvature-adaptive multi-resolution sampling + entropy-routed sparse attention
+# :: ==========================================================================
+
+class MICASampler:
+    @classmethod
+    def INPUT_TYPES(cls):
+        return {"required": {
+            "noise": ("NOISE",), "guider": ("GUIDER",), "sampler": ("SAMPLER",),
+            "latent_image": ("LATENT", {"tooltip": "The FULL-size latent. Generation starts at 1/2 (two stages) or 1/4 (three stages) of it and doubles at each boundary."}),
+            "total_steps": ("INT", {"default": 50, "min": 2, "max": 1000, "tooltip": "N of the global shifted schedule the low stage is cut from. Paper: 50."}),
+            "stage_steps": ("STRING", {"default": "39,5,6", "tooltip": "Steps per stage, low to full size. Paper: Wan 2.1 '39,5,6' (three stages), LingBot '44,6' (two)."}),
+        }, "optional": {
+            "profile_name": ("STRING", {"default": "", "tooltip": "Save / reuse the curvature profile as output/zld_mica/<name>.json (one per model). Empty = measure it on every run."}),
+            "profile_steps": ("INT", {"default": 24, "min": 4, "max": 200, "tooltip": "Low-res Euler calls of the profiling run (only when no saved profile)."}),
+        }}
+
+    RETURN_TYPES = ("LATENT", "STRING")
+    RETURN_NAMES = ("latent", "report")
+    FUNCTION = "sample"
+    CATEGORY = "ZLD/sampling"
+    DESCRIPTION = ("MICA (arXiv 2612.27995): most steps run at 1/4 or 1/2 size, chosen by the trajectory's curvature. "
+                   "The low stage ends where the clean-image drift's centre of mass says the layout has formed, the "
+                   "state is carried up with variance-compensated upsampling (the noise level steps back), and the "
+                   "few full-size steps are spaced for equal curvature. Flow models (Wan, LTX-2, H3, Flux, Qwen-Image, "
+                   "Krea 2). Pair with MICA Sparse Attention for the full-size stage.")
+
+    def sample(self, noise, guider, sampler, latent_image, total_steps, stage_steps, profile_name="", profile_steps=24):
+        from .mica import mica_sample
+        lat = _latent_in(guider.model_patcher, latent_image)
+        out, rep = mica_sample(guider, sampler, noise, lat, noise.seed, total_steps, stage_steps, profile_name,
+                               profile_steps)
+        print("[ZLD][MICA] " + rep.replace("\n", "\n[ZLD][MICA] "))
+        return (_latent_out(latent_image, out), rep)
+
+
+class MICASparseAttention:
+    @classmethod
+    def INPUT_TYPES(cls):
+        return {"required": {
+            "model": ("MODEL",),
+            "dense_layers": ("INT", {"default": 4, "min": 0, "max": 200, "tooltip": "k: layers with the highest attention entropy (measured on the first step) keep full attention. Paper: 4."}),
+            "keep_fraction": ("FLOAT", {"default": 0.1, "min": 0.01, "max": 1.0, "step": 0.01, "tooltip": "Share of key blocks each query block attends to exactly in the other layers (the rest enter through block summaries). Paper's SLA critical-block ratio: 0.1."}),
+            "sample_queries": ("INT", {"default": 2048, "min": 64, "max": 65536, "tooltip": "N_q: queries sampled per layer for the entropy estimate. Paper: 2048."}),
+            "min_tokens": ("INT", {"default": 4096, "min": 0, "max": 10000000, "tooltip": "Self-attention with fewer tokens stays dense."}),
+            "block_size": ("INT", {"default": 128, "min": 16, "max": 1024, "step": 16}),
+            "backend": (["reference", "flex", "auto"], {"default": "auto", "tooltip": "flex = FlexAttention block mask (the fast path on a GPU); reference = exact gathers (checks quality, usually not faster)."}),
+        }}
+
+    RETURN_TYPES = ("MODEL",)
+    FUNCTION = "patch"
+    CATEGORY = "ZLD/model_patches"
+    DESCRIPTION = ("MICA's entropy-aware routing (arXiv 2612.27995) with a training-free sparse operator: on the first "
+                   "step the attention entropy of every layer is measured from sampled queries; the k most dispersed "
+                   "layers stay dense and the rest run QUASAR block-sparse attention with recovery (the paper's SLA "
+                   "needs fine-tuning). Under MICA Sampler it only runs on the full-size stage.")
+
+    def patch(self, model, dense_layers, keep_fraction, sample_queries, min_tokens, block_size, backend):
+        from .mica import patch_entropy_routed
+        return (patch_entropy_routed(model, dense_layers, keep_fraction, sample_queries, block_size, min_tokens,
+                                     backend),)
+
+
+for _k, _c, _n in [("MICASampler", MICASampler, "MICA Sampler"),
+                   ("MICASparseAttention", MICASparseAttention, "MICA Sparse Attention")]:
+    NODE_CLASS_MAPPINGS[_k] = _c
+    NODE_DISPLAY_NAME_MAPPINGS[_k] = _n
+
+
+# :: Lead sheets for YuE 2 / ACE-Step (audio-to-lead-sheet, arXiv 2612.28192) ---------------------------
+
+class LeadSheetFromKern:
+    @classmethod
+    def INPUT_TYPES(cls):
+        return {"required": {
+            "kern": ("STRING", {"multiline": True, "default": "", "tooltip": "A Humdrum lead sheet: one **kern melody spine, optional **cdata (Harte chords such as D:maj, B:min7) and **text (syllables: jour- / -ney, my_ for a held word). The audio-to-lead-sheet paper's output format."}),
+        }, "optional": {
+            "file": ("STRING", {"default": "", "tooltip": "Instead of the text box: a .krn file inside ComfyUI's input folder (relative path)."}),
+            "bpm": ("FLOAT", {"default": 0.0, "min": 0.0, "max": 400.0, "step": 0.5, "tooltip": "Tempo in quarter notes per minute. 0 = the file's *MM / !!!OMD tempo, or 120."}),
+        }}
+
+    RETURN_TYPES = ("LEAD_SHEET", "STRING")
+    RETURN_NAMES = ("lead_sheet", "report")
+    FUNCTION = "load"
+    CATEGORY = "ZLD/audio"
+    DESCRIPTION = ("Reads a lead sheet (vocal melody, chords, lyrics on the notes) in the Humdrum format of the "
+                   "audio-to-lead-sheet paper (arXiv 2612.28192). Tied notes are merged, a chord in the melody "
+                   "spine keeps its top note, keys with church modes map to the major or minor key with the "
+                   "same signature. Feed Lead Sheet To ABC (YuE 2, ACE Music Flash) or Lead Sheet To Music "
+                   "Prompt (ACE-Step 1.5, YuE 2 lyrics).")
+
+    def load(self, kern, file="", bpm=0.0):
+        from .leadsheet import parse_kern, _read_text_input
+        text = _read_text_input(kern, file)
+        sheet, rep = parse_kern(text, bpm=bpm if bpm > 0 else None)
+        print("[ZLD][LeadSheet] " + rep)
+        return (sheet, rep)
+
+
+class LeadSheetFromABC:
+    @classmethod
+    def INPUT_TYPES(cls):
+        return {"required": {
+            "abc": ("STRING", {"multiline": True, "default": "", "tooltip": "An ABC score, for example from SheetSage 2 Audio to ABC (enable chords there to keep them) or YuE 2 Generate ABC."}),
+            "lyrics": ("STRING", {"multiline": True, "default": "", "tooltip": "Words to put on the melody, one syllable per sung note in order. Split words with hyphens (jour-ney); a lone _ holds the last syllable over one more note; a line such as [chorus] starts a section. Empty = the score's own w: lines, if any."}),
+        }, "optional": {
+            "voice": ("STRING", {"default": "Vocal", "tooltip": "Which V: voice is the melody. SheetSage writes 'Vocal' and 'Ins'. Falls back to the first voice."}),
+            "bpm": ("FLOAT", {"default": 0.0, "min": 0.0, "max": 400.0, "step": 0.5, "tooltip": "0 = the score's Q: tempo, or 120."}),
+        }}
+
+    RETURN_TYPES = ("LEAD_SHEET", "STRING")
+    RETURN_NAMES = ("lead_sheet", "report")
+    FUNCTION = "load"
+    CATEGORY = "ZLD/audio"
+    DESCRIPTION = ("Builds a lead sheet from an ABC score plus lyrics: the melody voice and its chord symbols are "
+                   "read, '% label' lines become sections, and the lyrics are laid one syllable per sung note. "
+                   "With SheetSage 2 Audio to ABC this turns a recording and its words into a lead sheet.")
+
+    def load(self, abc, lyrics, voice="Vocal", bpm=0.0):
+        from .leadsheet import parse_abc, align_lyrics
+        sheet, rep = parse_abc(abc, voice=voice or "Vocal")
+        if bpm > 0:
+            sheet["bpm"] = bpm
+        words = lyrics if lyrics.strip() else sheet.get("abc_lyrics", "").replace(" * ", " ").replace("*", "")
+        if words.strip():
+            rep += "; " + align_lyrics(sheet, words)
+        print("[ZLD][LeadSheet] " + rep)
+        return (sheet, rep)
+
+
+class LeadSheetToABC:
+    @classmethod
+    def INPUT_TYPES(cls):
+        return {"required": {
+            "lead_sheet": ("LEAD_SHEET",),
+            "ins_voice": (["rests", "melody"], {"default": "rests", "tooltip": "The score's second (instrument) voice. rests = silent (a sung lead sheet); melody = doubles the vocal line."}),
+            "group_bars": ("INT", {"default": 4, "min": 1, "max": 16, "tooltip": "Bars per line before the voices alternate. SheetSage 2 writes 4."}),
+            "lyric_lines": ("BOOLEAN", {"default": False, "tooltip": "Add ABC w: lines with the syllables under the melody. The models' training scores have none, so this is off by default (YuE 2 and ACE take the lyrics separately)."}),
+        }, "optional": {
+            "title": ("STRING", {"default": "", "tooltip": "T: field. Empty = the lead sheet's title (SheetSage leaves it empty)."}),
+        }}
+
+    RETURN_TYPES = ("STRING",)
+    RETURN_NAMES = ("abc",)
+    FUNCTION = "write"
+    CATEGORY = "ZLD/audio"
+    DESCRIPTION = ("Writes the lead sheet as ABC in the layout of ComfyUI's SheetSage 2 writer, the score format YuE 2 "
+                   "Generate Music and ACE Music Flash read: Vocal + Ins voices, chord symbols on the Vocal voice, "
+                   "4-bar groups, full-rest bars as Z, notes spelled and split by the same native routines.")
+
+    def write(self, lead_sheet, ins_voice, group_bars, lyric_lines, title=""):
+        from .leadsheet import to_abc
+        return (to_abc(lead_sheet, ins_voice, group_bars, lyric_lines, title if title else None),)
+
+
+class LeadSheetToMusicPrompt:
+    @classmethod
+    def INPUT_TYPES(cls):
+        return {"required": {
+            "lead_sheet": ("LEAD_SHEET",),
+            "bpm": ("INT", {"default": 0, "min": 0, "max": 300, "tooltip": "0 = the lead sheet's tempo (or 120)."}),
+            "phrase_rest": ("FLOAT", {"default": 0.5, "min": 0.0, "max": 8.0, "step": 0.25, "tooltip": "A rest at least this long (in quarter notes) ends a lyric line. 0.5 = an eighth rest."}),
+            "default_section": ("STRING", {"default": "verse", "tooltip": "Section tag put before the first line when the lead sheet has no sections. Empty = none."}),
+        }, "optional": {
+            "max_words": ("INT", {"default": 12, "min": 1, "max": 64, "tooltip": "Longest lyric line, in words."}),
+            "tail_seconds": ("FLOAT", {"default": 0.0, "min": 0.0, "max": 120.0, "step": 0.5, "tooltip": "Seconds added to the duration (an outro after the last bar)."}),
+        }}
+
+    RETURN_TYPES = ("STRING", "INT", "FLOAT", ["2", "3", "4", "6"],
+                    [f"{root} {quality}" for quality in ["major", "minor"] for root in ["C", "C#", "Db", "D", "D#", "Eb", "E", "F", "F#", "Gb", "G", "G#", "Ab", "A", "A#", "Bb", "B"]],
+                    "STRING")
+    RETURN_NAMES = ("lyrics", "bpm", "duration", "timesignature", "keyscale", "report")
+    FUNCTION = "fields"
+    CATEGORY = "ZLD/audio"
+    DESCRIPTION = ("Turns a lead sheet into the text fields of the music models: lyrics as lines with [section] tags "
+                   "(YuE 2 lyrics, ACE-Step 1.5 and ACE Music Flash lyrics), and BPM, duration, time signature and "
+                   "key in the values TextEncodeAceStepAudio1.5 takes (link timesignature and keyscale to its "
+                   "combo inputs).")
+
+    def fields(self, lead_sheet, bpm, phrase_rest, default_section, max_words=12, tail_seconds=0.0):
+        from .leadsheet import prompt_fields
+        f, rep = prompt_fields(lead_sheet, bpm, phrase_rest, default_section, tail_seconds, max_words)
+        return (f["lyrics"], f["bpm"], f["duration"], f["timesignature"], f["keyscale"], rep)
+
+
+for _k, _c, _n in [("LeadSheetFromKern", LeadSheetFromKern, "Lead Sheet From Kern"),
+                   ("LeadSheetFromABC", LeadSheetFromABC, "Lead Sheet From ABC + Lyrics"),
+                   ("LeadSheetToABC", LeadSheetToABC, "Lead Sheet To ABC (YuE / ACE)"),
+                   ("LeadSheetToMusicPrompt", LeadSheetToMusicPrompt, "Lead Sheet To Music Prompt")]:
+    NODE_CLASS_MAPPINGS[_k] = _c
+    NODE_DISPLAY_NAME_MAPPINGS[_k] = _n

@@ -4,7 +4,7 @@
 
 More at **[modeliminal.com](https://modeliminal.com)**.
 
-Guiders, samplers and helpers for LTX-2 and MiniMax H3 video generation, a MOSS-Image + FLUX.2 Klein detailer for images, and a set of inference-time methods from recent papers (guidance, caching, multi-model routing, seed search, audio-video sync, visual prompting, colour control, editing, multi-subject composition, segmentation, model mixing, hidden-state refinement, music style transfer, search, perturbation guidance, retrieval and audio editing) aimed at LTX-2.x, MiniMax H3, MOSS, Qwen-Image 2.1, ACE-Step XL and YuE 2. Every node below comes with a wiring diagram, an example workflow and a parameter reference. The example workflows live in [example_workflows/](example_workflows), and once the pack is installed they also appear in ComfyUI's Templates browser under the pack's name. Each reference says what the setting controls and what to expect when you raise it, lower it, or switch it on or off.
+Guiders, samplers and helpers for LTX-2 and MiniMax H3 video generation, a MOSS-Image + FLUX.2 Klein detailer for images, and a set of inference-time methods from recent papers (guidance, caching, multi-model routing, seed search, audio-video sync, visual prompting, colour control, editing, multi-subject composition, segmentation, model mixing, hidden-state refinement, music style transfer, search, perturbation guidance, retrieval, audio editing, stereo video and lead sheets for music models) aimed at LTX-2.x, MiniMax H3, MOSS, Qwen-Image 2.1, ACE-Step XL and YuE 2. Every node below comes with a wiring diagram, an example workflow and a parameter reference. The example workflows live in [example_workflows/](example_workflows), and once the pack is installed they also appear in ComfyUI's Templates browser under the pack's name. Each reference says what the setting controls and what to expect when you raise it, lower it, or switch it on or off.
 
 **Diagram key:** coloured wires follow ComfyUI's type colours (MODEL purple, CONDITIONING orange, LATENT pink, VAE red, IMAGE blue, MASK green, GUIDER teal, SAMPLER violet, SIGMAS slate, AUDIO cyan, ZLD_REFERENCE and ZLD_RECYCLER indigo, STRING brown). The ZLD node is the one with the green header. Dashed boxes, dashed wires and grey italic sockets are optional. Values shown in the node are the defaults. The diagrams follow your GitHub light or dark theme.
 
@@ -41,8 +41,9 @@ Guiders, samplers and helpers for LTX-2 and MiniMax H3 video generation, a MOSS-
   - [X0 Lift Sampler](#x0-lift-sampler)
   - [Progressive Canvas Sampler](#progressive-canvas-sampler) <!--zld-tags-->![ZLD original](https://img.shields.io/badge/ZLD-original-7b3fe4?style=flat-square)<!--/zld-tags-->
   - [CanvasDrift Sampler](#canvasdrift-sampler)
-  - [SliderField Sweep Sampler](#sliderfield-sweep-sampler) <!--zld-tags-->![NEW](https://img.shields.io/badge/NEW-2ea043?style=flat-square)<!--/zld-tags-->
-  - [Velocity Profile Scheduler](#velocity-profile-scheduler) <!--zld-tags-->![NEW](https://img.shields.io/badge/NEW-2ea043?style=flat-square)<!--/zld-tags-->
+  - [SliderField Sweep Sampler](#sliderfield-sweep-sampler)
+  - [Velocity Profile Scheduler](#velocity-profile-scheduler)
+  - [LoopHR Sampler](#loophr-sampler) <!--zld-tags-->![NEW](https://img.shields.io/badge/NEW-2ea043?style=flat-square)<!--/zld-tags-->
 - **[Search, seeds and noise](#search-seeds-and-noise)**
   - [NR-SMC Sampler](#nr-smc-sampler)
   - [Search Recycler (GEARS)](#search-recycler-gears)
@@ -54,7 +55,8 @@ Guiders, samplers and helpers for LTX-2 and MiniMax H3 video generation, a MOSS-
   - [Event Order Verifier](#event-order-verifier) <!--zld-tags-->![ZLD original](https://img.shields.io/badge/ZLD-original-7b3fe4?style=flat-square)<!--/zld-tags-->
   - [Noise Bank Noise / Noise Bank Store](#noise-bank-noise--noise-bank-store)
   - [MIDS Sampler](#mids-sampler)
-  - [ReSeed Noise Init](#reseed-noise-init) <!--zld-tags-->![NEW](https://img.shields.io/badge/NEW-2ea043?style=flat-square)<!--/zld-tags-->
+  - [ReSeed Noise Init](#reseed-noise-init)
+  - [Jacobian Energy Seed Pick](#jacobian-energy-seed-pick) <!--zld-tags-->![NEW](https://img.shields.io/badge/NEW-2ea043?style=flat-square)<!--/zld-tags-->
 - **[Speed and model mixing](#speed-and-model-mixing)**
   - [RA-CFGCache Guider](#ra-cfgcache-guider)
   - [Delta Sampling Guider](#delta-sampling-guider)
@@ -69,11 +71,17 @@ Guiders, samplers and helpers for LTX-2 and MiniMax H3 video generation, a MOSS-
   - [Grouped Residual Cache (LiteCa)](#grouped-residual-cache-liteca)
   - [QUASAR Sparse Attention](#quasar-sparse-attention)
   - [Speed measurement](#speed-measurement) <!--zld-tags-->![ZLD original](https://img.shields.io/badge/ZLD-original-7b3fe4?style=flat-square)<!--/zld-tags-->
-  - [RACE Cache (SGVE + RAIC)](#race-cache-sgve--raic) <!--zld-tags-->![NEW](https://img.shields.io/badge/NEW-2ea043?style=flat-square)<!--/zld-tags-->
+  - [RACE Cache (SGVE + RAIC)](#race-cache-sgve--raic)
   - [Spectral Tracing](#spectral-tracing)
-    - [Spectral Tracing Sampler](#spectral-tracing-sampler) <!--zld-tags-->![NEW](https://img.shields.io/badge/NEW-2ea043?style=flat-square)<!--/zld-tags-->
-    - [Spectral Tracing Calibrate](#spectral-tracing-calibrate) <!--zld-tags-->![NEW](https://img.shields.io/badge/NEW-2ea043?style=flat-square)<!--/zld-tags-->
-    - [Spectral Tracing Load Calibration](#spectral-tracing-load-calibration) <!--zld-tags-->![NEW](https://img.shields.io/badge/NEW-2ea043?style=flat-square)<!--/zld-tags-->
+    - [Spectral Tracing Sampler](#spectral-tracing-sampler)
+    - [Spectral Tracing Calibrate](#spectral-tracing-calibrate)
+    - [Spectral Tracing Load Calibration](#spectral-tracing-load-calibration)
+  - [Draft the Gap Sampler](#draft-the-gap-sampler)
+    - [Draft the Gap Head Info](#draft-the-gap-head-info)
+  - [PACE Calibrate / PACE Anchors](#pace-calibrate--pace-anchors) <!--zld-tags-->![NEW](https://img.shields.io/badge/NEW-2ea043?style=flat-square)<!--/zld-tags-->
+    - [PACE Anchors](#pace-anchors) <!--zld-tags-->![NEW](https://img.shields.io/badge/NEW-2ea043?style=flat-square)<!--/zld-tags-->
+  - [MICA Sampler](#mica-sampler) <!--zld-tags-->![NEW](https://img.shields.io/badge/NEW-2ea043?style=flat-square)<!--/zld-tags-->
+    - [MICA Sparse Attention](#mica-sparse-attention) <!--zld-tags-->![NEW](https://img.shields.io/badge/NEW-2ea043?style=flat-square)<!--/zld-tags-->
 - **[Editing, composition and conditioning](#editing-composition-and-conditioning)**
   - [MOSS-Image + FLUX.2 Klein](#moss-image--flux2-klein)
     - [Reference Loader (SAM3)](#reference-loader-sam3) <!--zld-tags-->![ZLD original](https://img.shields.io/badge/ZLD-original-7b3fe4?style=flat-square)<!--/zld-tags-->
@@ -97,7 +105,7 @@ Guiders, samplers and helpers for LTX-2 and MiniMax H3 video generation, a MOSS-
     - [VL Splice Encode (Z-Image, Klein)](#vl-splice-encode-z-image-klein)
     - [LTX Media Prompt Encode](#ltx-media-prompt-encode) <!--zld-tags-->![ZLD original](https://img.shields.io/badge/ZLD-original-7b3fe4?style=flat-square)<!--/zld-tags-->
     - [LTX Split Route](#ltx-split-route) <!--zld-tags-->![ZLD original](https://img.shields.io/badge/ZLD-original-7b3fe4?style=flat-square)<!--/zld-tags-->
-  - [RefKV Look-Ahead Edit](#refkv-look-ahead-edit) <!--zld-tags-->![NEW](https://img.shields.io/badge/NEW-2ea043?style=flat-square)<!--/zld-tags-->
+  - [RefKV Look-Ahead Edit](#refkv-look-ahead-edit)
 - **[Video and audio-video](#video-and-audio-video)**
   - [LTX-2 Scheduled Enhance-A-Video](#ltx-2-scheduled-enhance-a-video)
   - [Frequency-Decomposed Temporal Guidance](#frequency-decomposed-temporal-guidance)
@@ -118,21 +126,34 @@ Guiders, samplers and helpers for LTX-2 and MiniMax H3 video generation, a MOSS-
     - [SurfShot Reproject](#surfshot-reproject)
     - [SurfShot Init Noise](#surfshot-init-noise)
   - [Box worlds (JiT-World)](#box-worlds-jit-world)
-    - [Box World Planner](#box-world-planner) <!--zld-tags-->![NEW](https://img.shields.io/badge/NEW-2ea043?style=flat-square) ![ZLD original](https://img.shields.io/badge/ZLD-original-7b3fe4?style=flat-square)<!--/zld-tags-->
-    - [JiT-World LoRA Loader](#jit-world-lora-loader) <!--zld-tags-->![NEW](https://img.shields.io/badge/NEW-2ea043?style=flat-square)<!--/zld-tags-->
-    - [JiT-World Conditioning (H3)](#jit-world-conditioning-h3) <!--zld-tags-->![NEW](https://img.shields.io/badge/NEW-2ea043?style=flat-square)<!--/zld-tags-->
-    - [JiT-World Block Sampler (H3)](#jit-world-block-sampler-h3) <!--zld-tags-->![NEW](https://img.shields.io/badge/NEW-2ea043?style=flat-square)<!--/zld-tags-->
-    - [JiT-World Export Recording](#jit-world-export-recording) <!--zld-tags-->![NEW](https://img.shields.io/badge/NEW-2ea043?style=flat-square)<!--/zld-tags-->
-  - [GenMap Geometry (SurfShot)](#genmap-geometry-surfshot) <!--zld-tags-->![NEW](https://img.shields.io/badge/NEW-2ea043?style=flat-square)<!--/zld-tags-->
-  - [SurfShot Lift](#surfshot-lift) <!--zld-tags-->![NEW](https://img.shields.io/badge/NEW-2ea043?style=flat-square)<!--/zld-tags-->
+    - [Box World Planner](#box-world-planner) <!--zld-tags-->![ZLD original](https://img.shields.io/badge/ZLD-original-7b3fe4?style=flat-square)<!--/zld-tags-->
+    - [JiT-World LoRA Loader](#jit-world-lora-loader)
+    - [JiT-World Conditioning (H3)](#jit-world-conditioning-h3)
+    - [JiT-World Block Sampler (H3)](#jit-world-block-sampler-h3)
+    - [JiT-World Export Recording](#jit-world-export-recording)
+  - [GenMap Geometry (SurfShot)](#genmap-geometry-surfshot)
+  - [SurfShot Lift](#surfshot-lift)
   - [RH-H3 Infinite (long MiniMax H3 video)](#rh-h3-infinite-long-minimax-h3-video)
-    - [RH-H3 Infinite Convert Checkpoint](#rh-h3-infinite-convert-checkpoint) <!--zld-tags-->![NEW](https://img.shields.io/badge/NEW-2ea043?style=flat-square)<!--/zld-tags-->
-    - [RH-H3 Sigmas](#rh-h3-sigmas) <!--zld-tags-->![NEW](https://img.shields.io/badge/NEW-2ea043?style=flat-square)<!--/zld-tags-->
-    - [H3 Window Anchor](#h3-window-anchor) <!--zld-tags-->![NEW](https://img.shields.io/badge/NEW-2ea043?style=flat-square)<!--/zld-tags-->
-    - [H3 Reference to Video (Budget)](#h3-reference-to-video-budget) <!--zld-tags-->![NEW](https://img.shields.io/badge/NEW-2ea043?style=flat-square)<!--/zld-tags-->
+    - [RH-H3 Infinite Convert Checkpoint](#rh-h3-infinite-convert-checkpoint)
+    - [RH-H3 Sigmas](#rh-h3-sigmas)
+    - [H3 Window Anchor](#h3-window-anchor)
+    - [H3 Reference to Video (Budget)](#h3-reference-to-video-budget)
   - [CSVR guide videos (Box World)](#csvr-guide-videos-box-world)
-    - [Box World Guide Render](#box-world-guide-render) <!--zld-tags-->![NEW](https://img.shields.io/badge/NEW-2ea043?style=flat-square)<!--/zld-tags-->
-    - [CSVR Guide Priority](#csvr-guide-priority) <!--zld-tags-->![NEW](https://img.shields.io/badge/NEW-2ea043?style=flat-square)<!--/zld-tags-->
+    - [Box World Guide Render](#box-world-guide-render)
+    - [CSVR Guide Priority](#csvr-guide-priority)
+  - [Donor Motion Window](#donor-motion-window)
+    - [Donor Motion Window (model patch)](#donor-motion-window-model-patch)
+    - [Motion Match Score](#motion-match-score)
+  - [Box-world actors and shot planning](#box-world-actors-and-shot-planning)
+    - [Box Actor Program](#box-actor-program)
+    - [Box World Shot Graph](#box-world-shot-graph)
+    - [Scale Lock Reference](#scale-lock-reference)
+  - [CoRAct Guider](#coract-guider)
+  - [ObsSplat helpers](#obssplat-helpers)
+    - [ObsSplat ROI From Mask](#obssplat-roi-from-mask) <!--zld-tags-->![ZLD original](https://img.shields.io/badge/ZLD-original-7b3fe4?style=flat-square)<!--/zld-tags-->
+    - [ObsSplat Timing](#obssplat-timing) <!--zld-tags-->![ZLD original](https://img.shields.io/badge/ZLD-original-7b3fe4?style=flat-square)<!--/zld-tags-->
+  - [Stereo Branch Sampler](#stereo-branch-sampler) <!--zld-tags-->![NEW](https://img.shields.io/badge/NEW-2ea043?style=flat-square)<!--/zld-tags-->
+    - [Stereo Pair Compose](#stereo-pair-compose) <!--zld-tags-->![NEW](https://img.shields.io/badge/NEW-2ea043?style=flat-square) ![ZLD original](https://img.shields.io/badge/ZLD-original-7b3fe4?style=flat-square)<!--/zld-tags-->
 - **[Audio and music](#audio-and-music)**
   - [Music style transfer (Stylus)](#music-style-transfer-stylus)
     - [Audio to Mel Image / Mel Image to Audio](#audio-to-mel-image--mel-image-to-audio)
@@ -147,6 +168,11 @@ Guiders, samplers and helpers for LTX-2 and MiniMax H3 video generation, a MOSS-
     - [Spectrogram Edit Prompt](#spectrogram-edit-prompt)
     - [Spectrogram Stems to Audio](#spectrogram-stems-to-audio)
     - [Spectrogram Image to Audio](#spectrogram-image-to-audio)
+  - [Lead sheets for YuE 2 and ACE-Step](#lead-sheets-for-yue-2-and-ace-step)
+    - [Lead Sheet From Kern](#lead-sheet-from-kern) <!--zld-tags-->![NEW](https://img.shields.io/badge/NEW-2ea043?style=flat-square) ![ZLD original](https://img.shields.io/badge/ZLD-original-7b3fe4?style=flat-square)<!--/zld-tags-->
+    - [Lead Sheet From ABC + Lyrics](#lead-sheet-from-abc--lyrics) <!--zld-tags-->![NEW](https://img.shields.io/badge/NEW-2ea043?style=flat-square) ![ZLD original](https://img.shields.io/badge/ZLD-original-7b3fe4?style=flat-square)<!--/zld-tags-->
+    - [Lead Sheet To ABC (YuE / ACE)](#lead-sheet-to-abc-yue--ace) <!--zld-tags-->![NEW](https://img.shields.io/badge/NEW-2ea043?style=flat-square) ![ZLD original](https://img.shields.io/badge/ZLD-original-7b3fe4?style=flat-square)<!--/zld-tags-->
+    - [Lead Sheet To Music Prompt](#lead-sheet-to-music-prompt) <!--zld-tags-->![NEW](https://img.shields.io/badge/NEW-2ea043?style=flat-square) ![ZLD original](https://img.shields.io/badge/ZLD-original-7b3fe4?style=flat-square)<!--/zld-tags-->
 - **[Retrieval and memory](#retrieval-and-memory)**
   - [ImageRAG Retrieve](#imagerag-retrieve)
   - [Experience Memory Plan / Record (MemoGen)](#experience-memory-plan--record-memogen)
@@ -160,6 +186,8 @@ Guiders, samplers and helpers for LTX-2 and MiniMax H3 video generation, a MOSS-
   - [Splat Resample Latent](#splat-resample-latent) <!--zld-tags-->![ZLD original](https://img.shields.io/badge/ZLD-original-7b3fe4?style=flat-square)<!--/zld-tags-->
   - [Sigmas Preview](#sigmas-preview) <!--zld-tags-->![ZLD original](https://img.shields.io/badge/ZLD-original-7b3fe4?style=flat-square)<!--/zld-tags-->
   - [Splat VAE Decode](#splat-vae-decode) <!--zld-tags-->![ZLD original](https://img.shields.io/badge/ZLD-original-7b3fe4?style=flat-square)<!--/zld-tags-->
+  - [OptLoop Calibrate / OptLoop Schedule](#optloop-calibrate--optloop-schedule) <!--zld-tags-->![NEW](https://img.shields.io/badge/NEW-2ea043?style=flat-square)<!--/zld-tags-->
+    - [OptLoop Schedule](#optloop-schedule) <!--zld-tags-->![NEW](https://img.shields.io/badge/NEW-2ea043?style=flat-square)<!--/zld-tags-->
   - [Conduit Gate Probe](#conduit-gate-probe) <!--zld-tags-->![ZLD original](https://img.shields.io/badge/ZLD-original-7b3fe4?style=flat-square)<!--/zld-tags-->
   - [AGPR Likeness Score](#agpr-likeness-score) <!--zld-tags-->![ZLD original](https://img.shields.io/badge/ZLD-original-7b3fe4?style=flat-square)<!--/zld-tags-->
 - [LTX Cinema workflows](#ltx-cinema-workflows)
@@ -912,7 +940,7 @@ The canvas grows by the plan. The paper checks with early-block features; this v
 
 ### SliderField Sweep Sampler
 
-<!--zld-tags--><img alt="NEW" src="https://img.shields.io/badge/NEW-2ea043?style=flat-square"> <img alt="node v1.0.0" src="https://img.shields.io/badge/node%20version-1.0.0-57606a?style=flat-square"><!--/zld-tags-->
+<!--zld-tags--><img alt="node v1.0.0" src="https://img.shields.io/badge/node%20version-1.0.0-57606a?style=flat-square"><!--/zld-tags-->
 
 `ZLD/sampling/samplers`. Renders a whole slider in one run, after [SliderField](https://arxiv.org/abs/2612.22682). A slider is N frames from one seed at evenly spaced strengths: a blend from one prompt to another, or a CFG ramp. Sampling every frame separately costs N runs. Here all frames are sampled together, step by step. At each step the model runs only on the frames a Gaussian random field over (strength, step) says will reduce the uncertainty most; the two end frames always run. The field is refitted online by restricted maximum likelihood, and the frames that were skipped get their model output by kriging from the ones that ran. Strength is warped by arc length, so frames bunch where the output changes fastest. <!--zld-tags-->Added in pack 1.1.0.<!--/zld-tags-->
 
@@ -941,7 +969,7 @@ Outputs: `frames` (all N frames as one latent batch) and `report` (evaluations r
 
 ### Velocity Profile Scheduler
 
-<!--zld-tags--><img alt="NEW" src="https://img.shields.io/badge/NEW-2ea043?style=flat-square"> <img alt="node v1.0.0" src="https://img.shields.io/badge/node%20version-1.0.0-57606a?style=flat-square"><!--/zld-tags-->
+<!--zld-tags--><img alt="node v1.0.0" src="https://img.shields.io/badge/node%20version-1.0.0-57606a?style=flat-square"><!--/zld-tags-->
 
 `ZLD/sampling`. A step schedule shaped like a camera move, after [velocity-profile rescheduling of flow-matching generators](https://arxiv.org/abs/2612.24199). The steps are spaced by an easing curve, then mapped through the model's own time shift, so the model keeps its tuned shift. At few steps the shape matters: in the paper (SD 3.5, 2–24 steps) **ease-in-out** was best at 4–8 steps, minimum jerk second, and the "braking" shapes (uniform deceleration, coasting, smooth landing) worst. Works with any flow model ComfyUI knows (Krea 2, Qwen-Image 2.1, FIBO 2, Klein, MOSS, Z-Image, Wan, LTX-2, H3). Use it in place of BasicScheduler. <!--zld-tags-->Added in pack 1.1.0.<!--/zld-tags-->
 
@@ -956,6 +984,38 @@ Outputs: `frames` (all N frames as one latent batch) and `report` (evaluations r
 | profile | ease-in-out / minimum jerk / linear / uniform deceleration / coasting / smooth landing (ease-in-out) | The easing curve. | Linear is evenly spaced before the shift (like the simple scheduler). |
 | denoise | 0–1 (1.0) | Partial denoise for img2img. | — |
 | **outputs** | sigmas | The schedule. | — |
+
+---------------------
+
+### LoopHR Sampler
+
+<!--zld-tags--><img alt="NEW" src="https://img.shields.io/badge/NEW-2ea043?style=flat-square"> <img alt="node v1.0.0" src="https://img.shields.io/badge/node%20version-1.0.0-57606a?style=flat-square"><!--/zld-tags-->
+
+`ZLD/sampling`. High resolution from a model that only works well at its native size, after [LoopHR](https://arxiv.org/abs/2612.09152). The model only ever sees its native size. First a normal run at that size gives a reference. Each larger stage (2×, then 4×) starts from the previous stage's result with some noise added back, and at every step predicts the big canvas from overlapping native-size windows. Two guides keep it faithful. The low frequencies of the prediction are pulled toward the reference at the same noise level; the pull fades out over the stage and its cutoff narrows. The change of the velocity is aligned with the reference's. With a VAE connected, flat regions (sky, plain walls) keep the reference in the later stages, so they don't fill with small copies of the subject. With a model patched by **Loop Blocks**, the windows whose prediction is still changing most get more loops, as in the paper's adaptive depth. <!--zld-tags-->Added in pack 1.3.0.<!--/zld-tags-->
+
+The paper works in pixel space; here everything is in the latent, so its cutoffs are given as fractions of the reference's Nyquist frequency (the defaults are the paper's values converted). `whole canvas` mode skips the windows and runs one call on the full canvas per step, for models that handle large sizes; the guides still apply. Image models; AV latents are refused. Checks, tiny random models only: the low band of the result stays nearer the reference with the guidance than without (0.055 against 0.167); Wan video works at 2× with adaptive loop depth.
+
+<img src="docs/diagrams/loophr-sampler.svg" alt="LoopHR Sampler wiring diagram" width="100%">
+
+**Example workflow:** [loophr-sampler.json](https://github.com/Z-L-D/comfyui-zld/blob/main/example_workflows/loophr-sampler.json)
+
+| Parameter | Range (default) | What it controls | Raising / lowering, on / off |
+|---|---|---|---|
+| noise, guider, sampler, sigmas | as SamplerCustomAdvanced | The reference run at the native size (and the guider for the stages). | — |
+| latent_image | LATENT | The NATIVE-size latent; the output is larger. | — |
+| scales | text (2,4) | Canvas size of each stage relative to the native size. | Paper: `2,4,8` (512 → 4096). |
+| mode | native windows (paper) / whole canvas | Windows at the native size, or one call on the whole canvas. | Whole canvas is faster on models that cope with large sizes. |
+| vae | VAE (optional) | Used for the flat-region rule. | Without it the rule is off. |
+| stage_steps | text (empty = 30, 15, 15) | Steps per stage. | — |
+| stage_sigma_start | text (empty = 0.6, 0.3, 0.3) | Noise level each stage starts from. | Higher = more new detail, less faithful. |
+| alpha0 | text (empty = 0.8, 0.4, 0.4) | Low-frequency pull at the stage start (fades to 0). | Higher = closer to the reference layout. |
+| beta0 | text (empty = 0.2, 0.15, 0.15) | Velocity-change alignment at the stage start (fades to 0). | — |
+| cutoff, cutoff_end | text (empty = 0.6/0.4/0.3 and 0.2/0.12/0.08) | Low-pass cutoff at the start and end of each stage, as a fraction of the reference's Nyquist. | Higher = more of the reference kept. |
+| window_stride | 0.1–1 (0.5) | Window stride as a fraction of the window. | Paper: 0.5; larger strides can show a grid. |
+| flat_threshold | 0–0.2 (0.006) | Windows with a smaller luminance Laplacian count as flat. | 0 = off. |
+| min_loops, max_loops | 1–16 (2, 4) | With a Loop Blocks model: depth of every window, and of the windows still changing most. | — |
+| q_min, q_max | 0–1 (0.25, 1.0) | Share of windows at max_loops at the stage start and end. | — |
+| **outputs** | latent, report | The large latent; stages and calls. | — |
 
 ---------------------
 
@@ -1236,7 +1296,7 @@ Tested on tiny random models (mechanics, scoring on synthetic evidence, repair d
 
 ### ReSeed Noise Init
 
-<!--zld-tags--><img alt="NEW" src="https://img.shields.io/badge/NEW-2ea043?style=flat-square"> <img alt="node v1.0.0" src="https://img.shields.io/badge/node%20version-1.0.0-57606a?style=flat-square"><!--/zld-tags-->
+<!--zld-tags--><img alt="node v1.0.0" src="https://img.shields.io/badge/node%20version-1.0.0-57606a?style=flat-square"><!--/zld-tags-->
 
 `ZLD/latent`. Repairs the start noise for prompts with several subjects, so they stop blending into each other or going missing. After [ReSeed](https://arxiv.org/abs/2612.24045) (Algorithm 1), training-free: <!--zld-tags-->Added in pack 1.1.0.<!--/zld-tags-->
 
@@ -1273,6 +1333,33 @@ The paper's gains are largest on older models (win rate against the base seed: 7
 | negative | CONDITIONING (optional) | Negative for the partial denoise. | — |
 | subject_cond_1–4 | CONDITIONING (optional) | Reference mode: the conditioning used for that subject's partial denoise. | — |
 | **outputs** | noise, maps | NOISE for SamplerCustomAdvanced (built for this latent), and each subject's map in the full prompt with its injected patches in yellow. | — |
+
+---------------------
+
+### Jacobian Energy Seed Pick
+
+<!--zld-tags--><img alt="NEW" src="https://img.shields.io/badge/NEW-2ea043?style=flat-square"> <img alt="node v1.0.0" src="https://img.shields.io/badge/node%20version-1.0.0-57606a?style=flat-square"><!--/zld-tags-->
+
+`ZLD/sampling`. Tries several seeds and keeps the one whose noise sits in the smoothest region of the noise-to-image map, after [The Jacobian Energy Deficit](https://arxiv.org/abs/2612.27729). The Jacobian energy of a noise says how much the image changes when that noise is nudged. The paper finds that low-energy noises give more typical images with fewer broken ones, at some cost in variety, and that high-energy noises sit where the model has to stretch between different images. Each candidate seed's noise (ComfyUI's normal noise for that seed) is nudged in a few random directions, and a short Euler run of the whole schedule shows how far the result moves. The chosen noise goes straight into SamplerCustomAdvanced, and with `bank_name` it is also stored in a **Noise Bank** (reward −log energy), so MIDS and Noise Bank Noise can reuse it. <!--zld-tags-->Added in pack 1.3.0.<!--/zld-tags-->
+
+The paper measures the energy with gradients through the full 20-step sampler. ComfyUI's models run without gradients, so here the probes are finite differences on a shorter run. Cost per candidate: (probes + 1) runs of `probe_steps` model calls. Checks, tiny random models only: on a known linear map the estimate is within 5% of the true value; on Wan, Krea 2 and LTX-2 the returned noise is exactly ComfyUI's noise for the picked seed.
+
+<img src="docs/diagrams/jacobian-energy-seed-pick.svg" alt="Jacobian Energy Seed Pick wiring diagram" width="100%">
+
+**Example workflow:** [jacobian-energy-seed-pick.json](https://github.com/Z-L-D/comfyui-zld/blob/main/example_workflows/jacobian-energy-seed-pick.json)
+
+| Parameter | Range (default) | What it controls | Raising / lowering, on / off |
+|---|---|---|---|
+| guider, sigmas, latent_image | GUIDER, SIGMAS, LATENT | The run the seed is for. | — |
+| seed | integer (0) | Candidates are seed, seed + 1, … | — |
+| candidates | 1–256 (8) | Seeds scored. | More finds a lower energy and costs proportionally more. |
+| probes | 1–64 (4) | Random nudges per seed. | Paper: 8. More = a steadier estimate. |
+| probe_steps | 1–100 (8) | Steps of the short run the energy is measured on (the schedule resampled). | Paper: the full 20-step run. Fewer = cheaper, rougher. |
+| epsilon | 0.0001–1 (0.01) | Size of each nudge. | — |
+| pick | lowest JE (typical) / median JE / highest JE (unusual) | Which candidate to return. | Lowest = typical, cleaner images; highest = the most unusual. |
+| positive | CONDITIONING (optional) | With `bank_name`: the prompt key in the Noise Bank. | — |
+| bank_name | text (empty, optional) | Also store the picked noise in this Noise Bank. | Empty = don't store. |
+| **outputs** | noise, seed, report | The picked noise (NOISE), its seed, and every candidate's energy. | — |
 
 ---------------------
 
@@ -1575,7 +1662,7 @@ This is a reference PyTorch implementation with no fused kernels. Quality should
 
 ### Grouped Residual Cache (LiteCa)
 
-<!--zld-tags--><img alt="node v1.1.0" src="https://img.shields.io/badge/node%20version-1.1.0-57606a?style=flat-square"><details><summary>Update history</summary><ul><li><b>1.1.0</b> (2026-12-15): Block groups no longer straddle two block lists (Flux double/single blocks), so groups follow the model's structure. Krea 2 support.</li></ul></details><!--/zld-tags-->
+<!--zld-tags--><img alt="node v1.2.0" src="https://img.shields.io/badge/node%20version-1.2.0-57606a?style=flat-square"><details><summary>Update history</summary><ul><li><b>1.2.0</b> (2026-12-18): Optional <code>pace_anchors</code> input: the blocks run in full exactly on the steps of a PACE Anchors table. Defaults unchanged.</li><li><b>1.1.0</b> (2026-12-15): Block groups no longer straddle two block lists (Flux double/single blocks), so groups follow the model's structure. Krea 2 support.</li></ul></details><!--/zld-tags-->
 
 `ZLD/model_patches`. A block cache that works on any model with a transformer block list, after [LiteCa](https://arxiv.org/abs/2612.06318). On *anchor* steps every block runs, and each group of blocks stores its residual (group output − group input). On the steps between, each group's first block adds a forecast residual and the rest of the group passes its input through. The forecast is the last residual (order 0) or a first-order extrapolation in sigma from the last two anchors, scaled by λ. With `calibrate` on, λ is refitted per group at every anchor: it is the value that would have made the previous forecast hit the real residual (LiteCa's test-time correction, fitted in hidden space rather than through the readout Jacobian), clipped to [0, `lambda_max`]. The embedder and the final layer always run, so the step's timestep and text still reach the output. <!--zld-tags-->Added in pack 1.0.0.<!--/zld-tags-->
 
@@ -1598,6 +1685,7 @@ It works through ComfyUI's block-replace patches (MOSS, Qwen-Image 2.1, FIBO 2, 
 | calibrate | on / off (on) | Order 1: refit each group's lambda at every anchor so the previous forecast would have hit the real residual (LiteCa's test-time correction, fitted in hidden space). Off = lambda 1 (plain Taylor). | — |
 | lambda_max | 0.0–4.0 (1.5) | Upper clip of the fitted lambda (the lower clip is 0, plain residual caching). | — |
 | log_tag | text (empty, optional) | If set, each run appends a JSON summary of this node's own numbers to `output/zld_runs/<tag>.jsonl` for the comfy-compare runner ([run-log interface](RUNLOG.md)). | Empty = console only. |
+| pace_anchors | PACE_ANCHORS (optional) | An anchor table from [PACE Anchors](#pace-anchors): the blocks run in full exactly on those steps. | Connected = `interval` and `warmup_steps` are not used. |
 
 ---------------------
 
@@ -1697,11 +1785,13 @@ Checks, tiny random models only: the timer leaves outputs bit-identical; repeati
 
 ### RACE Cache (SGVE + RAIC)
 
-<!--zld-tags--><img alt="NEW" src="https://img.shields.io/badge/NEW-2ea043?style=flat-square"> <img alt="node v1.0.0" src="https://img.shields.io/badge/node%20version-1.0.0-57606a?style=flat-square"><!--/zld-tags-->
+<!--zld-tags--><img alt="node v1.1.0" src="https://img.shields.io/badge/node%20version-1.1.0-57606a?style=flat-square"><details><summary>Update history</summary><ul><li><b>1.1.0</b> (2026-12-18): Refresh rules <code>pace anchors</code> (a PACE Anchors table) and <code>darc</code> (Defect-Adaptive Reanchoring), with optional <code>pace_anchors</code>, <code>darc_budget</code> and <code>darc_span</code> inputs. Defaults unchanged.</li></ul></details><!--/zld-tags-->
 
 `ZLD/model_patches`. Skips whole model calls, after [RACE](https://arxiv.org/abs/2612.21869). On a skipped step the output is not simply reused. State-guided extrapolation (SGVE) moves along the secant of the last two real calls in (latent, output) space, by how far the latent has moved along that secant. At the next real call, refresh-anchored correction (RAIC) estimates the error the skipped steps made and folds it into this step's update. The refresh rule is either fixed (`interval`) or spectral: SeaCache's spectral filter over the noisy latent, with a real call whenever the accumulated relative change passes `threshold`. The first and last steps always run. <!--zld-tags-->Added in pack 1.1.0.<!--/zld-tags-->
 
 The official code has no licence, so this follows the paper. Our distance is not the paper's, so its thresholds do not transfer: the default 0.25 was set on a synthetic flow trajectory, and the console prints the per-step distances so you can set it from a real run. AV latents (LTX-2, MiniMax H3) keep separate video and audio fits, and each CFG branch keeps its own history. Checks, tiny random models only: SGVE is exact on an affine field (5e-7); on a curved ODE the final error was 0.705 with plain reuse, 0.202 with SGVE and 0.129 with SGVE + RAIC; with `interval` 1 the output equals the plain model on all 8 test models; with skipping, RACE beats plain reuse on every model (Krea 2 0.0166 → 0.0082, Qwen-Image 2.1 0.0083 → 0.0010).
+
+Two more refresh rules. `pace anchors` runs the model on a fixed table of steps from [PACE Anchors](#pace-anchors), placed where the image is still taking shape. `darc` is [DARC](https://arxiv.org/abs/2612.29444) (Defect-Adaptive Reanchoring; its controller is ported from the authors' Apache-2.0 code). DARC brings its own forecast: hold the last output and move part of the way along the secant through the last two real outputs, with the share refitted at every real call. It also decides when to call the model from its own measured error. Each real call checks how far the forecast made for that step was off. That error, scaled by the step size and by how far the state has drifted off the forecast line, adds up until it passes `darc_budget`, and then the model runs. `darc_span` caps how many steps in a row are forecast. With `darc`, sgve, raic and threshold are not used, and the console prints the call pattern (E = model call, T = forecast) so you can tune the budget. Checks, tiny random models only: with a tiny budget every step runs and the output equals the plain model; with a large budget the span cap holds, and the first three steps and the last run in full.
 
 <img src="docs/diagrams/race-cache.svg" alt="RACE Cache wiring diagram" width="100%">
 
@@ -1710,13 +1800,16 @@ The official code has no licence, so this follows the paper. Our distance is not
 | Parameter | Range (default) | What it controls | Raising / lowering, on / off |
 |---|---|---|---|
 | model | MODEL | Any model. AV latents (MiniMax H3, LTX-2) keep separate video and audio fits; each CFG branch keeps its own history. | — |
-| refresh_rule | spectral / interval (spectral) | spectral: SeaCache's spectral filter on the noisy latent; the model runs when the accumulated relative change reaches the threshold. interval: the model runs every `interval` steps. | — |
+| refresh_rule | spectral / interval / pace anchors / darc (spectral) | spectral: SeaCache's spectral filter on the noisy latent; the model runs when the accumulated relative change reaches the threshold. interval: the model runs every `interval` steps. pace anchors: the steps of a PACE Anchors table (connect `pace_anchors`). darc: DARC's own forecast and error-driven calls. | — |
 | threshold | 0.0–5.0 (0.25) | Spectral rule: accumulated change that forces a real model call. | 0 = every step runs. Higher = more skipped steps, more error. |
 | interval | 1–20 (2) | Interval rule: a real call every this many steps. | 1 = no skipping. |
 | max_reuse | 1–20 (3) | Most steps in a row that may skip the model. | Lower = safer, slower. |
 | sgve | on / off (on) | State-guided extrapolation of skipped outputs. | Off = reuse the last output (plain caching). |
 | raic | on / off (on) | Refresh-anchored correction at each real call. Exact for Euler-type samplers, approximate for multistep ones. | Off = no correction. |
 | log_tag | text (empty, optional) | If set, each run appends a JSON summary to `output/zld_runs/<tag>.jsonl` for the comfy-compare runner ([run-log interface](RUNLOG.md)). | Empty = console only. |
+| pace_anchors | PACE_ANCHORS (optional) | The anchor table for refresh rule `pace anchors`. | — |
+| darc_budget | 0.0001–10 (0.1, optional) | DARC: error budget that triggers a model call. | Higher = fewer calls, more error. The authors' code defaults to 0.1; the paper uses 0.003–0.012 on its world models. |
+| darc_span | 2–100 (10, optional) | DARC: at most this many steps from one model call to the next. | Paper: 10 (5 in one setting). Lower = safer. |
 
 Best with single-call samplers (euler, res_multistep, dpmpp_2m); extra sub-step calls of multi-call samplers always run in full.
 
@@ -1736,9 +1829,11 @@ The official code and ComfyUI node are announced but not released; this follows 
 
 #### Spectral Tracing Sampler
 
-<!--zld-tags--><img alt="NEW" src="https://img.shields.io/badge/NEW-2ea043?style=flat-square"> <img alt="node v1.0.0" src="https://img.shields.io/badge/node%20version-1.0.0-57606a?style=flat-square"><!--/zld-tags-->
+<!--zld-tags--><img alt="node v1.0.0" src="https://img.shields.io/badge/node%20version-1.0.0-57606a?style=flat-square"><!--/zld-tags-->
 
-**Example workflow:** [spectral-tracing.json](https://github.com/Z-L-D/comfyui-zld/blob/main/example_workflows/spectral-tracing.json) <!--zld-tags-->Added in pack 1.1.0.<!--/zld-tags-->
+**Example workflow:** [spectral-tracing.json](https://github.com/Z-L-D/comfyui-zld/blob/main/example_workflows/spectral-tracing.json)
+
+<!--zld-tags-->Added in pack 1.1.0.<!--/zld-tags-->
 
 | Parameter | Range (default) | What it controls | Raising / lowering, on / off |
 |---|---|---|---|
@@ -1756,9 +1851,11 @@ Outputs: `latent` (full size) and `report` (sizes and the steps where it grew).
 
 #### Spectral Tracing Calibrate
 
-<!--zld-tags--><img alt="NEW" src="https://img.shields.io/badge/NEW-2ea043?style=flat-square"> <img alt="node v1.0.0" src="https://img.shields.io/badge/node%20version-1.0.0-57606a?style=flat-square"><!--/zld-tags-->
+<!--zld-tags--><img alt="node v1.0.0" src="https://img.shields.io/badge/node%20version-1.0.0-57606a?style=flat-square"><!--/zld-tags-->
 
-**Example workflow:** [spectral-tracing.json](https://github.com/Z-L-D/comfyui-zld/blob/main/example_workflows/spectral-tracing.json) <!--zld-tags-->Added in pack 1.1.0.<!--/zld-tags-->
+**Example workflow:** [spectral-tracing.json](https://github.com/Z-L-D/comfyui-zld/blob/main/example_workflows/spectral-tracing.json)
+
+<!--zld-tags-->Added in pack 1.1.0.<!--/zld-tags-->
 
 | Parameter | Range (default) | What it controls | Raising / lowering, on / off |
 |---|---|---|---|
@@ -1773,13 +1870,143 @@ Outputs: `latent` (full size) and `report` (sizes and the steps where it grew).
 
 #### Spectral Tracing Load Calibration
 
-<!--zld-tags--><img alt="NEW" src="https://img.shields.io/badge/NEW-2ea043?style=flat-square"> <img alt="node v1.0.0" src="https://img.shields.io/badge/node%20version-1.0.0-57606a?style=flat-square"><!--/zld-tags-->
+<!--zld-tags--><img alt="node v1.0.0" src="https://img.shields.io/badge/node%20version-1.0.0-57606a?style=flat-square"><!--/zld-tags-->
 
-**Example workflow:** [spectral-tracing.json](https://github.com/Z-L-D/comfyui-zld/blob/main/example_workflows/spectral-tracing.json) <!--zld-tags-->Added in pack 1.1.0.<!--/zld-tags-->
+**Example workflow:** [spectral-tracing.json](https://github.com/Z-L-D/comfyui-zld/blob/main/example_workflows/spectral-tracing.json)
+
+<!--zld-tags-->Added in pack 1.1.0.<!--/zld-tags-->
 
 | Parameter | Range (default) | What it controls | Raising / lowering, on / off |
 |---|---|---|---|
 | name | text (klein-2048) | Name of a calibration saved by Spectral Tracing Calibrate. | — |
+
+---------------------
+
+### Draft the Gap Sampler
+
+<!--zld-tags--><img alt="node v1.0.0" src="https://img.shields.io/badge/node%20version-1.0.0-57606a?style=flat-square"><!--/zld-tags-->
+
+`ZLD/sampling/samplers` and `ZLD/utils`. Skips model calls in samplers that rebuild every state from a clean estimate plus fresh noise (MiniMax H3's distilled 8-call schedule, LCM-style samplers), after [Draft the Gap](https://arxiv.org/abs/2612.26392). In the middle of such a run the clean estimate barely changes from one call to the next, but plain reuse drifts because it ignores the fresh noise each call adds. A tiny linear head, fitted on your own runs, predicts the skipped clean estimate from the last estimate, its change, the current state and the next noise draw. On H3 that is 2,304 numbers per head, and a run takes 6 model calls instead of 8 (calls 5 and 6 are skipped). <!--zld-tags-->Added in pack 1.2.0.<!--/zld-tags-->
+
+Use it in two phases. In `record` mode the sampler gives the same result as the stock `lcm` sampler and adds each run to the head's statistics (the paper fitted 32 runs; a handful of prompts you actually use is a good start). Switch to `draft` once **Draft the Gap Head Info** shows the fitted head beating plain reuse. `matched reuse` is the paper's control: same skipped calls, last estimate reused. The head is a small safetensors file in `output/zld_draftgap/`, one per name, so keep separate heads for different models, sizes or step counts.
+
+What differs from the paper: the paper also gives H3's audio stream its own time value during the gap; ComfyUI runs audio on the video schedule, so the audio estimate is reused at the stock time. Checks, tiny random models only: `record` matches the stock `lcm` sampler exactly; on a synthetic test the fitted head's error to the full run was 5.7e-5 against 0.19 for plain reuse; `draft` makes 6 calls of 8.
+
+<img src="docs/diagrams/draft-the-gap.svg" alt="Draft the Gap wiring diagram" width="100%">
+
+**Example workflow:** [draft-the-gap.json](https://github.com/Z-L-D/comfyui-zld/blob/main/example_workflows/draft-the-gap.json)
+
+| Parameter | Range (default) | What it controls | Raising / lowering, on / off |
+|---|---|---|---|
+| mode | record / draft / matched reuse / full (no record) (record) | Record full runs into the head, skip calls with the head, the reuse control, or plain full runs. | Record first, then draft. |
+| head_name | text (h3_draft) | The head file, `output/zld_draftgap/<name>.safetensors`. | One per model, size and step count. |
+| gap_start | 3–200 (5) | First skipped call, counting from 1. | Paper on H3's 8 calls: 5. Earlier gaps save the same calls where the estimate still moves more. |
+| skip_calls | 1–2 (2) | Calls skipped. | 2 is the paper; 1 skips one call and is safer. |
+| calibration | midpoint (paper) / none / full transport (midpoint) | Pulls the head's output toward the per-channel statistics of real estimates. | None = plain fit; full transport matches them exactly. |
+| ridge | 0–1 (0.001) | Regularisation of the fit. | Raise with few recorded runs. |
+| log_tag | text (empty) | Appends each run's call count and mode to `output/zld_runs/<tag>.jsonl`. | — |
+| **outputs** | SAMPLER | Use with SamplerCustom / SamplerCustomAdvanced. | — |
+
+---------------------
+
+#### Draft the Gap Head Info
+
+<!--zld-tags--><img alt="node v1.0.0" src="https://img.shields.io/badge/node%20version-1.0.0-57606a?style=flat-square"><!--/zld-tags-->
+
+**Example workflow:** [draft-the-gap.json](https://github.com/Z-L-D/comfyui-zld/blob/main/example_workflows/draft-the-gap.json)
+
+<!--zld-tags-->Added in pack 1.2.0.<!--/zld-tags-->
+
+| Parameter | Range (default) | What it controls | Raising / lowering, on / off |
+|---|---|---|---|
+| head_name, calibration, ridge | as on the sampler | The head to report on and how it would be fitted. | — |
+| **outputs** | report | Recorded runs and sites, and the training error of plain reuse, the ridge fit and the calibrated head. | Draft once the head is clearly below reuse. |
+
+---------------------
+
+### PACE Calibrate / PACE Anchors
+
+<!--zld-tags--><img alt="NEW" src="https://img.shields.io/badge/NEW-2ea043?style=flat-square"> <img alt="node v1.0.0" src="https://img.shields.io/badge/node%20version-1.0.0-57606a?style=flat-square"><!--/zld-tags-->
+
+`ZLD/sampling/samplers` and `ZLD/model_patches`. Decides which steps a cache must run in full, after [PACE](https://arxiv.org/abs/2612.29356). A cache node runs the model on some steps (anchors) and forecasts the rest. PACE puts the anchors where the image is still taking shape. It measures, at every step, how fast the Fourier phase of the predicted clean image bends (phase carries structure; the lowest frequencies are left out). The steps are then split into intervals with equal amounts of that bending, and the anchors go at the interval boundaries. Where the image changes most, anchors are dense; where it only sharpens, they are sparse. <!--zld-tags-->Added in pack 1.3.0.<!--/zld-tags-->
+
+Use it in two steps. Wrap your sampler with **PACE Calibrate** and do a few normal runs; the paper uses 6, once per model. Each run adds its profile to `output/zld_pace/<name>.json`. Then **PACE Anchors** turns the profile into an anchor table for a step count and a budget of full calls. Connect it to **Grouped Residual Cache** (`pace_anchors` input) or to **RACE Cache** (refresh rule `pace anchors`). A profile recorded at one step count also works at another (it is resampled, and the report says so). Checks: on a synthetic trajectory with a phase jump, the anchors gather around the jump; with an anchor table, RACE Cache makes exactly the listed calls.
+
+<img src="docs/diagrams/pace-calibrate.svg" alt="PACE Calibrate wiring diagram" width="100%">
+
+**Example workflow:** [pace-calibrate.json](https://github.com/Z-L-D/comfyui-zld/blob/main/example_workflows/pace-calibrate.json)
+
+| Parameter | Range (default) | What it controls | Raising / lowering, on / off |
+|---|---|---|---|
+| sampler | SAMPLER | The sampler to record (it runs normally, with no caching). | — |
+| profile_name | text (my_model) | The profile file, `output/zld_pace/<name>.json`. Runs accumulate. | One per model. |
+| kappa | 0–1 (0.06) | Frequencies below this normalised radius are left out (their phase barely moves). | Paper: 0.06 for every model. |
+| **outputs** | SAMPLER | Use with SamplerCustom / SamplerCustomAdvanced. | — |
+
+---------------------
+
+#### PACE Anchors
+
+<!--zld-tags--><img alt="NEW" src="https://img.shields.io/badge/NEW-2ea043?style=flat-square"> <img alt="node v1.0.0" src="https://img.shields.io/badge/node%20version-1.0.0-57606a?style=flat-square"><!--/zld-tags-->
+
+<img src="docs/diagrams/pace-anchors.svg" alt="PACE Anchors wiring diagram" width="100%">
+
+**Example workflow:** [pace-anchors.json](https://github.com/Z-L-D/comfyui-zld/blob/main/example_workflows/pace-anchors.json)
+
+<!--zld-tags-->Added in pack 1.3.0.<!--/zld-tags-->
+
+| Parameter | Range (default) | What it controls | Raising / lowering, on / off |
+|---|---|---|---|
+| profile_name | text (my_model) | The profile written by PACE Calibrate. | — |
+| steps | 3–1000 (50) | Steps of the run the table is for. | — |
+| budget | 2–1000 (8) | How many steps run the model in full. | Paper: 8 of 50 (6.25× fewer full calls). Lower = faster, more forecast error. |
+| warmup | 0–100 (3) | First steps that always run, so the cache can start its forecast. | Paper: 3 for first-order forecasts. |
+| **outputs** | pace_anchors, report | The anchor table, and the steps it chose. | — |
+
+---------------------
+
+### MICA Sampler
+
+<!--zld-tags--><img alt="NEW" src="https://img.shields.io/badge/NEW-2ea043?style=flat-square"> <img alt="node v1.0.0" src="https://img.shields.io/badge/node%20version-1.0.0-57606a?style=flat-square"><!--/zld-tags-->
+
+`ZLD/sampling` and `ZLD/model_patches`. Runs most steps at a quarter or half of the size, after [MICA](https://arxiv.org/abs/2612.27995). Early steps only lay out the scene, so they run on a small latent. The size doubles at each stage boundary. The noisy state is carried up with variance-compensated upsampling: plain 2× upsampling makes the noise of each 2×2 block identical, so block noise is added to make it white again. That moves the noise level back a little, and the next stage starts there. Where the boundaries fall comes from the curvature of the run, measured once on a short low-resolution run. The low stage ends where the drift of the clean estimate's centre of mass says the layout has formed. The few full-size steps are spaced so that each covers the same amount of curvature. The paper reports Wan 2.1 at 39 + 5 + 6 steps across three sizes. <!--zld-tags-->Added in pack 1.3.0.<!--/zld-tags-->
+
+**MICA Sparse Attention** is the paper's second half. On the first step it measures how spread out each layer's attention is, from sampled queries. The most spread-out layers stay dense; the others run block-sparse attention. The paper's sparse operator needs fine-tuning, so here the training-free QUASAR block-sparse attention with recovery is used instead. Under MICA Sampler it only switches on for the full-size stage. Flow models only: Wan, LTX-2, MiniMax H3, Flux, Qwen-Image, Krea 2. On LTX-2 and H3 the audio keeps its length and gets the same noise step. The curvature profile can be saved per model (`profile_name`), so it is measured only once. Checks, tiny random models only: the upsampled noise is white (unit variance, uncorrelated inside a block); the global schedule lands exactly on the computed boundary; with a saved profile no profiling calls are made.
+
+<img src="docs/diagrams/mica-sampler.svg" alt="MICA Sampler wiring diagram" width="100%">
+
+**Example workflow:** [mica-sampler.json](https://github.com/Z-L-D/comfyui-zld/blob/main/example_workflows/mica-sampler.json)
+
+| Parameter | Range (default) | What it controls | Raising / lowering, on / off |
+|---|---|---|---|
+| noise, guider, sampler | as SamplerCustomAdvanced | The run. | Single-step samplers (euler) suit the short stages best. |
+| latent_image | LATENT | The FULL-size latent. Generation starts at 1/2 (two stages) or 1/4 (three stages) of it. | — |
+| total_steps | 2–1000 (50) | Steps of the global schedule the low stage is cut from. | Paper: 50. |
+| stage_steps | text (39,5,6) | Steps per stage, low to full size; two or three numbers. | Paper: Wan 2.1 `39,5,6`, LingBot `44,6`. Fewer full-size steps = faster; keep at least 4. |
+| profile_name | text (empty, optional) | Save and reuse the curvature profile as `output/zld_mica/<name>.json`. | Empty = measured on every run. |
+| profile_steps | 4–200 (24, optional) | Low-resolution calls of the profiling run (only without a saved profile). | — |
+| **outputs** | latent, report | The full-size latent; stage sizes, boundaries and calls. | — |
+
+---------------------
+
+#### MICA Sparse Attention
+
+<!--zld-tags--><img alt="NEW" src="https://img.shields.io/badge/NEW-2ea043?style=flat-square"> <img alt="node v1.0.0" src="https://img.shields.io/badge/node%20version-1.0.0-57606a?style=flat-square"><!--/zld-tags-->
+
+**Example workflow:** [mica-sampler.json](https://github.com/Z-L-D/comfyui-zld/blob/main/example_workflows/mica-sampler.json)
+
+<!--zld-tags-->Added in pack 1.3.0.<!--/zld-tags-->
+
+| Parameter | Range (default) | What it controls | Raising / lowering, on / off |
+|---|---|---|---|
+| model | MODEL | The video or image model. | — |
+| dense_layers | 0–200 (4) | Layers with the most spread-out attention keep full attention. | Paper: 4. More = closer to the plain model, slower. |
+| keep_fraction | 0.01–1 (0.1) | Share of key blocks each query block attends to exactly in the other layers; the rest enter through block summaries. | Paper: 0.1. Higher = more exact, slower. |
+| sample_queries | 64–65536 (2048) | Queries sampled per layer for the measurement. | Paper: 2048. |
+| min_tokens | 0–10M (4096) | Attention with fewer tokens stays dense. | — |
+| block_size | 16–1024 (128) | Block size of the sparse attention. | — |
+| backend | reference / flex / auto (auto) | flex = FlexAttention block mask (the fast path on a GPU); reference = exact gathers, for checking quality. | — |
+| **outputs** | MODEL | Use under MICA Sampler, or on its own (then it is sparse on every step after the first). | — |
 
 ---------------------
 
@@ -2260,7 +2487,9 @@ Connect the source image the way the model expects it (ReferenceLatent for Klein
 
 <!--zld-tags--><img alt="node v1.1.0" src="https://img.shields.io/badge/node%20version-1.1.0-57606a?style=flat-square"><details><summary>Update history</summary><ul><li><b>1.1.0</b> (2026-12-15): Krea 2 support (Qwen3-VL text rows, reference tokens).</li></ul></details><!--/zld-tags-->
 
-**Example workflow:** [rosie.json](https://github.com/Z-L-D/comfyui-zld/blob/main/example_workflows/rosie.json) <!--zld-tags-->Added in pack 1.0.0.<!--/zld-tags-->
+**Example workflow:** [rosie.json](https://github.com/Z-L-D/comfyui-zld/blob/main/example_workflows/rosie.json)
+
+<!--zld-tags-->Added in pack 1.0.0.<!--/zld-tags-->
 
 | Parameter | Range (default) | What it controls | Raising / lowering, on / off |
 |---|---|---|---|
@@ -2280,7 +2509,9 @@ Connect the source image the way the model expects it (ReferenceLatent for Klein
 
 <!--zld-tags--><img alt="node v1.1.0" src="https://img.shields.io/badge/node%20version-1.1.0-57606a?style=flat-square"><details><summary>Update history</summary><ul><li><b>1.1.0</b> (2026-12-15): Krea 2 support; skips the reference term safely when the reference tokens are missing from a call.</li></ul></details><!--/zld-tags-->
 
-**Example workflow:** [rosie.json](https://github.com/Z-L-D/comfyui-zld/blob/main/example_workflows/rosie.json) <!--zld-tags-->Added in pack 1.0.0.<!--/zld-tags-->
+**Example workflow:** [rosie.json](https://github.com/Z-L-D/comfyui-zld/blob/main/example_workflows/rosie.json)
+
+<!--zld-tags-->Added in pack 1.0.0.<!--/zld-tags-->
 
 | Parameter | Range (default) | What it controls | Raising / lowering, on / off |
 |---|---|---|---|
@@ -2376,7 +2607,7 @@ Output: `positive` (use it as the positive in place of the text conditioning) an
 
 ### RefKV Look-Ahead Edit
 
-<!--zld-tags--><img alt="NEW" src="https://img.shields.io/badge/NEW-2ea043?style=flat-square"> <img alt="node v1.0.0" src="https://img.shields.io/badge/node%20version-1.0.0-57606a?style=flat-square"><!--/zld-tags-->
+<!--zld-tags--><img alt="node v1.0.0" src="https://img.shields.io/badge/node%20version-1.0.0-57606a?style=flat-square"><!--/zld-tags-->
 
 `ZLD/sampling/samplers`. Training-free text editing for rectified-flow models, after [Reference key and value guidance with latent look-ahead](https://arxiv.org/abs/2612.19179). The source latent is first inverted with the source prompt; the inversion records its states and the image keys and values of every attention call. Then the edit prompt is sampled from the inverted noise with two additions: <!--zld-tags-->Added in pack 1.1.0.<!--/zld-tags-->
 
@@ -2759,7 +2990,9 @@ Run Depth Anything 3 in **multiview** mode for moving shots (it estimates a came
 
 <!--zld-tags--><img alt="node v1.0.0" src="https://img.shields.io/badge/node%20version-1.0.0-57606a?style=flat-square"><!--/zld-tags-->
 
-**Example workflow:** [surfshot.json](https://github.com/Z-L-D/comfyui-zld/blob/main/example_workflows/surfshot.json) <!--zld-tags-->Added in pack 1.0.0.<!--/zld-tags-->
+**Example workflow:** [surfshot.json](https://github.com/Z-L-D/comfyui-zld/blob/main/example_workflows/surfshot.json)
+
+<!--zld-tags-->Added in pack 1.0.0.<!--/zld-tags-->
 
 | Parameter | Range (default) | What it controls | Raising / lowering, on / off |
 |---|---|---|---|
@@ -2776,7 +3009,9 @@ Run Depth Anything 3 in **multiview** mode for moving shots (it estimates a came
 
 <!--zld-tags--><img alt="node v1.2.0" src="https://img.shields.io/badge/node%20version-1.2.0-57606a?style=flat-square"><details><summary>Update history</summary><ul><li><b>1.2.0</b> (2026-12-16): Multi-source: optional <code>shot_frames</code>, <code>reference_photos</code>, <code>match_colors</code> fill holes from extra photos in the order shot, reference, support (after WorldTour). New fourth output <code>source_map</code>.</li><li><b>1.1.0</b> (2026-12-15): Optional <code>lifted</code> input: renders the unseen sides that SurfShot Lift adds.</li></ul></details><!--/zld-tags-->
 
-**Example workflow:** [surfshot.json](https://github.com/Z-L-D/comfyui-zld/blob/main/example_workflows/surfshot.json) <!--zld-tags-->Added in pack 1.0.0.<!--/zld-tags-->
+**Example workflow:** [surfshot.json](https://github.com/Z-L-D/comfyui-zld/blob/main/example_workflows/surfshot.json)
+
+<!--zld-tags-->Added in pack 1.0.0.<!--/zld-tags-->
 
 | Parameter | Range (default) | What it controls | Raising / lowering, on / off |
 |---|---|---|---|
@@ -2814,7 +3049,9 @@ WorldTour feeds these to a trained model that sorts out mismatched lighting. Her
 
 <!--zld-tags--><img alt="node v1.0.0" src="https://img.shields.io/badge/node%20version-1.0.0-57606a?style=flat-square"><!--/zld-tags-->
 
-**Example workflow:** [surfshot.json](https://github.com/Z-L-D/comfyui-zld/blob/main/example_workflows/surfshot.json) <!--zld-tags-->Added in pack 1.0.0.<!--/zld-tags-->
+**Example workflow:** [surfshot.json](https://github.com/Z-L-D/comfyui-zld/blob/main/example_workflows/surfshot.json)
+
+<!--zld-tags-->Added in pack 1.0.0.<!--/zld-tags-->
 
 | Parameter | Range (default) | What it controls | Raising / lowering, on / off |
 |---|---|---|---|
@@ -2849,17 +3086,19 @@ These nodes are a native port of the official renderer: block packing, the box-o
 
 #### Box World Planner
 
-<!--zld-tags--><img alt="NEW" src="https://img.shields.io/badge/NEW-2ea043?style=flat-square"> <img alt="ZLD original" src="https://img.shields.io/badge/ZLD-original-7b3fe4?style=flat-square"> <img alt="node v1.0.0" src="https://img.shields.io/badge/node%20version-1.0.0-57606a?style=flat-square"><!--/zld-tags-->
+<!--zld-tags--><img alt="ZLD original" src="https://img.shields.io/badge/ZLD-original-7b3fe4?style=flat-square"> <img alt="node v1.1.0" src="https://img.shields.io/badge/node%20version-1.1.0-57606a?style=flat-square"><details><summary>Update history</summary><ul><li><b>1.1.0</b> (2026-12-17): Boxes may carry optional <code>pitch</code> and <code>roll</code> besides <code>yaw</code> (used by Box Actor Program's limbs). Plans without them draw exactly as before.</li></ul></details><!--/zld-tags-->
 
-**Example workflow:** [box-worlds.json](https://github.com/Z-L-D/comfyui-zld/blob/main/example_workflows/box-worlds.json) <!--zld-tags-->Added in pack 1.1.0.<!--/zld-tags-->
+**Example workflow:** [box-worlds.json](https://github.com/Z-L-D/comfyui-zld/blob/main/example_workflows/box-worlds.json)
 
-`ZLD/conditioning`. **Open planner** shows a full-window 3D editor (three.js) modelled on SketchUp:
+`ZLD/conditioning`. **Open planner** shows a full-window 3D editor (three.js) modelled on SketchUp: <!--zld-tags-->Added in pack 1.1.0.<!--/zld-tags-->
 
 * **Tools:** Select (Space), Rectangle (R) then pull up, Push/Pull (P), Move (M; arrow keys lock an axis, Ctrl copies), Rotate (Q; 15° snaps), Eraser (E), Orbit (O), Pan (H). Type a number while a tool is active to set the exact distance or angle (the Measurements box, bottom right). Snaps to corners, edges and a 0.1 m grid.
 * **Outliner** (left): the shot camera and every box, with show/hide. Right-click a box for Center view on box, Aim shot camera at box, Rename, Edit description, Duplicate, Keyframe, Clear animation and Delete. Double-click a box in the viewport to centre on it.
 * **Viewport:** middle mouse orbits, Shift+middle pans, the wheel zooms to the cursor. Buttons for Zoom extents, Top, Front, Right, Iso, Undo/Redo, and **Shot camera** (look through the camera; the wheel sets its field of view).
 * **Timeline** (bottom): play, scrub, 17-frame block ticks, camera and box keys, Key box (K), Key camera (Shift+K), auto-key.
 * **Point cloud:** wire in depth (Depth Anything 3 or GenMap Geometry) and its images to see the real scene in the planner, placed at its first camera, to line boxes up with a shot or to frame a SurfShot move.
+
+<img src="docs/diagrams/box-world-planner-editor.svg" alt="Box World Planner editor: toolbar, outliner, 3D viewport with the shot camera, box properties and timeline" width="100%">
 
 | Parameter | Range (default) | What it controls | Raising / lowering, on / off |
 |---|---|---|---|
@@ -2874,9 +3113,11 @@ These nodes are a native port of the official renderer: block packing, the box-o
 
 #### JiT-World LoRA Loader
 
-<!--zld-tags--><img alt="NEW" src="https://img.shields.io/badge/NEW-2ea043?style=flat-square"> <img alt="node v1.0.0" src="https://img.shields.io/badge/node%20version-1.0.0-57606a?style=flat-square"><!--/zld-tags-->
+<!--zld-tags--><img alt="node v1.0.0" src="https://img.shields.io/badge/node%20version-1.0.0-57606a?style=flat-square"><!--/zld-tags-->
 
-**Example workflow:** [box-worlds.json](https://github.com/Z-L-D/comfyui-zld/blob/main/example_workflows/box-worlds.json) <!--zld-tags-->Added in pack 1.1.0.<!--/zld-tags-->
+**Example workflow:** [box-worlds.json](https://github.com/Z-L-D/comfyui-zld/blob/main/example_workflows/box-worlds.json)
+
+<!--zld-tags-->Added in pack 1.1.0.<!--/zld-tags-->
 
 | Parameter | Range (default) | What it controls | Raising / lowering, on / off |
 |---|---|---|---|
@@ -2888,9 +3129,11 @@ These nodes are a native port of the official renderer: block packing, the box-o
 
 #### JiT-World Conditioning (H3)
 
-<!--zld-tags--><img alt="NEW" src="https://img.shields.io/badge/NEW-2ea043?style=flat-square"> <img alt="node v1.0.0" src="https://img.shields.io/badge/node%20version-1.0.0-57606a?style=flat-square"><!--/zld-tags-->
+<!--zld-tags--><img alt="node v1.1.0" src="https://img.shields.io/badge/node%20version-1.1.0-57606a?style=flat-square"><details><summary>Update history</summary><ul><li><b>1.1.0</b> (2026-12-17): Boxes may carry optional <code>pitch</code> and <code>roll</code> besides <code>yaw</code> (used by Box Actor Program's limbs). Plans without them draw exactly as before.</li></ul></details><!--/zld-tags-->
 
-**Example workflow:** [box-worlds.json](https://github.com/Z-L-D/comfyui-zld/blob/main/example_workflows/box-worlds.json) <!--zld-tags-->Added in pack 1.1.0.<!--/zld-tags-->
+**Example workflow:** [box-worlds.json](https://github.com/Z-L-D/comfyui-zld/blob/main/example_workflows/box-worlds.json)
+
+<!--zld-tags-->Added in pack 1.1.0.<!--/zld-tags-->
 
 | Parameter | Range (default) | What it controls | Raising / lowering, on / off |
 |---|---|---|---|
@@ -2906,9 +3149,11 @@ These nodes are a native port of the official renderer: block packing, the box-o
 
 #### JiT-World Block Sampler (H3)
 
-<!--zld-tags--><img alt="NEW" src="https://img.shields.io/badge/NEW-2ea043?style=flat-square"> <img alt="node v1.0.0" src="https://img.shields.io/badge/node%20version-1.0.0-57606a?style=flat-square"><!--/zld-tags-->
+<!--zld-tags--><img alt="node v1.0.0" src="https://img.shields.io/badge/node%20version-1.0.0-57606a?style=flat-square"><!--/zld-tags-->
 
-**Example workflow:** [box-worlds.json](https://github.com/Z-L-D/comfyui-zld/blob/main/example_workflows/box-worlds.json) <!--zld-tags-->Added in pack 1.1.0.<!--/zld-tags-->
+**Example workflow:** [box-worlds.json](https://github.com/Z-L-D/comfyui-zld/blob/main/example_workflows/box-worlds.json)
+
+<!--zld-tags-->Added in pack 1.1.0.<!--/zld-tags-->
 
 | Parameter | Range (default) | What it controls | Raising / lowering, on / off |
 |---|---|---|---|
@@ -2928,17 +3173,17 @@ These nodes are a native port of the official renderer: block packing, the box-o
 
 #### JiT-World Export Recording
 
-<!--zld-tags--><img alt="NEW" src="https://img.shields.io/badge/NEW-2ea043?style=flat-square"> <img alt="node v1.0.0" src="https://img.shields.io/badge/node%20version-1.0.0-57606a?style=flat-square"><!--/zld-tags-->
+<!--zld-tags--><img alt="node v1.0.0" src="https://img.shields.io/badge/node%20version-1.0.0-57606a?style=flat-square"><!--/zld-tags-->
 
-**Example workflow:** [box-worlds.json](https://github.com/Z-L-D/comfyui-zld/blob/main/example_workflows/box-worlds.json) <!--zld-tags-->Added in pack 1.1.0.<!--/zld-tags-->
+**Example workflow:** [box-worlds.json](https://github.com/Z-L-D/comfyui-zld/blob/main/example_workflows/box-worlds.json)
 
-Writes the plan as a folder the official JiT-World renderer accepts (`request.json`, `annotation.json`, `reference.png`) under `output/jit_world_recordings/<name>`. Inputs: plan, prompt, name, optional first_frame. The official renderer only takes 832×480.
+Writes the plan as a folder the official JiT-World renderer accepts (`request.json`, `annotation.json`, `reference.png`) under `output/jit_world_recordings/<name>`. Inputs: plan, prompt, name, optional first_frame. The official renderer only takes 832×480. <!--zld-tags-->Added in pack 1.1.0.<!--/zld-tags-->
 
 ---------------------
 
 ### GenMap Geometry (SurfShot)
 
-<!--zld-tags--><img alt="NEW" src="https://img.shields.io/badge/NEW-2ea043?style=flat-square"> <img alt="node v1.0.0" src="https://img.shields.io/badge/node%20version-1.0.0-57606a?style=flat-square"><!--/zld-tags-->
+<!--zld-tags--><img alt="node v1.0.0" src="https://img.shields.io/badge/node%20version-1.0.0-57606a?style=flat-square"><!--/zld-tags-->
 
 `ZLD/latent`. Depth, cameras and metric scale for SurfShot from Wan 2.1, after [GenMap](https://arxiv.org/abs/2612.22925). GenMap turns the Wan 2.1 T2V 14B video model into a feed-forward 3D reconstructor: every view becomes one latent frame, the DiT (with GenMap's LoRA) runs once at timestep 0 with learned camera and scale tokens, and small heads read out per-view cameras, intrinsics, a metric scale and dense depth. The output is the same `DA3_GEOMETRY` that Depth Anything 3 gives, so it plugs straight into SurfShot Reproject and the Box World Planner. GenMap's poses and metric scale are strongest with 2 to 4 photos of one scene. <!--zld-tags-->Added in pack 1.1.0.<!--/zld-tags-->
 
@@ -2964,7 +3209,7 @@ Left open by the paper and exposed here: the processing size (trained at 512×28
 
 ### SurfShot Lift
 
-<!--zld-tags--><img alt="NEW" src="https://img.shields.io/badge/NEW-2ea043?style=flat-square"> <img alt="node v1.0.0" src="https://img.shields.io/badge/node%20version-1.0.0-57606a?style=flat-square"><!--/zld-tags-->
+<!--zld-tags--><img alt="node v1.0.0" src="https://img.shields.io/badge/node%20version-1.0.0-57606a?style=flat-square"><!--/zld-tags-->
 
 `ZLD/latent`. Puts what the video model invented back into 3D, so a second, bigger camera move can reuse it. This is the "lift" step from [ArchaeoRestore](https://arxiv.org/abs/2612.18421)'s EA-Lift, applied to SurfShot (that paper has no code; this is our training-free version). After a reshoot, run Depth Anything 3 or GenMap on the generated frames. For each lifted frame, SurfShot Lift: <!--zld-tags-->Added in pack 1.1.0.<!--/zld-tags-->
 
@@ -3015,11 +3260,11 @@ The weights carry the MiniMax H3 Community Licence plus the release's own terms;
 
 #### RH-H3 Infinite Convert Checkpoint
 
-<!--zld-tags--><img alt="NEW" src="https://img.shields.io/badge/NEW-2ea043?style=flat-square"> <img alt="node v1.0.0" src="https://img.shields.io/badge/node%20version-1.0.0-57606a?style=flat-square"><!--/zld-tags-->
+<!--zld-tags--><img alt="node v1.0.0" src="https://img.shields.io/badge/node%20version-1.0.0-57606a?style=flat-square"><!--/zld-tags-->
 
-**Example workflow:** [rh-h3-infinite.json](https://github.com/Z-L-D/comfyui-zld/blob/main/example_workflows/rh-h3-infinite.json) <!--zld-tags-->Added in pack 1.1.0.<!--/zld-tags-->
+**Example workflow:** [rh-h3-infinite.json](https://github.com/Z-L-D/comfyui-zld/blob/main/example_workflows/rh-h3-infinite.json)
 
-Run it once; it writes `<output_name>_<weights>.safetensors` into `models/diffusion_models` and skips the work if that file exists. Load the result with **Load Diffusion Model**. Also available offline as `python tools/rh_h3_convert.py <in> <out> --weights fp8`.
+Run it once; it writes `<output_name>_<weights>.safetensors` into `models/diffusion_models` and skips the work if that file exists. Load the result with **Load Diffusion Model**. Also available offline as `python tools/rh_h3_convert.py <in> <out> --weights fp8`. <!--zld-tags-->Added in pack 1.1.0.<!--/zld-tags-->
 
 | Parameter | Range (default) | What it controls | Raising / lowering, on / off |
 |---|---|---|---|
@@ -3033,9 +3278,11 @@ Run it once; it writes `<output_name>_<weights>.safetensors` into `models/diffus
 
 #### RH-H3 Sigmas
 
-<!--zld-tags--><img alt="NEW" src="https://img.shields.io/badge/NEW-2ea043?style=flat-square"> <img alt="node v1.0.0" src="https://img.shields.io/badge/node%20version-1.0.0-57606a?style=flat-square"><!--/zld-tags-->
+<!--zld-tags--><img alt="node v1.0.0" src="https://img.shields.io/badge/node%20version-1.0.0-57606a?style=flat-square"><!--/zld-tags-->
 
-**Example workflow:** [rh-h3-infinite.json](https://github.com/Z-L-D/comfyui-zld/blob/main/example_workflows/rh-h3-infinite.json) <!--zld-tags-->Added in pack 1.1.0.<!--/zld-tags-->
+**Example workflow:** [rh-h3-infinite.json](https://github.com/Z-L-D/comfyui-zld/blob/main/example_workflows/rh-h3-infinite.json)
+
+<!--zld-tags-->Added in pack 1.1.0.<!--/zld-tags-->
 
 | Parameter | Range (default) | What it controls | Raising / lowering, on / off |
 |---|---|---|---|
@@ -3048,11 +3295,11 @@ Run it once; it writes `<output_name>_<weights>.safetensors` into `models/diffus
 
 #### H3 Window Anchor
 
-<!--zld-tags--><img alt="NEW" src="https://img.shields.io/badge/NEW-2ea043?style=flat-square"> <img alt="node v1.0.0" src="https://img.shields.io/badge/node%20version-1.0.0-57606a?style=flat-square"><!--/zld-tags-->
+<!--zld-tags--><img alt="node v1.0.0" src="https://img.shields.io/badge/node%20version-1.0.0-57606a?style=flat-square"><!--/zld-tags-->
 
-**Example workflow:** [rh-h3-infinite.json](https://github.com/Z-L-D/comfyui-zld/blob/main/example_workflows/rh-h3-infinite.json) <!--zld-tags-->Added in pack 1.1.0.<!--/zld-tags-->
+**Example workflow:** [rh-h3-infinite.json](https://github.com/Z-L-D/comfyui-zld/blob/main/example_workflows/rh-h3-infinite.json)
 
-Put it after each window's sampler (mode G), and/or on the frames you hand to the next window as history (mode C). Audio in an audio+video latent is passed through untouched.
+Put it after each window's sampler (mode G), and/or on the frames you hand to the next window as history (mode C). Audio in an audio+video latent is passed through untouched. <!--zld-tags-->Added in pack 1.1.0.<!--/zld-tags-->
 
 | Parameter | Range (default) | What it controls | Raising / lowering, on / off |
 |---|---|---|---|
@@ -3067,11 +3314,11 @@ Put it after each window's sampler (mode G), and/or on the frames you hand to th
 
 #### H3 Reference to Video (Budget)
 
-<!--zld-tags--><img alt="NEW" src="https://img.shields.io/badge/NEW-2ea043?style=flat-square"> <img alt="node v1.0.0" src="https://img.shields.io/badge/node%20version-1.0.0-57606a?style=flat-square"><!--/zld-tags-->
+<!--zld-tags--><img alt="node v1.0.0" src="https://img.shields.io/badge/node%20version-1.0.0-57606a?style=flat-square"><!--/zld-tags-->
 
-**Example workflow:** [rh-h3-infinite.json](https://github.com/Z-L-D/comfyui-zld/blob/main/example_workflows/rh-h3-infinite.json) <!--zld-tags-->Added in pack 1.1.0.<!--/zld-tags-->
+**Example workflow:** [rh-h3-infinite.json](https://github.com/Z-L-D/comfyui-zld/blob/main/example_workflows/rh-h3-infinite.json)
 
-The same inputs and outputs as ComfyUI's MiniMax H3 Reference to Video, plus the budget switch. With `budget` off it behaves exactly like the stock node.
+The same inputs and outputs as ComfyUI's MiniMax H3 Reference to Video, plus the budget switch. With `budget` off it behaves exactly like the stock node. <!--zld-tags-->Added in pack 1.1.0.<!--/zld-tags-->
 
 | Parameter | Range (default) | What it controls | Raising / lowering, on / off |
 |---|---|---|---|
@@ -3102,9 +3349,11 @@ What differs from the paper: CSVR encodes the guide in a separate pass, so guide
 
 #### Box World Guide Render
 
-<!--zld-tags--><img alt="NEW" src="https://img.shields.io/badge/NEW-2ea043?style=flat-square"> <img alt="node v1.0.0" src="https://img.shields.io/badge/node%20version-1.0.0-57606a?style=flat-square"><!--/zld-tags-->
+<!--zld-tags--><img alt="node v1.1.0" src="https://img.shields.io/badge/node%20version-1.1.0-57606a?style=flat-square"><details><summary>Update history</summary><ul><li><b>1.1.0</b> (2026-12-17): Boxes may carry optional <code>pitch</code> and <code>roll</code> besides <code>yaw</code> (used by Box Actor Program's limbs). Plans without them draw exactly as before.</li></ul></details><!--/zld-tags-->
 
-**Example workflow:** [csvr-guides.json](https://github.com/Z-L-D/comfyui-zld/blob/main/example_workflows/csvr-guides.json) <!--zld-tags-->Added in pack 1.1.0.<!--/zld-tags-->
+**Example workflow:** [csvr-guides.json](https://github.com/Z-L-D/comfyui-zld/blob/main/example_workflows/csvr-guides.json)
+
+<!--zld-tags-->Added in pack 1.1.0.<!--/zld-tags-->
 
 | Parameter | Range (default) | What it controls | Raising / lowering, on / off |
 |---|---|---|---|
@@ -3121,9 +3370,11 @@ What differs from the paper: CSVR encodes the guide in a separate pass, so guide
 
 #### CSVR Guide Priority
 
-<!--zld-tags--><img alt="NEW" src="https://img.shields.io/badge/NEW-2ea043?style=flat-square"> <img alt="node v1.0.0" src="https://img.shields.io/badge/node%20version-1.0.0-57606a?style=flat-square"><!--/zld-tags-->
+<!--zld-tags--><img alt="node v1.0.0" src="https://img.shields.io/badge/node%20version-1.0.0-57606a?style=flat-square"><!--/zld-tags-->
 
-**Example workflow:** [csvr-guides.json](https://github.com/Z-L-D/comfyui-zld/blob/main/example_workflows/csvr-guides.json) <!--zld-tags-->Added in pack 1.1.0.<!--/zld-tags-->
+**Example workflow:** [csvr-guides.json](https://github.com/Z-L-D/comfyui-zld/blob/main/example_workflows/csvr-guides.json)
+
+<!--zld-tags-->Added in pack 1.1.0.<!--/zld-tags-->
 
 | Parameter | Range (default) | What it controls | Raising / lowering, on / off |
 |---|---|---|---|
@@ -3131,6 +3382,289 @@ What differs from the paper: CSVR encodes the guide in a separate pass, so guide
 | priority | list (4, 4, 1) | Guide weight per sampling step; the last value repeats. | Paper: 2 steps 4, 1; 3 steps 4, 4, 1; 4 steps 4, 4, 1, 1. Higher early values follow the boxes more tightly. |
 | guides | list or all (all) | Which guides to prioritise, by the order they were added (0, 1, …). | — |
 | **outputs** | model | The patched model. Chains with other model wrappers. | — |
+
+---------------------
+
+### Donor Motion Window
+
+`ZLD/model_patches` and `ZLD/utils`. MiniMax H3: a new clip borrows an earlier clip's motion without training, poses or optical flow. Early sampling steps and early transformer blocks set layout and motion; later ones settle the look. So the donor clip's saved latent is added as extra keyframe tokens at the same time positions as the new clip's frames, but only during the first steps (default steps 0 to 2 of 8) and only visible to the early blocks (default 0 to 19 of 50). Then it is dropped, and the prompt and references decide who and what is on screen. This is a clean-room re-implementation of the idea published as [H3 Latent Steer](https://github.com/randallvollen-boop/h3-latent-steer), written from its write-up; none of its code is used.
+
+`slots` picks which donor latent frames ride along: `all` covers the whole clip with one keyframe; a list such as `0,5,10,15` places single frames at their own times, which keeps the beat of the motion with less of the donor's set leaking in. Outside the listed blocks the new clip's tokens cannot see the donor at all (an exact key mask), while the donor tokens still see everything. `end_step` is the main dial: later means closer timing and more of the donor's framing and look.
+
+**Motion Match Score** measures the result: frame differences over a grid of cells, correlated over the whole clip (1 = the same movement, 0 = unrelated), with a search for a time shift. It scores where and when things move, not who is on screen. Checks, tiny random H3 only: the donor tokens sit on the new clip's time grid; they are present only in the window and only in the listed blocks, and hiding them changes the output; Motion Match finds a known lag.
+
+<img src="docs/diagrams/donor-motion-window.svg" alt="Donor Motion Window wiring diagram" width="100%">
+
+**Example workflow:** [donor-motion-window.json](https://github.com/Z-L-D/comfyui-zld/blob/main/example_workflows/donor-motion-window.json)
+
+---------------------
+
+#### Donor Motion Window (model patch)
+
+<!--zld-tags--><img alt="node v1.0.0" src="https://img.shields.io/badge/node%20version-1.0.0-57606a?style=flat-square"><!--/zld-tags-->
+
+**Example workflow:** [donor-motion-window.json](https://github.com/Z-L-D/comfyui-zld/blob/main/example_workflows/donor-motion-window.json)
+
+<!--zld-tags-->Added in pack 1.2.0.<!--/zld-tags-->
+
+| Parameter | Range (default) | What it controls | Raising / lowering, on / off |
+|---|---|---|---|
+| model | MODEL | MiniMax H3 (with its usual reference / keyframe conditioning). | — |
+| donor_latent | LATENT | The donor clip's saved H3 latent, same width and height. A longer donor is cut to the new clip's length. | — |
+| slots | all or list (all) | Donor latent frames to use, e.g. `0,5,10,15` or `0-8`. | Fewer slots copy the rhythm, less of the set. |
+| start_step / end_step | 0–1000 (0 / 2) | Sampling steps (from 0, inclusive) with the donor present. | Later end = closer timing, more donor look. |
+| blocks | range or all (0-19) | Blocks that can see the donor. | More blocks pass on more appearance. |
+| hide_outside_blocks | on/off (on) | Mask the donor from the other blocks. | Off = every block sees it during the window. |
+| donor_audio | on/off (off) | Also add the donor's audio latent. | Not in the original write-up. |
+| **outputs** | MODEL | Patched model; chains with other patches. | — |
+
+---------------------
+
+#### Motion Match Score
+
+<!--zld-tags--><img alt="node v1.0.0" src="https://img.shields.io/badge/node%20version-1.0.0-57606a?style=flat-square"><!--/zld-tags-->
+
+**Example workflow:** [donor-motion-window.json](https://github.com/Z-L-D/comfyui-zld/blob/main/example_workflows/donor-motion-window.json)
+
+<!--zld-tags-->Added in pack 1.2.0.<!--/zld-tags-->
+
+| Parameter | Range (default) | What it controls | Raising / lowering, on / off |
+|---|---|---|---|
+| donor_frames, new_frames | IMAGE | Decoded donor and new clips. The new clip is resized to the donor's size. | — |
+| grid | 1–32 (4) | Cells per side. | More cells = more local. |
+| max_lag | 0–240 (24) | Largest time shift searched, in frames. | — |
+| log_tag | text (empty) | Appends the scores to `output/zld_runs/<tag>.jsonl`. | — |
+| **outputs** | motion_match, best_match, lag_frames, report | Score at zero shift, best score over shifts, the shift (positive = the new clip moves later). | — |
+
+---------------------
+
+### Box-world actors and shot planning
+
+`ZLD/conditioning` and `ZLD/utils`. Three nodes that work on a Box World Planner plan, after two papers on generating video from a "code world": [WorldMax](https://arxiv.org/abs/2612.25832) and [Agentic Programming of Articulated Motion](https://arxiv.org/abs/2612.25288), with the review checklist from [AuraWorld](https://arxiv.org/abs/2612.26709).
+
+* **Box Actor Program** turns one box of the plan into an animated stand-in made of boxes with joints: walking, running, idling, waving, jumping or sitting, for a person or a four-legged animal. The program is baked into ordinary keyed boxes, so the JiT-World renderer, the CSVR guide videos and SurfShot see it with no changes. Every motion setting is a slider: change one and re-render, and the rest of the plan stays as it was. The stand-in box's keys give the path and facing; its size gives the actor's height and width. WorldMax found that a plain column with a head (`L0`) guides path, depth, timing and crossings as well as a fully jointed body (`L2`); arm gestures then come from the prompt. Boxes can now carry `pitch` and `roll` as well as `yaw`, which the limbs use.
+* **Box World Shot Graph** plans a multi-shot sequence from the plan's own visibility. For each cut it measures how much of what is on screen just before is still on screen just after. Little overlap: the next shot can be generated at the same time as the previous one. A lot: it must continue from the previous shot's last frame. In between: it takes the previous last frame only as an appearance reference. Shots are grouped into generation waves. The report also lists AuraWorld's four review points for each shot: camera and event order; layout, count and state; appearance and identity; motion and scale.
+* **Scale Lock Reference** checks a repainted first frame against the plan. Image models tend to enlarge a subject toward portrait size, which then pulls the video away from the plan. It compares the subject's height with its box's projected height (WorldMax's band, 0.98 to 1.10) and its foot line (within 3% of the frame), and if needed rescales and shifts the picture about the foot point.
+
+What is left out: the papers drive these steps with an LLM agent that writes the code world and repairs failed shots; here the plan is made in the planner and the steps are separate nodes. AuraWorld's per-world adapter training is not included. Checks: the knee joint stays attached through a walk, feet stay on the ground and the actor faces its path; all six motions and both bodies bake cleanly and render as guides; a hard camera cut is found and split into two shots; the scale lock brings an enlarged subject back into the band.
+
+<img src="docs/diagrams/box-actor-programs.svg" alt="Box-world actors wiring diagram" width="100%">
+
+**Example workflow:** [box-actor-programs.json](https://github.com/Z-L-D/comfyui-zld/blob/main/example_workflows/box-actor-programs.json)
+
+---------------------
+
+#### Box Actor Program
+
+<!--zld-tags--><img alt="node v1.0.0" src="https://img.shields.io/badge/node%20version-1.0.0-57606a?style=flat-square"><!--/zld-tags-->
+
+**Example workflow:** [box-actor-programs.json](https://github.com/Z-L-D/comfyui-zld/blob/main/example_workflows/box-actor-programs.json)
+
+<!--zld-tags-->Added in pack 1.2.0.<!--/zld-tags-->
+
+| Parameter | Range (default) | What it controls | Raising / lowering, on / off |
+|---|---|---|---|
+| plan | BOX_PLAN | From Box World Planner (or another actor node). | Chain one node per actor. |
+| actor_box | text (person) | Id of the stand-in box. | — |
+| body | biped (person) / quadruped (dog, horse) | Body plan. | — |
+| motion | walk / run / idle / wave / jump / sit (walk) | The motion program. Outside the frame range the actor idles; sit holds after the end. | — |
+| detail | L2 articulated / L0 column + head (L2) | Jointed limbs, or a column and head. | L0 leaves gestures to the prompt. |
+| start_frame / end_frame | frames (0 / −1) | When the motion runs; −1 = last frame. | — |
+| cadence | 0–6 (0) | Steps (or waves) per second. | 0 = from the distance travelled, so feet don't slide. |
+| stride_deg, knee_deg, arm_swing_deg | degrees (28, 45, 25) | Hip swing, knee bend, arm swing. | — |
+| bounce | 0–0.5 m (0.03) | Up-and-down bob per step. | — |
+| lean_deg | −30–45 (3) | Forward lean of the torso. | — |
+| jump_height | 0–3 m (0.4) | Peak height of a jump. | — |
+| face_direction_of_travel | on/off (on) | Turn the actor toward where it moves. | Off = use the stand-in's yaw. |
+| hide_stand_in | on/off (on) | Hide the stand-in box once the parts replace it. | — |
+| **outputs** | plan, preview, program | The plan with the actor's parts, a small shaded preview, and the program's settings as JSON. | — |
+
+---------------------
+
+#### Box World Shot Graph
+
+<!--zld-tags--><img alt="node v1.0.0" src="https://img.shields.io/badge/node%20version-1.0.0-57606a?style=flat-square"><!--/zld-tags-->
+
+**Example workflow:** [box-actor-programs.json](https://github.com/Z-L-D/comfyui-zld/blob/main/example_workflows/box-actor-programs.json)
+
+<!--zld-tags-->Added in pack 1.2.0.<!--/zld-tags-->
+
+| Parameter | Range (default) | What it controls | Raising / lowering, on / off |
+|---|---|---|---|
+| plan | BOX_PLAN | The plan with its camera path. | — |
+| cuts | frames or auto (auto) | Where new shots start, e.g. `96, 180`. | auto = camera keys one frame apart, or keys marked `cut`. |
+| tau_parallel | 0–1 (0.2) | At or below this overlap the next shot is independent. | Paper: 0.20. |
+| tau_serial | 0–1 (0.6) | At or above this overlap the next shot continues the last frame. | Paper: 0.60. |
+| samples | 1–48 (5) | Frames sampled in the second before and after each cut. | Paper: 5. |
+| min_visible | 0–1 (0.2) | Share of those samples an entity must be visible in to count. | Paper: 20%. |
+| **outputs** | schedule_json, report | Each shot's frames, link to the previous shot and wave, as JSON and as text. | — |
+
+---------------------
+
+#### Scale Lock Reference
+
+<!--zld-tags--><img alt="node v1.0.0" src="https://img.shields.io/badge/node%20version-1.0.0-57606a?style=flat-square"><!--/zld-tags-->
+
+**Example workflow:** [box-actor-programs.json](https://github.com/Z-L-D/comfyui-zld/blob/main/example_workflows/box-actor-programs.json)
+
+<!--zld-tags-->Added in pack 1.2.0.<!--/zld-tags-->
+
+| Parameter | Range (default) | What it controls | Raising / lowering, on / off |
+|---|---|---|---|
+| image, subject_mask | IMAGE, MASK | The repainted first frame and the subject's mask in it. | — |
+| plan, box_id | BOX_PLAN, text (person) | The plan and the subject's box (a baked actor's parts count with it). | — |
+| frame | frames (0) | Plan frame the picture shows. | — |
+| mode | lock / check only (lock) | Fix the picture, or only report. | — |
+| ratio_low / ratio_high | 0.5–2 (0.98 / 1.10) | Allowed height relative to the box's projected height. | — |
+| foot_tolerance | 0–0.5 (0.03) | Allowed foot-line offset, as a share of frame height. | — |
+| target_ratio | 0.5–1.5 (1.0) | Height aimed for when fixing. | — |
+| **outputs** | image, mask, passed, report | Fixed picture and mask, whether the original passed, and the measured numbers. | — |
+
+---------------------
+
+### CoRAct Guider
+
+<!--zld-tags--><img alt="node v1.0.0" src="https://img.shields.io/badge/node%20version-1.0.0-57606a?style=flat-square"><!--/zld-tags-->
+
+`ZLD/sampling/guiders`. Makes every action that a prompt asks of a subject at the same time actually appear, on the right subject, after [Timing Is Not Enough (CoRAct)](https://arxiv.org/abs/2612.26978). With prompts like "a man talking (0-5 s) while giving a high five (2-4 s) and lifting sheet music (0-5 s)", video models tend to drop one of the overlapping actions or give it to the wrong person. You list the actions with their subjects and times; the guider then does two things. <!--zld-tags-->Added in pack 1.2.0.<!--/zld-tags-->
+
+* **Text side:** each stretch of the clip with its own set of active actions gets its own copy of the prompt. In it, the subject's word is turned toward its current actions (agreeing actions turn it more, up to `phi_max`), and the verbs of actions that are not happening then are hidden. Subjects are kept apart from each other.
+* **Attention side:** during the first steps (`guide_until`), the latent is nudged so the weakest current action gets attention where its subject is, and stays off the other subjects.
+
+Works on Wan, LTX-2 and MiniMax H3. `positive` must be encoded from exactly `prompt`, with no picture tokens in the prompt.
+
+What differs from the paper: the paper masks per frame in one model pass; here each stretch is its own model call per step, so a clip with three stretches costs three calls instead of one. The paper's appendix values are not public, so `phi_max`, `rho`, `alpha`, `lambda_e`, `tau`, `eta`, `guide_until` and the default blocks are starting points to tune. Checks, tiny random models only: token positions with the real Qwen tokenizer, hidden verbs are exactly invisible, the update lowers the binding loss, and guided runs complete on H3 and Wan.
+
+<img src="docs/diagrams/coract-guider.svg" alt="CoRAct Guider wiring diagram" width="100%">
+
+**Example workflow:** [coract-guider.json](https://github.com/Z-L-D/comfyui-zld/blob/main/example_workflows/coract-guider.json)
+
+| Parameter | Range (default) | What it controls | Raising / lowering, on / off |
+|---|---|---|---|
+| model, clip | MODEL, CLIP | The video model and the text encoder that made `positive`. | — |
+| positive, negative | CONDITIONING | Encoded from `prompt`; extra settings (keyframes, references) are kept. | — |
+| prompt | text | The same prompt `positive` was encoded from. | — |
+| events | one per line: `subject \| action \| start-end` | Each action, its subject and its time. Mark the subject's word with `*stars*`; `#2` for a second mention. | — |
+| clip_seconds | 0–600 (5) | Clip length for the event times. | 0 = times are fractions of the clip. |
+| cfg | 0–30 (5) | Guidance scale. | — |
+| phi_max | 0–1.57 (0.8) | Largest turn of a subject's word toward its actions (radians). | 0 = no text-side change. |
+| rho | 0.01–5 (0.5) | How much weak action directions are damped. | Higher = weak actions count less. |
+| mask_scope | verb / whole action phrase (verb) | What is hidden for actions not happening then. | — |
+| guide_until | 0–1 (0.2) | Share of steps with the attention nudge. | 0 = text side and masking only. |
+| eta | 0–0.5 (0.03) | Nudge size relative to the latent. | Higher = stronger, risk of artefacts. |
+| alpha | 0.05–1 (0.5) | Share of the weakest frames each action's loss looks at. | — |
+| lambda_e | 0–5 (0.5) | Weight on keeping actions off other subjects. | — |
+| tau | 0.01–2 (0.1) | Softness of "the weakest action". | Lower = only the weakest. |
+| blocks | auto / all / range (auto) | Blocks whose attention is read. | auto = 37–87% of the depth. |
+| solver | ODE (euler) / re-noise (lcm, H3 distilled) | How the step continues from the nudged latent. | Match your sampler. |
+| **outputs** | guider, report | The guider and the plan (stretches, subjects, hidden words). | — |
+
+---------------------
+
+### ObsSplat helpers
+
+`ZLD/utils`. Two small nodes for [ObsSplat](https://github.com/latrixlabs/obs-splat) ([ComfyUI nodes](https://github.com/latrixlabs/ComfyUI-ObsSplat)), a space-time video upscaler (Gaussian splats on tracked trajectories) that also adds in-between frames. They are not needed for ObsSplat itself; they make it easier to use on generated clips.
+
+* **ObsSplat ROI From Mask** gives `ObsSplat Upscale ROI` its zoom box. That node takes one fixed box in low-res pixels; this one makes it from a mask (for example SAM3 on a face or a prop): one box that holds the subject on every frame, padded, kept to the video's shape so the zoom can replace the shot, and rounded to whole pixels. It also shows the crop.
+* **ObsSplat Timing** keeps picture and sound together. With `time_scale` above 1, ObsSplat turns T frames into (T − 1) × time_scale + 1, so the frame rate is multiplied and the clip ends slightly earlier. The node gives the output frame count and frame rate, cuts the audio to match, and in reverse gives the 1 + 4k frame count to generate (MiniMax H3, LTX) for a wanted output length.
+
+A useful pattern: generate at half size and half the frame rate, then let ObsSplat add the resolution and the in-between frames. ObsSplat was trained on real camera footage; its LoRA fine-tune (in the obs-splat package) can adapt it to your model's output. Checked by running ObsSplat's own ROI node on the box from this node: output size and frame count matched.
+
+<img src="docs/diagrams/obssplat-helpers.svg" alt="ObsSplat helpers wiring diagram" width="100%">
+
+**Example workflow:** [obssplat-helpers.json](https://github.com/Z-L-D/comfyui-zld/blob/main/example_workflows/obssplat-helpers.json)
+
+---------------------
+
+#### ObsSplat ROI From Mask
+
+<!--zld-tags--><img alt="ZLD original" src="https://img.shields.io/badge/ZLD-original-7b3fe4?style=flat-square"> <img alt="node v1.0.0" src="https://img.shields.io/badge/node%20version-1.0.0-57606a?style=flat-square"><!--/zld-tags-->
+
+**Example workflow:** [obssplat-helpers.json](https://github.com/Z-L-D/comfyui-zld/blob/main/example_workflows/obssplat-helpers.json)
+
+<!--zld-tags-->Added in pack 1.2.0.<!--/zld-tags-->
+
+| Parameter | Range (default) | What it controls | Raising / lowering, on / off |
+|---|---|---|---|
+| mask | MASK | What to zoom into, one mask per frame or one for all. | — |
+| images | IMAGE (optional) | The low-res video; sets the frame size and gives the crop preview. | — |
+| padding | 0–2 (0.15) | Room around the mask on each side, as a share of the box. | — |
+| aspect | frame / square / free (frame) | Box shape. | frame = same shape as the video. |
+| multiple | 1–64 (8) | Round the box size up to this many pixels. | — |
+| min_size | 8–4096 (64) | Smallest box side. | — |
+| threshold | 0–1 (0.5) | Mask level that counts as inside. | — |
+| **outputs** | y0, x0, y1, x1, crop_preview, report | The box for ObsSplat Upscale ROI, the cropped frames and the box as text. | — |
+
+---------------------
+
+#### ObsSplat Timing
+
+<!--zld-tags--><img alt="ZLD original" src="https://img.shields.io/badge/ZLD-original-7b3fe4?style=flat-square"> <img alt="node v1.0.0" src="https://img.shields.io/badge/node%20version-1.0.0-57606a?style=flat-square"><!--/zld-tags-->
+
+**Example workflow:** [obssplat-helpers.json](https://github.com/Z-L-D/comfyui-zld/blob/main/example_workflows/obssplat-helpers.json)
+
+<!--zld-tags-->Added in pack 1.2.0.<!--/zld-tags-->
+
+| Parameter | Range (default) | What it controls | Raising / lowering, on / off |
+|---|---|---|---|
+| fps | 1–240 (24) | Frame rate of the video going into ObsSplat. | — |
+| time_scale | 1–8 (2) | The same time_scale given to ObsSplat. | — |
+| target_frames | frames (241) | Wanted output length, used when no images are connected. | — |
+| images | IMAGE (optional) | The video going into ObsSplat; its frame count is used. | — |
+| audio | AUDIO (optional) | The clip's sound, cut or padded to the output length. | — |
+| **outputs** | generate_frames, output_frames, output_fps, audio, report | Frames to generate (1 + 4k), ObsSplat's output frames and rate, the matched audio. | — |
+
+---------------------
+
+### Stereo Branch Sampler
+
+<!--zld-tags--><img alt="NEW" src="https://img.shields.io/badge/NEW-2ea043?style=flat-square"> <img alt="node v1.0.0" src="https://img.shields.io/badge/node%20version-1.0.0-57606a?style=flat-square"><!--/zld-tags-->
+
+`ZLD/sampling` and `ZLD/utils`. A right eye for any image or video model, without training, after [StereoGraft](https://arxiv.org/abs/2612.29130), with the geometry options of [GeoSVS](https://arxiv.org/abs/2612.28176). The left eye is the model's normal run and comes out unchanged. After the first step listed in `schedule`, the right eye branches off. Every latent cell of the left view moves left by its disparity, so near surfaces move most and win where two cells land on the same place. Depth comes from Depth Anything 3 on the left view's current clean estimate. Cells that nothing lands on are disocclusions: background the left eye could not see. They start from a guess (the background just to their right) with fresh noise. Both views then keep denoising. At each later listed step, the right eye is shifted again from the left everywhere except its own disocclusions plus a `padding` margin. The two eyes agree on everything both can see, and the right eye invents only what the left eye could not see. `video to stereo` converts a clip you already have: the clip's path back to noise is found by inversion, the clip stays the left eye, and only the right eye is generated. <!--zld-tags-->Added in pack 1.3.0.<!--/zld-tags-->
+
+It works with any sampler and any model family: flow models (Wan, LTX-2, MiniMax H3, Krea 2, Qwen-Image, Flux) and eps models (SDXL). It handles single images, batches of images and video. On LTX-2 and H3, only the video is shifted and the right eye carries the left eye's sound. Depth comes from the native **Load DA3 Model** node, either one frame at a time or 32-frame windows seen jointly as in the paper, or from any depth image you connect (brighter = nearer).
+
+The GeoSVS options are for video. `cross_frame_fill` fills each disocclusion from other frames that did see that background: it uses Depth Anything 3's camera poses and keeps only samples whose depth agrees. `anchor_strength` then pulls the right eye's clean estimate toward that fill inside the holes, by a weight that fades with the noise level. `dla_rho` (Dual-Path Latent Alignment) steers the right eye's velocity toward the filled version, at the cost of one more model call per right-eye step. GeoSVS also masks moving objects; here the depth check is the only filter. Checks, tiny random models only: the left eye equals a plain run on every model tested; with zero disparity the right eye equals the left (the re-entry is exact); cross-frame fill recovers a hidden wall from other frames of a synthetic scene to 6e-8.
+
+<img src="docs/diagrams/stereo-branch-sampler.svg" alt="Stereo Branch Sampler wiring diagram" width="100%">
+
+**Example workflow:** [stereo-branch-sampler.json](https://github.com/Z-L-D/comfyui-zld/blob/main/example_workflows/stereo-branch-sampler.json)
+
+| Parameter | Range (default) | What it controls | Raising / lowering, on / off |
+|---|---|---|---|
+| noise, guider, sampler, sigmas | as SamplerCustomAdvanced | The normal run; both eyes use them. | — |
+| latent_image | LATENT | Text to stereo: an empty image or video latent. Video to stereo: the VAE-encoded clip, which becomes the left eye. | — |
+| vae | VAE | Decodes the left eye's clean estimate for depth. | — |
+| mode | text to stereo / video to stereo (text to stereo) | Generate both eyes, or keep a clip as the left eye and generate only the right. | — |
+| schedule | text (5,10,15,20) | Steps after which the right eye is shifted from the left: the first is the branch, the rest are refreshes. `5,10,15,20` or `start:stop:step`. | Paper: Wan 2.1 at 50 steps `5,10,15,20`; LTX-2.3 at 50 steps `10:35:5`; video to stereo at 100 steps `30:80:10`. The last must be at most steps − 2. An earlier branch shares less of the left eye's layout. |
+| max_disparity_px | 0–512 (32) | Disparity of the nearest surface, in output pixels; the farthest gets 0. | Paper: 32 px at 480–832 px wide. Higher = stronger depth effect and more disocclusion. A latent cell is 8 px on Wan, SDXL and Flux and 32 px on LTX-2, so small values may not move a cell. |
+| padding | 0–8 (1) | Cells to the right of every hole also taken from the right eye at refreshes. | Hides seams at hole edges. Paper: 1. |
+| invert_iters | 1–8 (2) | Video to stereo: fixed-point iterations per inversion step. | Paper: 2 on Wan, 3 on LTX-2.3. More = a closer inversion, one more model call each. |
+| depth_mode | multiview windows (paper) / mono per frame | How Depth Anything 3 sees the video. | Multiview keeps the depth consistent over time. Mono is cheaper. |
+| depth_resolution | 140–2520 (504) | Depth Anything 3 processing size. | Paper: 504. |
+| da3_model | DA3_MODEL (optional) | From the native Load DA3 Model node. | Paper: DA3-Large. Cross-frame fill needs Small or Base, which give camera poses. |
+| depth_image | IMAGE (optional) | Instead of Depth Anything 3: a fixed depth map or depth video, brighter = nearer. | — |
+| cross_frame_fill | on / off (off) | GeoSVS: fill disocclusions from other frames that saw the background. Video only. | On = less invented background in moving shots. |
+| anchor_strength | 0–2 (0.5) | GeoSVS anchor fusion: weight of the fill inside the holes, times the noise level. | Paper: 0.5. Higher follows the fill more closely. Only with cross_frame_fill. |
+| dla_rho | 0–1 (0) | GeoSVS Dual-Path Latent Alignment strength. | Paper: 0.2–0.6. 0 = off; above 0 costs one more model call per right-eye step. |
+| neighbor_frames | 1–64 (8) | Frames before and after searched by the cross-frame fill. | More finds more background and takes longer. |
+| **outputs** | left, right, holes, report | The two latents, the disocclusion mask of the last shift (latent size), and a text report. | Decode both, then use Stereo Pair Compose. |
+
+---------------------
+
+#### Stereo Pair Compose
+
+<!--zld-tags--><img alt="NEW" src="https://img.shields.io/badge/NEW-2ea043?style=flat-square"> <img alt="ZLD original" src="https://img.shields.io/badge/ZLD-original-7b3fe4?style=flat-square"> <img alt="node v1.0.0" src="https://img.shields.io/badge/node%20version-1.0.0-57606a?style=flat-square"><!--/zld-tags-->
+
+**Example workflow:** [stereo-branch-sampler.json](https://github.com/Z-L-D/comfyui-zld/blob/main/example_workflows/stereo-branch-sampler.json)
+
+<!--zld-tags-->Added in pack 1.3.0.<!--/zld-tags-->
+
+| Parameter | Range (default) | What it controls | Raising / lowering, on / off |
+|---|---|---|---|
+| left, right | IMAGE | The decoded eyes (same size and frame count). | — |
+| layout | side by side / side by side (half width) / cross-eyed / top bottom / anaglyph red-cyan / anaglyph Dubois red-cyan (side by side) | Full-width SBS for VR players, half-width SBS for 3D TVs, cross-eyed (right eye on the left), over-under, or red-cyan anaglyph (plain, or Dubois' matrices with less ghosting). | — |
+| **outputs** | IMAGE | The combined frames. | — |
 
 ---------------------
 
@@ -3330,7 +3864,9 @@ Differences from the reference scripts: the STFT runs at the clip's own sample r
 
 <!--zld-tags--><img alt="node v1.0.0" src="https://img.shields.io/badge/node%20version-1.0.0-57606a?style=flat-square"><!--/zld-tags-->
 
-**Example workflow:** [spectrogram-bridge.json](https://github.com/Z-L-D/comfyui-zld/blob/main/example_workflows/spectrogram-bridge.json) <!--zld-tags-->Added in pack 1.0.0.<!--/zld-tags-->
+**Example workflow:** [spectrogram-bridge.json](https://github.com/Z-L-D/comfyui-zld/blob/main/example_workflows/spectrogram-bridge.json)
+
+<!--zld-tags-->Added in pack 1.0.0.<!--/zld-tags-->
 
 | Parameter | Range (default) | What it controls | Raising / lowering, on / off |
 |---|---|---|---|
@@ -3348,7 +3884,9 @@ Differences from the reference scripts: the STFT runs at the clip's own sample r
 
 <!--zld-tags--><img alt="node v1.0.0" src="https://img.shields.io/badge/node%20version-1.0.0-57606a?style=flat-square"><!--/zld-tags-->
 
-**Example workflow:** [spectrogram-bridge.json](https://github.com/Z-L-D/comfyui-zld/blob/main/example_workflows/spectrogram-bridge.json) <!--zld-tags-->Added in pack 1.0.0.<!--/zld-tags-->
+**Example workflow:** [spectrogram-bridge.json](https://github.com/Z-L-D/comfyui-zld/blob/main/example_workflows/spectrogram-bridge.json)
+
+<!--zld-tags-->Added in pack 1.0.0.<!--/zld-tags-->
 
 | Parameter | Range (default) | What it controls | Raising / lowering, on / off |
 |---|---|---|---|
@@ -3363,7 +3901,9 @@ Differences from the reference scripts: the STFT runs at the clip's own sample r
 
 <!--zld-tags--><img alt="node v1.0.0" src="https://img.shields.io/badge/node%20version-1.0.0-57606a?style=flat-square"><!--/zld-tags-->
 
-**Example workflow:** [spectrogram-bridge.json](https://github.com/Z-L-D/comfyui-zld/blob/main/example_workflows/spectrogram-bridge.json) <!--zld-tags-->Added in pack 1.0.0.<!--/zld-tags-->
+**Example workflow:** [spectrogram-bridge.json](https://github.com/Z-L-D/comfyui-zld/blob/main/example_workflows/spectrogram-bridge.json)
+
+<!--zld-tags-->Added in pack 1.0.0.<!--/zld-tags-->
 
 | Parameter | Range (default) | What it controls | Raising / lowering, on / off |
 |---|---|---|---|
@@ -3381,7 +3921,9 @@ Differences from the reference scripts: the STFT runs at the clip's own sample r
 
 <!--zld-tags--><img alt="node v1.0.0" src="https://img.shields.io/badge/node%20version-1.0.0-57606a?style=flat-square"><!--/zld-tags-->
 
-**Example workflow:** [spectrogram-bridge.json](https://github.com/Z-L-D/comfyui-zld/blob/main/example_workflows/spectrogram-bridge.json) <!--zld-tags-->Added in pack 1.0.0.<!--/zld-tags-->
+**Example workflow:** [spectrogram-bridge.json](https://github.com/Z-L-D/comfyui-zld/blob/main/example_workflows/spectrogram-bridge.json)
+
+<!--zld-tags-->Added in pack 1.0.0.<!--/zld-tags-->
 
 | Parameter | Range (default) | What it controls | Raising / lowering, on / off |
 |---|---|---|---|
@@ -3392,6 +3934,94 @@ Differences from the reference scripts: the STFT runs at the clip's own sample r
 | high_band | drop / residual / extend (extend) | Above f_max: extend keeps the original (scaled by the top-row gain in mask mode). drop removes it. residual behaves like extend here. | — |
 | gain_max | 0.1–10 (1.0, optional) | mask: cap on the gain. | Above 1, the edit can make cells louder. |
 | griffin_lim_iters | 1–500 (32, optional) | Griffin-Lim iterations. | More iterations give a cleaner phase and take longer. |
+
+---------------------
+
+### Lead sheets for YuE 2 and ACE-Step
+
+`ZLD/audio`. A lead sheet is a song's vocal melody with its chord symbols and the words on the notes. [Audio-to-lead-sheet](https://arxiv.org/abs/2612.28192) transcribes a recording into one, in a Humdrum **kern format; its transcription model is not public. These nodes read lead sheets and turn them into what YuE 2 and ACE-Step take. **Lead Sheet From Kern** reads the paper's format. **Lead Sheet From ABC + Lyrics** reads an ABC score, for example from the native **SheetSage 2 Audio to ABC** node, and lays your lyrics on its melody one syllable per note. Together with SheetSage that turns a recording and its words into a lead sheet.
+
+**Lead Sheet To ABC** writes the score in the same layout as ComfyUI's SheetSage 2 writer, the layout YuE 2 Generate Music and ACE Music Flash read as their score: a Vocal and an Ins voice, chord symbols on the Vocal voice, four-bar groups, and empty bars as `Z`. Notes are spelled and split by the same native routines. **Lead Sheet To Music Prompt** gives the lyrics as lines with `[section]` tags, plus BPM, duration, time signature and key, in the values **TextEncodeAceStepAudio1.5** takes. Link timesignature and keyscale to its dropdowns.
+
+Church modes map to the major or minor key with the same signature, since the score vocabulary has only those two. Chords outside it are reduced to the nearest one it has (add9 → major, maj9 → maj7), and the report counts them. Checks: all 100 lead sheets of the paper's evaluation set go to ABC and back with every note's pitch, onset and length and every chord unchanged; a score from the native SheetSage 2 writer reads back with its melody, chords and section labels.
+
+<img src="docs/diagrams/lead-sheets.svg" alt="Lead sheets wiring diagram" width="100%">
+
+**Example workflow:** [lead-sheets.json](https://github.com/Z-L-D/comfyui-zld/blob/main/example_workflows/lead-sheets.json)
+
+---------------------
+
+#### Lead Sheet From Kern
+
+<!--zld-tags--><img alt="NEW" src="https://img.shields.io/badge/NEW-2ea043?style=flat-square"> <img alt="ZLD original" src="https://img.shields.io/badge/ZLD-original-7b3fe4?style=flat-square"> <img alt="node v1.0.0" src="https://img.shields.io/badge/node%20version-1.0.0-57606a?style=flat-square"><!--/zld-tags-->
+
+**Example workflow:** [lead-sheets.json](https://github.com/Z-L-D/comfyui-zld/blob/main/example_workflows/lead-sheets.json)
+
+<!--zld-tags-->Added in pack 1.3.0.<!--/zld-tags-->
+
+| Parameter | Range (default) | What it controls | Raising / lowering, on / off |
+|---|---|---|---|
+| kern | text | A Humdrum lead sheet: one `**kern` melody spine, optional `**cdata` chords (`D:maj`, `B:min7`) and `**text` syllables (`jour-` / `-ney`, `my_` for a held word). | — |
+| file | text (empty, optional) | Instead of the text box: a `.krn` file inside ComfyUI's input folder. | — |
+| bpm | 0–400 (0, optional) | Tempo in quarter notes per minute. | 0 = the file's tempo, or 120. |
+| **outputs** | lead_sheet, report | The lead sheet, and bars, key, notes, chords and syllables read. | — |
+
+---------------------
+
+#### Lead Sheet From ABC + Lyrics
+
+<!--zld-tags--><img alt="NEW" src="https://img.shields.io/badge/NEW-2ea043?style=flat-square"> <img alt="ZLD original" src="https://img.shields.io/badge/ZLD-original-7b3fe4?style=flat-square"> <img alt="node v1.0.0" src="https://img.shields.io/badge/node%20version-1.0.0-57606a?style=flat-square"><!--/zld-tags-->
+
+**Example workflow:** [lead-sheets.json](https://github.com/Z-L-D/comfyui-zld/blob/main/example_workflows/lead-sheets.json)
+
+<!--zld-tags-->Added in pack 1.3.0.<!--/zld-tags-->
+
+| Parameter | Range (default) | What it controls | Raising / lowering, on / off |
+|---|---|---|---|
+| abc | text | An ABC score, e.g. from SheetSage 2 Audio to ABC (mode `full` keeps the chords) or YuE 2 Generate ABC. | — |
+| lyrics | text | Words for the melody, one syllable per sung note in order. Split words with hyphens (`jour-ney`); a lone `_` holds the last syllable over one more note; a line like `[chorus]` starts a section. | Empty = the score's own `w:` lines, if any. The report says when syllables and notes don't match. |
+| voice | text (Vocal, optional) | Which voice is the melody. | SheetSage writes `Vocal` and `Ins`. Falls back to the first voice. |
+| bpm | 0–400 (0, optional) | Tempo. | 0 = the score's `Q:`, or 120. |
+| **outputs** | lead_sheet, report | — | — |
+
+---------------------
+
+#### Lead Sheet To ABC (YuE / ACE)
+
+<!--zld-tags--><img alt="NEW" src="https://img.shields.io/badge/NEW-2ea043?style=flat-square"> <img alt="ZLD original" src="https://img.shields.io/badge/ZLD-original-7b3fe4?style=flat-square"> <img alt="node v1.0.0" src="https://img.shields.io/badge/node%20version-1.0.0-57606a?style=flat-square"><!--/zld-tags-->
+
+**Example workflow:** [lead-sheets.json](https://github.com/Z-L-D/comfyui-zld/blob/main/example_workflows/lead-sheets.json)
+
+<!--zld-tags-->Added in pack 1.3.0.<!--/zld-tags-->
+
+| Parameter | Range (default) | What it controls | Raising / lowering, on / off |
+|---|---|---|---|
+| lead_sheet | LEAD_SHEET | — | — |
+| ins_voice | rests / melody (rests) | The score's second (instrument) voice. | Rests = a sung lead sheet; melody = the instrument doubles the vocal line. |
+| group_bars | 1–16 (4) | Bars per line before the voices alternate. | SheetSage writes 4. |
+| lyric_lines | on / off (off) | Add `w:` lines with the syllables under the melody. | The models' training scores have none, so leave it off for YuE 2 and ACE (they take the lyrics separately). |
+| title | text (empty, optional) | The `T:` field. | — |
+| **outputs** | abc | Connect to YuE 2 Generate Music or ACE Music Flash `abc`. | — |
+
+---------------------
+
+#### Lead Sheet To Music Prompt
+
+<!--zld-tags--><img alt="NEW" src="https://img.shields.io/badge/NEW-2ea043?style=flat-square"> <img alt="ZLD original" src="https://img.shields.io/badge/ZLD-original-7b3fe4?style=flat-square"> <img alt="node v1.0.0" src="https://img.shields.io/badge/node%20version-1.0.0-57606a?style=flat-square"><!--/zld-tags-->
+
+**Example workflow:** [lead-sheets.json](https://github.com/Z-L-D/comfyui-zld/blob/main/example_workflows/lead-sheets.json)
+
+<!--zld-tags-->Added in pack 1.3.0.<!--/zld-tags-->
+
+| Parameter | Range (default) | What it controls | Raising / lowering, on / off |
+|---|---|---|---|
+| lead_sheet | LEAD_SHEET | — | — |
+| bpm | 0–300 (0) | Tempo written to the prompt. | 0 = the lead sheet's tempo, or 120. |
+| phrase_rest | 0–8 (0.5) | A rest at least this long, in quarter notes, ends a lyric line. | 0.5 = an eighth rest. Higher = longer lines. |
+| default_section | text (verse) | Tag put before the first line when the lead sheet has no sections. | Empty = none. |
+| max_words | 1–64 (12, optional) | Longest lyric line, in words. | — |
+| tail_seconds | 0–120 (0, optional) | Seconds added to the duration (an outro). | — |
+| **outputs** | lyrics, bpm, duration, timesignature, keyscale, report | The lyrics with section tags (YuE 2, ACE-Step 1.5, ACE Music Flash), and the ACE-Step 1.5 fields. | Meters other than 2, 3, 4 and 6 beats are mapped to the nearest and the report says so. |
 
 ---------------------
 
@@ -3578,7 +4208,7 @@ The `report` output (also printed to the console) lists, per step and per stream
 
 ### Loop Blocks (Hidden-State Refinement)
 
-<!--zld-tags--><img alt="node v1.1.0" src="https://img.shields.io/badge/node%20version-1.1.0-57606a?style=flat-square"><details><summary>Update history</summary><ul><li><b>1.1.0</b> (2026-12-16): Optional <code>token_budget</code> and <code>complexity</code> (compressed loops after the first dense loop, from C-Looped-DiTs) and <code>carry</code> / <code>carry_loops</code> (start each step's loop where the last one ended, from Don't Restart the Loop). Defaults match 1.0.0.</li></ul></details><!--/zld-tags-->
+<!--zld-tags--><img alt="node v1.2.0" src="https://img.shields.io/badge/node%20version-1.2.0-57606a?style=flat-square"><details><summary>Update history</summary><ul><li><b>1.2.0</b> (2026-12-18): Accepts a per-step loop depth and step-skip schedule from OptLoop Schedule, and per-call depth from LoopHR Sampler. Defaults unchanged.</li><li><b>1.1.0</b> (2026-12-16): Optional <code>token_budget</code> and <code>complexity</code> (compressed loops after the first dense loop, from C-Looped-DiTs) and <code>carry</code> / <code>carry_loops</code> (start each step's loop where the last one ended, from Don't Restart the Loop). Defaults match 1.0.0.</li></ul></details><!--/zld-tags-->
 
 `ZLD/model_patches`. Runs some of the model's transformer blocks several times per step, with small updates, so the hidden state is refined without any training. This follows [Training-Free Hidden-State Refinement](https://arxiv.org/abs/2608.29160): with K loops and strength λ, a block's output becomes z ← z + (λ/K)(block(z) − z), applied K times. With K = 1 and λ = 1 that is the normal block. The paper finds the gain comes from the middle-to-late blocks on the early steps, where layout and structure form. <!--zld-tags-->Added before pack 1.0.0.<!--/zld-tags-->
 
@@ -3601,6 +4231,8 @@ The `report` output (also printed to the console) lists, per step and per stream
 Works on MOSS, Qwen-Image 2.1, LTX-2, H3, ACE-Step XL and YuE 2. The paper saw no gain on FLUX.2 or PixArt, so test it on your model before keeping it in a workflow.
 
 **Token budget.** The paper merges regions with small trained modules. Here they are plain averages, and the paper's skip connection is kept: each token ends as its first-loop value plus its region's change over the later loops. A region takes the position encoding of its centre token. The budget works on blocks with one token stream (FLUX, Krea 2, MOSS, Wan, Qwen-Image 2.1, ACE-Step). On the joint audio-video blocks of LTX-2 and H3 it switches itself off and every token loops. When the image grid can't be found in the sequence, it keeps the most-changed tokens and leaves the rest at their first-loop value.
+
+**Per-step depth.** [OptLoop Schedule](#optloop-calibrate--optloop-schedule) can attach a schedule that sets the number of loops step by step, or skips a step and reuses the last velocity, and [LoopHR Sampler](#loophr-sampler) gives more loops to the image windows still changing most. Both act through this node; without them it behaves as before.
 
 **Carry.** The paper tests the carry on models trained with cold starts, as here. Its adaptive rule is for masked text models; ours is a stand-in that weighs each token by how much its input moved since the last step. The carry keeps one block input and one loop change per looped block in memory, which adds up on long videos.
 
@@ -3753,6 +4385,47 @@ GaMEnhancer trains its motion module and Gaussian heads; this version uses no tr
 
 ---------------------
 
+### OptLoop Calibrate / OptLoop Schedule
+
+<!--zld-tags--><img alt="NEW" src="https://img.shields.io/badge/NEW-2ea043?style=flat-square"> <img alt="node v1.0.0" src="https://img.shields.io/badge/node%20version-1.0.0-57606a?style=flat-square"><!--/zld-tags-->
+
+`ZLD/sampling/samplers` and `ZLD/model_patches`. Chooses, for every step, how many loops **Loop Blocks** runs, or whether the step skips the model and reuses the last velocity, for a time budget, after [OptLoop](https://arxiv.org/abs/2612.28420). **OptLoop Calibrate** is an Euler sampler for a Loop Blocks model. At every step it runs each loop depth once, times it, and records how far each depth's velocity is from the full depth's, and how far reusing an earlier step's velocity would be. A few prompts are enough (the paper uses 12), and runs with the same settings accumulate in `output/zld_optloop/<name>.json`. **OptLoop Schedule** then finds the plan with the lowest total error that fits the budget, with an exact dynamic program over those tables, and applies it to the Loop Blocks model. Use the same step count as the calibration. <!--zld-tags-->Added in pack 1.3.0.<!--/zld-tags-->
+
+A model trained with loops reads every depth from one pass. Loop Blocks loops a normal model, so here each depth is a separate forward and calibration costs one model call per depth per step. That only affects calibration time. Checks: the dynamic program matches a brute-force search; the calibration run equals a plain full-depth Euler run; an all-full-depth schedule equals the plain run.
+
+<img src="docs/diagrams/optloop-calibrate.svg" alt="OptLoop Calibrate wiring diagram" width="100%">
+
+**Example workflow:** [optloop-calibrate.json](https://github.com/Z-L-D/comfyui-zld/blob/main/example_workflows/optloop-calibrate.json)
+
+| Parameter | Range (default) | What it controls | Raising / lowering, on / off |
+|---|---|---|---|
+| profile_name | text (my_model_loops) | Error tables and timings, `output/zld_optloop/<name>.json`. | One per model, Loop Blocks setting and step count. |
+| k_train | text (1,2,3,4) | Loop depths the schedule may use. The largest is the full depth. | Use the Loop Blocks node's own `loops` as the largest. |
+| max_skip_run | 1–100 (10) | Longest run of skipped steps the schedule may use. | Paper: up to 35 of 100 steps. |
+| **outputs** | SAMPLER | Use with SamplerCustomAdvanced for the calibration runs. | — |
+
+---------------------
+
+#### OptLoop Schedule
+
+<!--zld-tags--><img alt="NEW" src="https://img.shields.io/badge/NEW-2ea043?style=flat-square"> <img alt="node v1.0.0" src="https://img.shields.io/badge/node%20version-1.0.0-57606a?style=flat-square"><!--/zld-tags-->
+
+<img src="docs/diagrams/optloop-schedule.svg" alt="OptLoop Schedule wiring diagram" width="100%">
+
+**Example workflow:** [optloop-schedule.json](https://github.com/Z-L-D/comfyui-zld/blob/main/example_workflows/optloop-schedule.json)
+
+<!--zld-tags-->Added in pack 1.3.0.<!--/zld-tags-->
+
+| Parameter | Range (default) | What it controls | Raising / lowering, on / off |
+|---|---|---|---|
+| model | MODEL | The Loop Blocks model the calibration was recorded with. | — |
+| profile_name | text (my_model_loops) | The calibration file. | — |
+| latency_budget | 0.01–1 (0.5) | Share of the full-depth run's time to spend. | Paper: skipping steps wins at moderate budgets; mixing depths helps at tight ones. |
+| allow_skip | on / off (on) | Allow skipped steps (velocity reuse). | Off = depths only. |
+| **outputs** | model, report | The model with the schedule attached, and the chosen depth per step. | — |
+
+---------------------
+
 ## LTX Cinema Workflows
 
 Four complete LTX-2 text-to-video workflows, in [example_workflows/](example_workflows): [high](https://github.com/Z-L-D/comfyui-zld/blob/main/example_workflows/ltx-cinema-t2v-v1-hq.json), [medium](https://github.com/Z-L-D/comfyui-zld/blob/main/example_workflows/ltx-cinema-t2v-v1-mq.json), [low](https://github.com/Z-L-D/comfyui-zld/blob/main/example_workflows/ltx-cinema-t2v-v1-lq.json) and [fast](https://github.com/Z-L-D/comfyui-zld/blob/main/example_workflows/ltx-cinema-t2v-v1-fast.json). Besides this pack they use ComfyUI-LTXVideo, KJNodes (Set/Get) and Impact Pack.
@@ -3866,6 +4539,22 @@ Fifteen nodes take an optional `log_tag`: Speed Timer, Speed Error Probe, AGPR L
 | Reference K/V guidance with latent look-ahead | Lei et al., 2026 | [2612.19179](https://arxiv.org/abs/2612.19179) |
 | Spectral Tracing for Fast Diffusion | Chi, Chao et al., 2026 | [2612.12113](https://arxiv.org/abs/2612.12113) |
 | SPEED (DCT noise expansion used by Spectral Tracing) | 2026 | [2605.18736](https://arxiv.org/abs/2605.18736) · [code](https://github.com/howardhx/speed) |
+| Draft the Gap: Faster Diffusion Sampling by Predicting the Response to Noise | Xiong, Wu, Liu et al., 2026 | [2612.26392](https://arxiv.org/abs/2612.26392) |
+| Timing Is Not Enough: Mitigating Concurrent Action Omission in Video Generation (CoRAct) | Park, Lee et al., 2026 | [2612.26978](https://arxiv.org/abs/2612.26978) |
+| WorldMax: Agentic Long Video Generation from a Code World | Ding, Zhang et al., 2026 | [2612.25832](https://arxiv.org/abs/2612.25832) |
+| AuraWorld: An Agent Harness for Self-Evolving Code to World | Zhao, Tian et al., 2026 | [2612.26709](https://arxiv.org/abs/2612.26709) |
+| Agentic Programming of Articulated Motion for Video Authoring and Editing | Jones, Hu et al., 2026 | [2612.25288](https://arxiv.org/abs/2612.25288) |
+| H3 Latent Steer (write-up; idea re-implemented, no code used) | randallvollen-boop, 2026 | [repo](https://github.com/randallvollen-boop/h3-latent-steer) |
+| ObsSplat (space-time video upscaling) | LatrixLabs, 2026 | [code](https://github.com/latrixlabs/obs-splat) |
+| StereoGraft: Training-Free Text-To-Stereo Video Generation Via Stereo Branching | Ben David, Issachar, Levy, Lischinski, 2026 | [2612.29130](https://arxiv.org/abs/2612.29130) · [code](https://github.com/IsraelBenDavid/StereoGraft) |
+| Seeing Around Occlusions: Steering Video Diffusion with Geometric Anchors for Training-Free Stereo Video Synthesis (GeoSVS) | Jiang, Li, Chen, 2026 | [2612.28176](https://arxiv.org/abs/2612.28176) |
+| PACE: Phase-Dispersion-Aware Cache Scheduling for Accelerating Diffusion Models | Du, Hou et al., ICLR 2027 | [2612.29356](https://arxiv.org/abs/2612.29356) |
+| DARC: Accelerating Video World Models at the Edge via Defect-Adaptive Reanchoring | Nawaz, Khan et al., 2026 | [2612.29444](https://arxiv.org/abs/2612.29444) · [code](https://github.com/umair1221/DARC) |
+| MICA: Multi-resolution Inference via Curvature-adaptive Scheduling and Entropy-aware Attention | Liu, Zhao et al., 2026 | [2612.27995](https://arxiv.org/abs/2612.27995) |
+| The Jacobian Energy Deficit in Generative Modeling | Preechakul, Diaz Chao et al., 2026 | [2612.27729](https://arxiv.org/abs/2612.27729) |
+| LoopHR: Efficient High-Resolution Image Generation via Detail-Aware Loop Allocation | Liu, Zhang et al., 2026 | [2612.09152](https://arxiv.org/abs/2612.09152) · [code](https://github.com/YeyingLab/LoopHR) |
+| OptLoop: Joint Step-and-Loop Allocation for Looped Diffusion Transformers | Li, Yang et al., 2026 | [2612.28420](https://arxiv.org/abs/2612.28420) |
+| Complete Audio-to-Lead-Sheet Transcription (SheetSage-A2LS dataset) | D'Hooge, Cummins et al., 2026 | [2612.28192](https://arxiv.org/abs/2612.28192) · [data](https://github.com/Multimodal-Music-Research-Lab/Audio-to-Lead-Sheet-Transcription) |
 
 ---
 

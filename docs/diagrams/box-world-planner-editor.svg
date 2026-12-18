@@ -1,0 +1,153 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1500 860" width="1500" height="860" role="img" aria-label="Box World Planner editor">
+<title>Box World Planner: the 3D editor (outliner, viewport, box properties, timeline)</title>
+<rect width="1500" height="860" fill="#1b1d22"/>
+<defs><clipPath id="vp"><rect x="230.0" y="42.0" width="1000.0" height="748.0"/></clipPath></defs>
+<g clip-path="url(#vp)"><rect x="230.0" y="42.0" width="1000.0" height="748.0" fill="#cfd8e3"/>
+<path d="M-2029.6 338.1L936.0 86.7M-2029.6 338.1L-2216888.3 383027.5M-2103.5 350.9L945.3 87.8M-1932.4 329.9L-2162730.0 383027.5M-2182.9 364.6L954.7 88.9M-1839.6 322.0L-2108571.6 383027.5M-2268.3 379.4L964.3 90.0M-1750.9 314.5L-2054413.3 383027.5M-2360.6 395.3L974.2 91.2M-1666.0 307.3L-2000255.0 383027.5M-2460.5 412.6L984.2 92.4M-1584.6 300.4L-1946096.6 383027.5M-2569.2 431.3L994.5 93.7M-1506.6 293.8L-1891938.3 383027.5M-2687.6 451.8L1005.0 94.9M-1431.8 287.4L-1837779.9 383027.5M-2817.3 474.2L1015.8 96.2M-1359.9 281.3L-1783621.6 383027.5M-2960.0 498.9L1026.8 97.5M-1290.9 275.5L-1729463.3 383027.5M-3117.6 526.1L1038.0 98.9M-1224.4 269.8L-1675304.9 383027.5M-3292.6 556.4L1049.5 100.2M-1160.5 264.4L-1621146.6 383027.5M-3488.2 590.1L1061.2 101.7M-1098.9 259.2L-1566988.3 383027.5M-3708.2 628.1L1073.3 103.1M-1039.5 254.2L-1512829.9 383027.5M-3957.3 671.2L1085.6 104.6M-982.2 249.3L-1458671.6 383027.5M-4241.9 720.4L1098.3 106.1M-926.9 244.6L-1404513.2 383027.5M-4570.1 777.1L1111.2 107.6M-873.5 240.1L-1350354.9 383027.5M-4952.7 843.2L1124.5 109.2M-821.9 235.7L-1296196.6 383027.5M-5404.5 921.2L1138.1 110.8M-772.0 231.5L-1242038.2 383027.5M-5946.1 1014.8L1152.0 112.5M-723.7 227.4L-1187879.9 383027.5M-6607.3 1129.1L1166.3 114.2M-677.0 223.4L-1133721.5 383027.5M-7432.6 1271.7L1181.0 116.0M-631.7 219.6L-1079563.2 383027.5M-8491.6 1454.6L1196.0 117.8M-587.9 215.9L-1025404.9 383027.5M-9900.2 1698.0L1211.5 119.6M-545.4 212.3L-971246.5 383027.5M-11865.6 2037.6L1227.4 121.5M-504.1 208.8L-917088.2 383027.5M-14799.3 2544.5L1243.7 123.5M-464.1 205.4L-862929.9 383027.5M-19650.7 3382.7L1260.5 125.5M-425.3 202.1L-808771.5 383027.5M-29212.9 5034.9L1277.8 127.6M-387.6 198.9L-754613.2 383027.5M-56823.8 9805.6L1295.5 129.7M-350.9 195.8L-700454.8 383027.5M-1010714.7 174621.5L1313.8 131.9M-315.3 192.8L-646296.5 383027.5M-2140293.0 383027.5L1332.6 134.1M-280.6 189.8L-592138.2 383027.5M-2061130.0 383027.5L1352.0 136.5M-246.9 187.0L-537979.8 383027.5M-1981967.0 383027.5L1372.0 138.9M-214.1 184.2L-483821.5 383027.5M-1902803.9 383027.5L1392.6 141.3M-182.2 181.5L-429663.1 383027.5M-1823640.9 383027.5L1413.8 143.9M-151.1 178.8L-375504.8 383027.5M-1744477.9 383027.5L1435.8 146.5M-120.8 176.3L-321346.5 383027.5M-1665314.9 383027.5L1458.4 149.2M-91.3 173.8L-267188.1 383027.5M-1586151.8 383027.5L1481.8 152.0M-62.5 171.3L-213029.8 383027.5M-1506988.8 383027.5L1506.0 154.9M-34.5 168.9L-158871.5 383027.5M-1427825.8 383027.5L1531.0 157.9M-7.1 166.6L-104713.1 383027.5M-1348662.8 383027.5L1556.8 161.0M19.6 164.4L-50554.8 383027.5M-1269499.7 383027.5L1583.6 164.2M45.7 162.2L3603.6 383027.5M-1190336.7 383027.5L1611.4 167.5M71.1 160.0L57761.9 383027.5M-1111173.7 383027.5L1640.2 171.0M96.0 157.9L111920.2 383027.5M-1032010.7 383027.5L1670.0 174.5M120.3 155.8L166078.6 383027.5M-952847.7 383027.5L1701.0 178.3M144.0 153.8L220236.9 383027.5M-873684.6 383027.5L1733.2 182.1M167.2 151.8L274395.3 383027.5M-794521.6 383027.5L1766.7 186.1M189.9 149.9L328553.6 383027.5M-715358.6 383027.5L1801.5 190.3M212.0 148.0L382711.9 383027.5M-636195.6 383027.5L1837.7 194.6M233.7 146.2L436870.3 383027.5M-557032.5 383027.5L1875.5 199.2M254.9 144.4L491028.6 383027.5M-477869.5 383027.5L1914.9 203.9M275.7 142.6L545186.9 383027.5M-398706.5 383027.5L1956.1 208.8M296.0 140.9L599345.3 383027.5M-319543.5 383027.5L1999.1 213.9M315.9 139.2L653503.6 383027.5M-240380.4 383027.5L2044.0 219.3M335.4 137.6L707662.0 383027.5M-161217.4 383027.5L2091.1 225.0M354.5 136.0L761820.3 383027.5M-82054.4 383027.5L2140.5 230.9M373.2 134.4L815978.6 383027.5M-2891.4 383027.5L2192.3 237.1M391.5 132.8L870137.0 383027.5M76271.7 383027.5L2246.7 243.6M409.5 131.3L924295.3 383027.5M155434.7 383027.5L2304.0 250.5M427.1 129.8L978453.7 383027.5M234597.7 383027.5L2364.3 257.7M444.3 128.3L1032612.0 383027.5M313760.7 383027.5L2427.9 265.3M461.2 126.9L1086770.3 383027.5M392923.8 383027.5L2495.1 273.3M477.8 125.5L1140928.7 383027.5M472086.8 383027.5L2566.2 281.9M494.1 124.1L1195087.0 383027.5M551249.8 383027.5L2641.5 290.9M510.1 122.8L1249245.3 383027.5M630412.8 383027.5L2721.5 300.5M525.8 121.4L1303403.7 383027.5M709575.8 383027.5L2806.6 310.6M541.2 120.1L1357562.0 383027.5M788738.9 383027.5L2897.3 321.5M556.3 118.9L1411720.4 383027.5M867901.9 383027.5L2994.1 333.1M571.1 117.6L1465878.7 383027.5M947064.9 383027.5L3097.7 345.5M585.7 116.4L1520037.0 383027.5M1026227.9 383027.5L3208.8 358.8M600.0 115.1L1574195.4 383027.5M1105391.0 383027.5L3328.4 373.1M614.1 114.0L1628353.7 383027.5M1184554.0 383027.5L3457.3 388.6M627.9 112.8L1682512.1 383027.5M1263717.0 383027.5L3596.8 405.3M641.5 111.6L1736670.4 383027.5M1342880.0 383027.5L3748.1 423.4M654.8 110.5L1790828.7 383027.5M1422043.1 383027.5L3913.0 443.1M667.9 109.4L1844987.1 383027.5M1501206.1 383027.5L4093.1 464.7M680.8 108.3L1899145.4 383027.5M1580369.1 383027.5L4290.9 488.4M693.5 107.2L1953303.7 383027.5M1659532.1 383027.5L4509.0 514.5M706.0 106.2L2007462.1 383027.5M1738695.2 383027.5L4750.7 543.4M718.2 105.1L2061620.4 383027.5M1817858.2 383027.5L5020.1 575.7M730.3 104.1L2115778.8 383027.5M1897021.2 383027.5L5322.2 611.9M742.2 103.1L2169937.1 383027.5M1976184.2 383027.5L5663.3 652.7M753.9 102.1L2224095.4 383027.5M2055347.3 383027.5L6051.5 699.2M765.3 101.1L2278253.8 383027.5M2134510.3 383027.5L6497.4 752.6M776.7 100.2L2332412.1 383027.5M2213673.3 383027.5L7014.8 814.5M787.8 99.2L2386570.5 383027.5M2292836.3 383027.5L7622.3 887.3M798.7 98.3L2440728.8 383027.5M2371999.3 383027.5L8345.9 973.9M809.5 97.4L2494887.1 383027.5M2451162.4 383027.5L9222.3 1078.9M820.2 96.5L2549045.5 383027.5M2530325.4 383027.5L10305.5 1208.6M830.6 95.6L2603203.8 383027.5M2609488.4 383027.5L11678.6 1373.0M840.9 94.7L2657362.1 383027.5M2688651.4 383027.5L13475.9 1588.2M851.1 93.9L2711520.5 383027.5M2767814.5 383027.5L15930.0 1882.1M861.1 93.0L2765678.8 383027.5M2846977.5 383027.5L19481.3 2307.3M870.9 92.2L2819837.2 383027.5M2926140.5 383027.5L25077.5 2977.4M880.6 91.4L2873995.5 383027.5M3005303.5 383027.5L35199.0 4189.4M890.2 90.5L2928153.8 383027.5M3084466.6 383027.5L59060.4 7046.7M899.6 89.7L2982312.2 383027.5M3163629.6 383027.5L183752.5 21977.7M908.9 89.0L3036470.5 383027.5M918.1 88.2L3090628.9 383027.5M927.1 87.4L3144787.2 383027.5M936.0 86.7L3198945.5 383027.5" stroke="#9aa5b1" stroke-opacity="0.35" stroke-width="1" fill="none"/>
+<path d="M1049.9 764.6L1875.5 199.2" stroke="#d03030" stroke-opacity="1" stroke-width="1" fill="none"/>
+<path d="M1049.9 764.6L254.9 144.4" stroke="#30a030" stroke-opacity="1" stroke-width="1" fill="none"/>
+<path d="M1049.9 764.6L-557032.5 383027.5" stroke="#e8a0a0" stroke-opacity="1" stroke-width="1" fill="none"/>
+<path d="M1049.9 764.6L491028.6 383027.5" stroke="#a0d0a0" stroke-opacity="1" stroke-width="1" fill="none"/>
+<polygon points="423.9,216.2 512.1,271.1 791.2,222.8 669.9,183.4" fill="#959087" fill-opacity="0.92" stroke="#111" stroke-width="1" stroke-linejoin="round"/>
+<polygon points="454.3,421.8 538.2,512.2 512.1,271.1 423.9,216.2" fill="#747069" fill-opacity="0.92" stroke="#111" stroke-width="1" stroke-linejoin="round"/>
+<polygon points="512.1,271.1 538.2,512.2 785.0,433.0 791.2,222.8" fill="#837f76" fill-opacity="0.92" stroke="#111" stroke-width="1" stroke-linejoin="round"/>
+<polygon points="807.2,545.2 830.0,562.1 913.9,526.3 890.1,511.4" fill="#d0c7b7" fill-opacity="0.92" stroke="#111" stroke-width="1" stroke-linejoin="round"/>
+<polygon points="830.0,562.1 828.2,591.7 910.9,554.7 913.9,526.3" fill="#b7b0a2" fill-opacity="0.92" stroke="#111" stroke-width="1" stroke-linejoin="round"/>
+<polygon points="805.9,574.2 828.2,591.7 830.0,562.1 807.2,545.2" fill="#a39c8f" fill-opacity="0.92" stroke="#111" stroke-width="1" stroke-linejoin="round"/>
+<polygon points="789.8,585.1 805.3,597.7 810.4,485.1 793.7,474.2" fill="#2b4679" fill-opacity="0.92" stroke="#111" stroke-width="1" stroke-linejoin="round"/>
+<polygon points="810.4,485.1 805.3,597.7 833.0,585.4 839.7,474.4" fill="#304e86" fill-opacity="0.92" stroke="#111" stroke-width="1" stroke-linejoin="round"/>
+<polygon points="793.7,474.2 810.4,485.1 839.7,474.4 822.8,463.9" fill="#375896" fill-opacity="0.92" stroke="#111" stroke-width="1" stroke-linejoin="round"/>
+<path d="M1074.2 649.2L1073.9 648.4M1073.9 648.4L1073.5 647.6M1073.5 647.6L1073.2 646.8M1073.2 646.8L1072.8 646.0M1072.8 646.0L1072.5 645.3M1072.5 645.3L1072.1 644.5M1072.1 644.5L1071.8 643.7M1071.8 643.7L1071.4 643.0M1071.4 643.0L1071.1 642.2M1071.1 642.2L1070.8 641.4M1070.8 641.4L1070.4 640.7M1070.4 640.7L1070.1 639.9M1070.1 639.9L1069.7 639.1M1069.7 639.1L1069.4 638.4M1069.4 638.4L1069.1 637.6M1069.1 637.6L1068.7 636.9M1068.7 636.9L1068.4 636.1M1068.4 636.1L1068.0 635.4M1068.0 635.4L1067.7 634.6M1067.7 634.6L1067.4 633.9M1067.4 633.9L1067.0 633.1M1067.0 633.1L1066.7 632.4M1066.7 632.4L1066.4 631.6M1066.4 631.6L1066.0 630.9M1066.0 630.9L1065.7 630.2M1065.7 630.2L1065.4 629.4M1065.4 629.4L1065.0 628.7M1065.0 628.7L1064.7 628.0M1064.7 628.0L1064.4 627.2M1064.4 627.2L1064.1 626.5M1064.1 626.5L1063.7 625.8M1063.7 625.8L1063.4 625.0M1063.4 625.0L1063.1 624.3M1063.1 624.3L1062.7 623.6M1062.7 623.6L1062.4 622.9M1062.4 622.9L1062.1 622.1M1062.1 622.1L1061.8 621.4M1061.8 621.4L1061.5 620.7M1061.5 620.7L1061.1 620.0M1061.1 620.0L1060.8 619.3M1060.8 619.3L1060.5 618.6M1060.5 618.6L1060.2 617.8M1060.2 617.8L1059.9 617.1M1059.9 617.1L1059.5 616.4M1059.5 616.4L1059.2 615.7M1059.2 615.7L1058.9 615.0M1058.9 615.0L1058.6 614.3M1058.6 614.3L1058.3 613.6M1058.3 613.6L1058.0 612.9M1058.0 612.9L1057.6 612.2M1057.6 612.2L1057.3 611.5M1057.3 611.5L1057.0 610.8M1057.0 610.8L1056.7 610.1M1056.7 610.1L1056.4 609.4M1056.4 609.4L1056.1 608.7M1056.1 608.7L1055.8 608.0M1055.8 608.0L1055.5 607.4M1055.5 607.4L1055.2 606.7M1055.2 606.7L1054.8 606.0M1054.8 606.0L1054.5 605.3M1054.5 605.3L1054.2 604.6M1054.2 604.6L1053.9 603.9M1053.9 603.9L1053.6 603.3M1053.6 603.3L1053.3 602.6M1053.3 602.6L1053.0 601.9M1053.0 601.9L1052.7 601.2M1052.7 601.2L1052.4 600.6M1052.4 600.6L1052.1 599.9M1052.1 599.9L1051.8 599.2M1051.8 599.2L1051.5 598.5M1051.5 598.5L1051.2 597.9M1051.2 597.9L1050.9 597.2M1050.9 597.2L1050.6 596.5M1050.6 596.5L1050.3 595.9M1050.3 595.9L1050.0 595.2M1050.0 595.2L1049.7 594.6M1049.7 594.6L1049.4 593.9M1049.4 593.9L1049.1 593.2M1049.1 593.2L1048.8 592.6M1048.8 592.6L1048.5 591.9M1048.5 591.9L1048.2 591.3M1048.2 591.3L1047.9 590.6M1047.9 590.6L1047.7 590.0M1047.7 590.0L1047.4 589.3M1047.4 589.3L1047.4 589.3M1060.2 617.8L918.0 557.4M1060.2 617.8L1026.8 506.0M1060.2 617.8L1019.5 581.8M1060.2 617.8L914.3 638.1M918.0 557.4L1026.8 506.0M1026.8 506.0L1019.5 581.8M1019.5 581.8L914.3 638.1M914.3 638.1L918.0 557.4M918.0 557.4L976.4 510.0M976.4 510.0L1026.8 506.0" stroke="#ff8c1a" stroke-width="1.3" fill="none"/>
+<path d="M789.8 585.1L793.7 474.2M822.8 463.9L817.2 573.3M810.4 485.1L805.3 597.7M833.0 585.4L839.7 474.4M793.7 474.2L810.4 485.1M822.8 463.9L793.7 474.2M810.4 485.1L839.7 474.4M839.7 474.4L822.8 463.9M817.2 573.3L833.0 585.4M789.8 585.1L817.2 573.3M833.0 585.4L805.3 597.7M805.3 597.7L789.8 585.1" stroke="#1f6fff" stroke-width="1.3" fill="none"/>
+<circle cx="1074.2" cy="649.2" r="6.9" fill="#ff8c1a"/>
+<circle cx="1047.4" cy="589.3" r="6.3" fill="#ff8c1a"/>
+</g>
+<line x1="0.0" y1="42.0" x2="1500.0" y2="42.0" stroke="#494a50"/>
+<rect x="6.0" y="8.4" width="51.4" height="24.2" rx="4" fill="#2d6cdf" fill-opacity="1.00" stroke="#2d6cdf" stroke-width="1"/>
+<text x="31.7" y="24.8" text-anchor="middle" font-family="system-ui,-apple-system,'Segoe UI',Roboto,sans-serif" font-size="12" fill="#ffffff">Select</text>
+<rect x="61.4" y="8.4" width="72.5" height="24.2" rx="4" fill="#2a2e36" fill-opacity="1.00" stroke="#444444" stroke-width="1"/>
+<text x="97.6" y="24.8" text-anchor="middle" font-family="system-ui,-apple-system,'Segoe UI',Roboto,sans-serif" font-size="12" fill="#dddddd">Rectangle</text>
+<rect x="137.9" y="8.4" width="69.1" height="24.2" rx="4" fill="#2a2e36" fill-opacity="1.00" stroke="#444444" stroke-width="1"/>
+<text x="172.4" y="24.8" text-anchor="middle" font-family="system-ui,-apple-system,'Segoe UI',Roboto,sans-serif" font-size="12" fill="#dddddd">Push/Pull</text>
+<rect x="211.0" y="8.4" width="47.3" height="24.2" rx="4" fill="#2a2e36" fill-opacity="1.00" stroke="#444444" stroke-width="1"/>
+<text x="234.6" y="24.8" text-anchor="middle" font-family="system-ui,-apple-system,'Segoe UI',Roboto,sans-serif" font-size="12" fill="#dddddd">Move</text>
+<rect x="262.3" y="8.4" width="52.3" height="24.2" rx="4" fill="#2a2e36" fill-opacity="1.00" stroke="#444444" stroke-width="1"/>
+<text x="288.4" y="24.8" text-anchor="middle" font-family="system-ui,-apple-system,'Segoe UI',Roboto,sans-serif" font-size="12" fill="#dddddd">Rotate</text>
+<rect x="318.6" y="8.4" width="52.3" height="24.2" rx="4" fill="#2a2e36" fill-opacity="1.00" stroke="#444444" stroke-width="1"/>
+<text x="344.7" y="24.8" text-anchor="middle" font-family="system-ui,-apple-system,'Segoe UI',Roboto,sans-serif" font-size="12" fill="#dddddd">Eraser</text>
+<rect x="374.9" y="8.4" width="44.1" height="24.2" rx="4" fill="#2a2e36" fill-opacity="1.00" stroke="#444444" stroke-width="1"/>
+<text x="396.9" y="24.8" text-anchor="middle" font-family="system-ui,-apple-system,'Segoe UI',Roboto,sans-serif" font-size="12" fill="#dddddd">Orbit</text>
+<rect x="423.0" y="8.4" width="37.5" height="24.2" rx="4" fill="#2a2e36" fill-opacity="1.00" stroke="#444444" stroke-width="1"/>
+<text x="441.7" y="24.8" text-anchor="middle" font-family="system-ui,-apple-system,'Segoe UI',Roboto,sans-serif" font-size="12" fill="#dddddd">Pan</text>
+<rect x="468.5" y="9.5" width="1.0" height="22.0" rx="0" fill="#444444" fill-opacity="1.00"/>
+<rect x="477.5" y="8.4" width="46.6" height="24.2" rx="4" fill="#2a2e36" fill-opacity="1.00" stroke="#444444" stroke-width="1"/>
+<text x="500.7" y="24.8" text-anchor="middle" font-family="system-ui,-apple-system,'Segoe UI',Roboto,sans-serif" font-size="12" fill="#dddddd">Undo</text>
+<rect x="528.0" y="8.4" width="45.1" height="24.2" rx="4" fill="#2a2e36" fill-opacity="1.00" stroke="#444444" stroke-width="1"/>
+<text x="550.6" y="24.8" text-anchor="middle" font-family="system-ui,-apple-system,'Segoe UI',Roboto,sans-serif" font-size="12" fill="#dddddd">Redo</text>
+<rect x="581.1" y="9.5" width="1.0" height="22.0" rx="0" fill="#444444" fill-opacity="1.00"/>
+<rect x="590.1" y="8.4" width="93.4" height="24.2" rx="4" fill="#2a2e36" fill-opacity="1.00" stroke="#444444" stroke-width="1"/>
+<text x="636.8" y="24.8" text-anchor="middle" font-family="system-ui,-apple-system,'Segoe UI',Roboto,sans-serif" font-size="12" fill="#dddddd">Zoom extents</text>
+<rect x="687.5" y="8.4" width="37.4" height="24.2" rx="4" fill="#2a2e36" fill-opacity="1.00" stroke="#444444" stroke-width="1"/>
+<text x="706.2" y="24.8" text-anchor="middle" font-family="system-ui,-apple-system,'Segoe UI',Roboto,sans-serif" font-size="12" fill="#dddddd">Top</text>
+<rect x="728.8" y="8.4" width="45.3" height="24.2" rx="4" fill="#2a2e36" fill-opacity="1.00" stroke="#444444" stroke-width="1"/>
+<text x="751.5" y="24.8" text-anchor="middle" font-family="system-ui,-apple-system,'Segoe UI',Roboto,sans-serif" font-size="12" fill="#dddddd">Front</text>
+<rect x="778.1" y="8.4" width="45.0" height="24.2" rx="4" fill="#2a2e36" fill-opacity="1.00" stroke="#444444" stroke-width="1"/>
+<text x="800.6" y="24.8" text-anchor="middle" font-family="system-ui,-apple-system,'Segoe UI',Roboto,sans-serif" font-size="12" fill="#dddddd">Right</text>
+<rect x="827.1" y="8.4" width="32.8" height="24.2" rx="4" fill="#2a2e36" fill-opacity="1.00" stroke="#444444" stroke-width="1"/>
+<text x="843.5" y="24.8" text-anchor="middle" font-family="system-ui,-apple-system,'Segoe UI',Roboto,sans-serif" font-size="12" fill="#dddddd">Iso</text>
+<rect x="863.9" y="8.4" width="87.8" height="24.2" rx="4" fill="#2a2e36" fill-opacity="1.00" stroke="#444444" stroke-width="1"/>
+<text x="907.8" y="24.8" text-anchor="middle" font-family="system-ui,-apple-system,'Segoe UI',Roboto,sans-serif" font-size="12" fill="#dddddd">Shot camera</text>
+<rect x="959.7" y="9.5" width="1.0" height="22.0" rx="0" fill="#444444" fill-opacity="1.00"/>
+<rect x="968.7" y="8.4" width="76.7" height="24.2" rx="4" fill="#2d6cdf" fill-opacity="1.00" stroke="#2d6cdf" stroke-width="1"/>
+<text x="1007.0" y="24.8" text-anchor="middle" font-family="system-ui,-apple-system,'Segoe UI',Roboto,sans-serif" font-size="12" fill="#ffffff">Snap 0.1 m</text>
+<rect x="1049.4" y="8.4" width="79.5" height="24.2" rx="4" fill="#2a2e36" fill-opacity="1.00" stroke="#444444" stroke-width="1"/>
+<text x="1089.1" y="24.8" text-anchor="middle" font-family="system-ui,-apple-system,'Segoe UI',Roboto,sans-serif" font-size="12" fill="#dddddd">Point cloud</text>
+<rect x="1388.7" y="8.4" width="55.4" height="24.2" rx="4" fill="#2a2e36" fill-opacity="1.00" stroke="#444444" stroke-width="1"/>
+<text x="1416.4" y="24.8" text-anchor="middle" font-family="system-ui,-apple-system,'Segoe UI',Roboto,sans-serif" font-size="12" fill="#dddddd">Cancel</text>
+<rect x="1448.0" y="8.4" width="46.0" height="24.2" rx="4" fill="#2d6cdf" fill-opacity="1.00" stroke="#2d6cdf" stroke-width="1"/>
+<text x="1471.0" y="24.8" text-anchor="middle" font-family="system-ui,-apple-system,'Segoe UI',Roboto,sans-serif" font-size="12" fill="#ffffff">Done</text>
+<line x1="230.0" y1="42.0" x2="230.0" y2="790.0" stroke="#494a50"/>
+<text x="10.0" y="62.6" font-family="system-ui,-apple-system,'Segoe UI',Roboto,sans-serif" font-size="12" font-weight="600" fill="#dddddd" opacity="1.00">Outliner</text>
+<text x="211.4" y="62.6" font-family="system-ui,-apple-system,'Segoe UI',Roboto,sans-serif" font-size="12" font-weight="600" fill="#dddddd" opacity="0.60">3</text>
+<rect x="12.0" y="78.3" width="10.0" height="10.0" rx="2" fill="#ff8c1a" fill-opacity="1.00" stroke="#000000" stroke-width="1"/>
+<text x="28.0" y="87.8" font-family="system-ui,-apple-system,'Segoe UI',Roboto,sans-serif" font-size="12" font-weight="400" fill="#dddddd" opacity="1.00">Shot camera</text>
+<text x="180.1" y="87.8" font-family="system-ui,-apple-system,'Segoe UI',Roboto,sans-serif" font-size="12" font-weight="400" fill="#dddddd" opacity="0.60">2 keys</text>
+<rect x="12.0" y="100.5" width="10.0" height="10.0" rx="2" fill="#e0d7c6" fill-opacity="1.00" stroke="#000000" stroke-width="1"/>
+<text x="28.0" y="110.0" font-family="system-ui,-apple-system,'Segoe UI',Roboto,sans-serif" font-size="12" font-weight="400" fill="#dddddd" opacity="1.00">bench · white stone bench</text>
+<text x="206.0" y="110.0" font-family="system-ui,-apple-system,'Segoe UI',Roboto,sans-serif" font-size="12" font-weight="400" fill="#dddddd" opacity="0.80">●</text>
+<rect x="6.0" y="116.6" width="217.0" height="22.2" rx="3" fill="#2d6cdf" fill-opacity="1.00"/>
+<rect x="12.0" y="122.7" width="10.0" height="10.0" rx="2" fill="#3a5a9a" fill-opacity="1.00" stroke="#000000" stroke-width="1"/>
+<text x="28.0" y="132.2" font-family="system-ui,-apple-system,'Segoe UI',Roboto,sans-serif" font-size="12" font-weight="400" fill="#ffffff" opacity="1.00">person · a man in a navy…</text>
+<text x="187.4" y="132.2" font-family="system-ui,-apple-system,'Segoe UI',Roboto,sans-serif" font-size="12" font-weight="400" fill="#ffffff" opacity="1.00">◆</text>
+<text x="206.0" y="132.2" font-family="system-ui,-apple-system,'Segoe UI',Roboto,sans-serif" font-size="12" font-weight="400" fill="#ffffff" opacity="0.80">●</text>
+<rect x="12.0" y="144.8" width="10.0" height="10.0" rx="2" fill="#a19c92" fill-opacity="1.00" stroke="#000000" stroke-width="1"/>
+<text x="28.0" y="154.4" font-family="system-ui,-apple-system,'Segoe UI',Roboto,sans-serif" font-size="12" font-weight="400" fill="#dddddd" opacity="1.00">pavilion · stone pavilion w…</text>
+<text x="206.0" y="154.4" font-family="system-ui,-apple-system,'Segoe UI',Roboto,sans-serif" font-size="12" font-weight="400" fill="#dddddd" opacity="0.80">●</text>
+<rect x="6.0" y="168.9" width="48.7" height="24.2" rx="4" fill="#2a2e36" fill-opacity="1.00" stroke="#444444" stroke-width="1"/>
+<text x="30.3" y="185.4" text-anchor="middle" font-family="system-ui,-apple-system,'Segoe UI',Roboto,sans-serif" font-size="12" fill="#dddddd">+ Box</text>
+<text x="238.0" y="780.0" font-family="system-ui,-apple-system,'Segoe UI',Roboto,sans-serif" font-size="12" fill="#fff" stroke="#000" stroke-opacity=".35" stroke-width="2" paint-order="stroke" opacity=".85">Click a box to select, Shift+click to add. Right-click for the menu. Delete removes.  ·  wheel zoom · middle orbit · Shift+middle pan</text>
+<line x1="1230.0" y1="42.0" x2="1230.0" y2="790.0" stroke="#494a50"/>
+<text x="1239.0" y="62.6" font-family="system-ui,-apple-system,'Segoe UI',Roboto,sans-serif" font-size="12" font-weight="600" fill="#dddddd" opacity="1.00">Box (animated, 2 keys)</text>
+<text x="1239.0" y="84.8" font-family="system-ui,-apple-system,'Segoe UI',Roboto,sans-serif" font-size="12" font-weight="400" fill="#dddddd" opacity="0.80">ID</text>
+<rect x="1239.0" y="88.4" width="253.0" height="21.0" rx="3" fill="#111111" fill-opacity="1.00" stroke="#444444" stroke-width="1"/>
+<text x="1244.0" y="103.2" font-family="system-ui,-apple-system,'Segoe UI',Roboto,sans-serif" font-size="12" fill="#eee">person</text>
+<text x="1239.0" y="128.0" font-family="system-ui,-apple-system,'Segoe UI',Roboto,sans-serif" font-size="12" font-weight="400" fill="#dddddd" opacity="0.80">Description (what the model draws in this</text>
+<text x="1239.0" y="144.2" font-family="system-ui,-apple-system,'Segoe UI',Roboto,sans-serif" font-size="12" font-weight="400" fill="#dddddd" opacity="0.80">box)</text>
+<rect x="1239.0" y="147.8" width="253.0" height="51.0" rx="3" fill="#111111" fill-opacity="1.00" stroke="#444444" stroke-width="1"/>
+<text x="1244.0" y="161.8" font-family="system-ui,-apple-system,'Segoe UI',Roboto,sans-serif" font-size="12" fill="#eee">a man in a navy shirt and light trousers</text>
+<text x="1239.0" y="221.6" font-family="system-ui,-apple-system,'Segoe UI',Roboto,sans-serif" font-size="12" font-weight="400" fill="#dddddd" opacity="0.80">Colour</text>
+<rect x="1239.0" y="225.1" width="50.0" height="27.0" rx="3" fill="#111" stroke="#444"/>
+<rect x="1245.0" y="231.1" width="38.0" height="15.0" fill="#3a5a9a"/>
+<text x="1239.0" y="270.8" font-family="system-ui,-apple-system,'Segoe UI',Roboto,sans-serif" font-size="12" font-weight="400" fill="#dddddd" opacity="0.80">Centre (m)</text>
+<rect x="1239.0" y="274.3" width="81.7" height="21.0" rx="3" fill="#111111" fill-opacity="1.00" stroke="#444444" stroke-width="1"/>
+<text x="1244.0" y="289.1" font-family="system-ui,-apple-system,'Segoe UI',Roboto,sans-serif" font-size="12" fill="#eee">-0.100</text>
+<rect x="1324.7" y="274.3" width="81.7" height="21.0" rx="3" fill="#111111" fill-opacity="1.00" stroke="#444444" stroke-width="1"/>
+<text x="1329.7" y="289.1" font-family="system-ui,-apple-system,'Segoe UI',Roboto,sans-serif" font-size="12" fill="#eee">4.000</text>
+<rect x="1410.3" y="274.3" width="81.7" height="21.0" rx="3" fill="#111111" fill-opacity="1.00" stroke="#444444" stroke-width="1"/>
+<text x="1415.3" y="289.1" font-family="system-ui,-apple-system,'Segoe UI',Roboto,sans-serif" font-size="12" fill="#eee">0.900</text>
+<text x="1239.0" y="313.9" font-family="system-ui,-apple-system,'Segoe UI',Roboto,sans-serif" font-size="12" font-weight="400" fill="#dddddd" opacity="0.80">Size w × d × h (m)</text>
+<rect x="1239.0" y="317.5" width="81.7" height="21.0" rx="3" fill="#111111" fill-opacity="1.00" stroke="#444444" stroke-width="1"/>
+<text x="1244.0" y="332.3" font-family="system-ui,-apple-system,'Segoe UI',Roboto,sans-serif" font-size="12" fill="#eee">0.500</text>
+<rect x="1324.7" y="317.5" width="81.7" height="21.0" rx="3" fill="#111111" fill-opacity="1.00" stroke="#444444" stroke-width="1"/>
+<text x="1329.7" y="332.3" font-family="system-ui,-apple-system,'Segoe UI',Roboto,sans-serif" font-size="12" fill="#eee">0.350</text>
+<rect x="1410.3" y="317.5" width="81.7" height="21.0" rx="3" fill="#111111" fill-opacity="1.00" stroke="#444444" stroke-width="1"/>
+<text x="1415.3" y="332.3" font-family="system-ui,-apple-system,'Segoe UI',Roboto,sans-serif" font-size="12" fill="#eee">1.800</text>
+<text x="1239.0" y="357.1" font-family="system-ui,-apple-system,'Segoe UI',Roboto,sans-serif" font-size="12" font-weight="400" fill="#dddddd" opacity="0.80">Yaw (°)</text>
+<rect x="1239.0" y="360.7" width="253.0" height="21.0" rx="3" fill="#111111" fill-opacity="1.00" stroke="#444444" stroke-width="1"/>
+<text x="1244.0" y="375.5" font-family="system-ui,-apple-system,'Segoe UI',Roboto,sans-serif" font-size="12" fill="#eee">0.000</text>
+<text x="1239.0" y="400.3" font-family="system-ui,-apple-system,'Segoe UI',Roboto,sans-serif" font-size="12" font-weight="400" fill="#dddddd" opacity="0.80">Keys</text>
+<rect x="1239.0" y="403.9" width="23.6" height="24.2" rx="4" fill="#2a2e36" fill-opacity="1.00" stroke="#444444" stroke-width="1"/>
+<text x="1250.8" y="420.3" text-anchor="middle" font-family="system-ui,-apple-system,'Segoe UI',Roboto,sans-serif" font-size="12" fill="#dddddd">0</text>
+<rect x="1265.6" y="403.9" width="31.2" height="24.2" rx="4" fill="#2a2e36" fill-opacity="1.00" stroke="#444444" stroke-width="1"/>
+<text x="1281.2" y="420.3" text-anchor="middle" font-family="system-ui,-apple-system,'Segoe UI',Roboto,sans-serif" font-size="12" fill="#dddddd">84</text>
+<line x1="0.0" y1="790.0" x2="1500.0" y2="790.0" stroke="#333333"/>
+<rect x="8.0" y="813.4" width="27.0" height="24.2" rx="4" fill="#2a2e36" fill-opacity="1.00" stroke="#444444" stroke-width="1"/>
+<text x="21.5" y="829.8" text-anchor="middle" font-family="system-ui,-apple-system,'Segoe UI',Roboto,sans-serif" font-size="12" fill="#dddddd">▶</text>
+<text x="43.0" y="830.0" font-family="system-ui,-apple-system,'Segoe UI',Roboto,sans-serif" font-size="12" font-weight="400" fill="#dddddd" opacity="1.00">Frame</text>
+<rect x="86.5" y="815.0" width="56.0" height="21.0" rx="3" fill="#111111" fill-opacity="1.00" stroke="#444444" stroke-width="1"/>
+<text x="91.5" y="829.8" font-family="system-ui,-apple-system,'Segoe UI',Roboto,sans-serif" font-size="12" fill="#eee">42</text>
+<rect x="150.5" y="826.5" width="789.3" height="4" rx="2" fill="#555b66"/>
+<rect x="150.5" y="826.5" width="394.7" height="4" rx="2" fill="#8ab4f8"/>
+<circle cx="545.2" cy="828.5" r="7" fill="#8ab4f8"/>
+<rect x="309.2" y="807.5" width="3.0" height="9.0" rx="1" fill="#555555" fill-opacity="1.00"/>
+<rect x="469.0" y="807.5" width="3.0" height="9.0" rx="1" fill="#555555" fill-opacity="1.00"/>
+<rect x="628.7" y="807.5" width="3.0" height="9.0" rx="1" fill="#555555" fill-opacity="1.00"/>
+<rect x="788.5" y="807.5" width="3.0" height="9.0" rx="1" fill="#555555" fill-opacity="1.00"/>
+<rect x="149.5" y="807.5" width="3.0" height="9.0" rx="1" fill="#ff8c1a" fill-opacity="1.00"/>
+<rect x="938.8" y="807.5" width="3.0" height="9.0" rx="1" fill="#ff8c1a" fill-opacity="1.00"/>
+<rect x="149.5" y="807.5" width="3.0" height="9.0" rx="1" fill="#4da3ff" fill-opacity="1.00"/>
+<rect x="938.8" y="807.5" width="3.0" height="9.0" rx="1" fill="#4da3ff" fill-opacity="1.00"/>
+<text x="947.8" y="830.0" font-family="system-ui,-apple-system,'Segoe UI',Roboto,sans-serif" font-size="12" font-weight="400" fill="#dddddd" opacity="1.00">of</text>
+<rect x="967.5" y="815.0" width="60.0" height="21.0" rx="3" fill="#111111" fill-opacity="1.00" stroke="#444444" stroke-width="1"/>
+<text x="972.5" y="829.8" font-family="system-ui,-apple-system,'Segoe UI',Roboto,sans-serif" font-size="12" fill="#eee">85</text>
+<rect x="1035.5" y="813.4" width="61.3" height="24.2" rx="4" fill="#2a2e36" fill-opacity="1.00" stroke="#444444" stroke-width="1"/>
+<text x="1066.1" y="829.8" text-anchor="middle" font-family="system-ui,-apple-system,'Segoe UI',Roboto,sans-serif" font-size="12" fill="#dddddd">Key box</text>
+<rect x="1104.8" y="813.4" width="83.0" height="24.2" rx="4" fill="#2a2e36" fill-opacity="1.00" stroke="#444444" stroke-width="1"/>
+<text x="1146.2" y="829.8" text-anchor="middle" font-family="system-ui,-apple-system,'Segoe UI',Roboto,sans-serif" font-size="12" fill="#dddddd">Key camera</text>
+<text x="1213.7" y="830.0" font-family="system-ui,-apple-system,'Segoe UI',Roboto,sans-serif" font-size="12" font-weight="400" fill="#dddddd" opacity="1.00">Auto-key</text>
+<rect x="1195.7" y="816.9" width="13.0" height="13.0" rx="2" fill="#8ab4f8"/>
+<path d="M1198.2 823.4l3.6 3.6l5.5 -6.5" stroke="#1b1d22" stroke-width="1.8" fill="none"/>
+<text x="1271.8" y="830.0" font-family="system-ui,-apple-system,'Segoe UI',Roboto,sans-serif" font-size="12" font-weight="400" fill="#dddddd" opacity="1.00">Measurements</text>
+<rect x="1362.0" y="815.0" width="130.0" height="21.0" rx="3" fill="#111111" fill-opacity="1.00" stroke="#444444" stroke-width="1"/>
+<text x="1367.0" y="829.8" font-family="system-ui,-apple-system,'Segoe UI',Roboto,sans-serif" font-size="12" fill="#888">type a value, Enter</text>
+</svg>

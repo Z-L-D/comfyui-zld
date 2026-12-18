@@ -1,0 +1,691 @@
+{
+  "id": "d6214473-eb5c-45dd-8fae-7855db5cd22a",
+  "revision": 0,
+  "last_node_id": 10,
+  "last_link_id": 14,
+  "nodes": [
+    {
+      "id": 1,
+      "type": "LoadImage",
+      "pos": [
+        0,
+        30
+      ],
+      "size": [
+        320,
+        360
+      ],
+      "flags": {},
+      "order": 0,
+      "mode": 0,
+      "properties": {
+        "Node name for S&R": "LoadImage"
+      },
+      "inputs": [],
+      "outputs": [
+        {
+          "name": "IMAGE",
+          "type": "IMAGE",
+          "links": [
+            2,
+            4,
+            9
+          ]
+        },
+        {
+          "name": "MASK",
+          "type": "MASK",
+          "links": null
+        }
+      ],
+      "title": "Load Video",
+      "widgets_values": [
+        "example.png",
+        "image"
+      ],
+      "widgets_values_named": {
+        "image": "example.png",
+        "upload": "image"
+      }
+    },
+    {
+      "id": 2,
+      "type": "LoadImage",
+      "pos": [
+        0,
+        460
+      ],
+      "size": [
+        320,
+        360
+      ],
+      "flags": {},
+      "order": 1,
+      "mode": 0,
+      "properties": {
+        "Node name for S&R": "LoadImage"
+      },
+      "inputs": [],
+      "outputs": [
+        {
+          "name": "IMAGE",
+          "type": "IMAGE",
+          "links": null
+        },
+        {
+          "name": "MASK",
+          "type": "MASK",
+          "links": [
+            1
+          ]
+        }
+      ],
+      "widgets_values": [
+        "example.png",
+        "image"
+      ],
+      "widgets_values_named": {
+        "image": "example.png",
+        "upload": "image"
+      }
+    },
+    {
+      "id": 3,
+      "type": "LoadAudio",
+      "pos": [
+        0,
+        890
+      ],
+      "size": [
+        270,
+        136
+      ],
+      "flags": {},
+      "order": 2,
+      "mode": 0,
+      "properties": {
+        "Node name for S&R": "LoadAudio"
+      },
+      "inputs": [],
+      "outputs": [
+        {
+          "name": "AUDIO",
+          "type": "AUDIO",
+          "links": [
+            10
+          ]
+        }
+      ],
+      "widgets_values": [
+        "example.wav",
+        ""
+      ],
+      "widgets_values_named": {
+        "audio": "example.wav",
+        "upload": ""
+      }
+    },
+    {
+      "id": 4,
+      "type": "ObsSplatROIFromMask",
+      "pos": [
+        390,
+        30
+      ],
+      "size": [
+        270,
+        254
+      ],
+      "flags": {},
+      "order": 5,
+      "mode": 0,
+      "properties": {
+        "Node name for S&R": "ObsSplatROIFromMask"
+      },
+      "inputs": [
+        {
+          "name": "mask",
+          "type": "MASK",
+          "link": 1
+        },
+        {
+          "name": "images",
+          "shape": 7,
+          "type": "IMAGE",
+          "link": 2
+        }
+      ],
+      "outputs": [
+        {
+          "name": "y0",
+          "type": "INT",
+          "links": [
+            5
+          ]
+        },
+        {
+          "name": "x0",
+          "type": "INT",
+          "links": [
+            6
+          ]
+        },
+        {
+          "name": "y1",
+          "type": "INT",
+          "links": [
+            7
+          ]
+        },
+        {
+          "name": "x1",
+          "type": "INT",
+          "links": [
+            8
+          ]
+        },
+        {
+          "name": "crop_preview",
+          "type": "IMAGE",
+          "links": null
+        },
+        {
+          "name": "report",
+          "type": "STRING",
+          "links": null
+        }
+      ],
+      "widgets_values": [
+        0.15,
+        "frame",
+        8,
+        64,
+        0.5
+      ],
+      "widgets_values_named": {
+        "padding": 0.15,
+        "aspect": "frame",
+        "multiple": 8,
+        "min_size": 64,
+        "threshold": 0.5
+      }
+    },
+    {
+      "id": 5,
+      "type": "ObsSplatLoader",
+      "pos": [
+        390,
+        610
+      ],
+      "size": [
+        304.2056640625,
+        202
+      ],
+      "flags": {},
+      "order": 3,
+      "mode": 0,
+      "properties": {
+        "Node name for S&R": "ObsSplatLoader"
+      },
+      "inputs": [],
+      "outputs": [
+        {
+          "name": "model",
+          "type": "OBSSPLAT_MODEL",
+          "links": [
+            3
+          ]
+        }
+      ],
+      "title": "ObsSplat Loader",
+      "widgets_values": [
+        "",
+        "cuda",
+        "",
+        1,
+        "auto",
+        true,
+        true
+      ],
+      "widgets_values_named": {
+        "weights_path": "",
+        "device": "cuda",
+        "lora_path": "",
+        "lora_scale": 1,
+        "backend": "auto",
+        "auto_download": true,
+        "offload_to_cpu": true
+      }
+    },
+    {
+      "id": 6,
+      "type": "ObsSplatUpscaleROI",
+      "pos": [
+        764.2056640625,
+        30
+      ],
+      "size": [
+        287.026953125,
+        270
+      ],
+      "flags": {},
+      "order": 7,
+      "mode": 0,
+      "properties": {
+        "Node name for S&R": "ObsSplatUpscaleROI"
+      },
+      "inputs": [
+        {
+          "name": "model",
+          "type": "OBSSPLAT_MODEL",
+          "link": 3
+        },
+        {
+          "name": "images",
+          "type": "IMAGE",
+          "link": 4
+        },
+        {
+          "name": "y0",
+          "type": "INT",
+          "widget": {
+            "name": "y0"
+          },
+          "link": 5
+        },
+        {
+          "name": "x0",
+          "type": "INT",
+          "widget": {
+            "name": "x0"
+          },
+          "link": 6
+        },
+        {
+          "name": "y1",
+          "type": "INT",
+          "widget": {
+            "name": "y1"
+          },
+          "link": 7
+        },
+        {
+          "name": "x1",
+          "type": "INT",
+          "widget": {
+            "name": "x1"
+          },
+          "link": 8
+        }
+      ],
+      "outputs": [
+        {
+          "name": "images",
+          "type": "IMAGE",
+          "links": [
+            11
+          ]
+        },
+        {
+          "name": "frame_count",
+          "type": "INT",
+          "links": null
+        }
+      ],
+      "title": "ObsSplat Upscale ROI",
+      "widgets_values": [
+        8,
+        2,
+        0,
+        0,
+        128,
+        128,
+        16,
+        0,
+        32
+      ],
+      "widgets_values_named": {
+        "scale": 8,
+        "time_scale": 2,
+        "y0": 0,
+        "x0": 0,
+        "y1": 128,
+        "x1": 128,
+        "halo": 16,
+        "tile": 0,
+        "overlap": 32
+      }
+    },
+    {
+      "id": 7,
+      "type": "ObsSplatTiming",
+      "pos": [
+        390,
+        354
+      ],
+      "size": [
+        270,
+        186
+      ],
+      "flags": {},
+      "order": 6,
+      "mode": 0,
+      "properties": {
+        "Node name for S&R": "ObsSplatTiming"
+      },
+      "inputs": [
+        {
+          "name": "images",
+          "shape": 7,
+          "type": "IMAGE",
+          "link": 9
+        },
+        {
+          "name": "audio",
+          "shape": 7,
+          "type": "AUDIO",
+          "link": 10
+        }
+      ],
+      "outputs": [
+        {
+          "name": "generate_frames",
+          "type": "INT",
+          "links": null
+        },
+        {
+          "name": "output_frames",
+          "type": "INT",
+          "links": null
+        },
+        {
+          "name": "output_fps",
+          "type": "FLOAT",
+          "links": [
+            12
+          ]
+        },
+        {
+          "name": "audio",
+          "type": "AUDIO",
+          "links": [
+            13
+          ]
+        },
+        {
+          "name": "report",
+          "type": "STRING",
+          "links": null
+        }
+      ],
+      "widgets_values": [
+        24,
+        2,
+        241
+      ],
+      "widgets_values_named": {
+        "fps": 24,
+        "time_scale": 2,
+        "target_frames": 241
+      }
+    },
+    {
+      "id": 8,
+      "type": "CreateVideo",
+      "pos": [
+        1121.2326171875,
+        30
+      ],
+      "size": [
+        284.158203125,
+        174
+      ],
+      "flags": {},
+      "order": 8,
+      "mode": 0,
+      "properties": {
+        "Node name for S&R": "CreateVideo"
+      },
+      "inputs": [
+        {
+          "name": "images",
+          "type": "IMAGE",
+          "link": 11
+        },
+        {
+          "name": "fps",
+          "type": "FLOAT",
+          "widget": {
+            "name": "fps"
+          },
+          "link": 12
+        },
+        {
+          "name": "audio",
+          "shape": 7,
+          "type": "AUDIO",
+          "link": 13
+        }
+      ],
+      "outputs": [
+        {
+          "name": "VIDEO",
+          "type": "VIDEO",
+          "links": [
+            14
+          ]
+        }
+      ],
+      "widgets_values": [
+        30,
+        "auto",
+        "sRGB",
+        "auto",
+        "none"
+      ],
+      "widgets_values_named": {
+        "fps": 30,
+        "bit_depth": "auto",
+        "color_space": "sRGB",
+        "chroma_subsampling": "auto",
+        "codec": "none"
+      }
+    },
+    {
+      "id": 9,
+      "type": "SaveVideo",
+      "pos": [
+        1475.3908203125,
+        30
+      ],
+      "size": [
+        270,
+        106
+      ],
+      "flags": {},
+      "order": 9,
+      "mode": 0,
+      "properties": {},
+      "inputs": [
+        {
+          "name": "video",
+          "type": "VIDEO",
+          "link": 14
+        }
+      ],
+      "outputs": [
+        {
+          "name": "video",
+          "type": "VIDEO",
+          "links": null
+        }
+      ],
+      "widgets_values": [
+        "video/ComfyUI",
+        "auto",
+        "auto",
+        "auto"
+      ],
+      "widgets_values_named": {
+        "filename_prefix": "video/ComfyUI",
+        "format": "auto",
+        "format.codec": "auto",
+        "codec": "auto"
+      }
+    },
+    {
+      "id": 10,
+      "type": "MarkdownNote",
+      "pos": [
+        -500,
+        30
+      ],
+      "size": [
+        440,
+        300
+      ],
+      "flags": {},
+      "order": 4,
+      "mode": 0,
+      "properties": {},
+      "inputs": [],
+      "outputs": [],
+      "title": "About this workflow",
+      "widgets_values": [
+        "### ObsSplat helpers: a zoom box from a mask, and picture/sound timing around ObsSplat's frame interpolation\n\nExample workflow from **ZLD Nodes** (comfyui-zld).\n\nThe loader nodes hold placeholder file names. Pick your own model, text encoder and VAE files before you run it, and swap the empty latent for the one your model uses.\n\nEvery control is explained in the README: [ObsSplat helpers: a zoom box from a mask, and picture/sound timing around ObsSplat's frame interpolation](https://github.com/Z-L-D/comfyui-zld#)"
+      ],
+      "widgets_values_named": {
+        "text": "### ObsSplat helpers: a zoom box from a mask, and picture/sound timing around ObsSplat's frame interpolation\n\nExample workflow from **ZLD Nodes** (comfyui-zld).\n\nThe loader nodes hold placeholder file names. Pick your own model, text encoder and VAE files before you run it, and swap the empty latent for the one your model uses.\n\nEvery control is explained in the README: [ObsSplat helpers: a zoom box from a mask, and picture/sound timing around ObsSplat's frame interpolation](https://github.com/Z-L-D/comfyui-zld#)"
+      },
+      "color": "#432",
+      "bgcolor": "#653"
+    }
+  ],
+  "links": [
+    [
+      1,
+      2,
+      1,
+      4,
+      0,
+      "MASK"
+    ],
+    [
+      2,
+      1,
+      0,
+      4,
+      1,
+      "IMAGE"
+    ],
+    [
+      3,
+      5,
+      0,
+      6,
+      0,
+      "OBSSPLAT_MODEL"
+    ],
+    [
+      4,
+      1,
+      0,
+      6,
+      1,
+      "IMAGE"
+    ],
+    [
+      5,
+      4,
+      0,
+      6,
+      2,
+      "INT"
+    ],
+    [
+      6,
+      4,
+      1,
+      6,
+      3,
+      "INT"
+    ],
+    [
+      7,
+      4,
+      2,
+      6,
+      4,
+      "INT"
+    ],
+    [
+      8,
+      4,
+      3,
+      6,
+      5,
+      "INT"
+    ],
+    [
+      9,
+      1,
+      0,
+      7,
+      0,
+      "IMAGE"
+    ],
+    [
+      10,
+      3,
+      0,
+      7,
+      1,
+      "AUDIO"
+    ],
+    [
+      11,
+      6,
+      0,
+      8,
+      0,
+      "IMAGE"
+    ],
+    [
+      12,
+      7,
+      2,
+      8,
+      1,
+      "FLOAT"
+    ],
+    [
+      13,
+      7,
+      3,
+      8,
+      2,
+      "AUDIO"
+    ],
+    [
+      14,
+      8,
+      0,
+      9,
+      0,
+      "VIDEO"
+    ]
+  ],
+  "groups": [],
+  "config": {},
+  "extra": {
+    "ds": {
+      "scale": 1,
+      "offset": [
+        0,
+        0
+      ]
+    },
+    "frontendVersion": "1.62.3"
+  },
+  "version": 0.4
+}

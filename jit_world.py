@@ -131,17 +131,38 @@ def intrinsics(W, H, fov):
 
 
 def box_state(box, frame):
+    """Interpolated {center, size, yaw[, pitch, roll]} at a frame. pitch / roll (degrees, about the box's own x then
+    y axis; rotation R = Rz(yaw) Rx(pitch) Ry(roll)) are optional: boxes without them stay upright, as in JiT-World.
+    Articulated actors (codeworld.py) use them for limbs."""
     keys = box.get("keys") or []
+    tilt = "pitch" in box or "roll" in box or any(("pitch" in k or "roll" in k) for k in keys)
     base = {"center": box["center"], "size": box["size"], "yaw": box.get("yaw", 0.0)}
+    fields = ("center", "size", "yaw")
+    if tilt:
+        base.update(pitch=box.get("pitch", 0.0), roll=box.get("roll", 0.0))
+        fields = fields + ("pitch", "roll")
     if not keys:
         return base
     keys = [dict(base, **k) for k in keys]
-    return _sample_keys(keys, frame, ("center", "size", "yaw"), box.get("ease", "linear"))
+    return _sample_keys(keys, frame, fields, box.get("ease", "linear"))
+
+
+def box_rotation(state):
+    """R = Rz(yaw) Rx(pitch) Ry(roll), degrees (three.js Euler order 'ZXY' with (pitch, roll, yaw))."""
+    y, p, r = (math.radians(state.get(k, 0.0)) for k in ("yaw", "pitch", "roll"))
+    cz, sz_, cx, sx_, cy, sy_ = math.cos(y), math.sin(y), math.cos(p), math.sin(p), math.cos(r), math.sin(r)
+    Rz = np.array([[cz, -sz_, 0], [sz_, cz, 0], [0, 0, 1.0]])
+    Rx = np.array([[1.0, 0, 0], [0, cx, -sx_], [0, sx_, cx]])
+    Ry = np.array([[cy, 0, sy_], [0, 1.0, 0], [-sy_, 0, cy]])
+    return Rz @ Rx @ Ry
 
 
 def box_corners(state):
     cx, cy, cz = state["center"]
     sx, sy, sz = [abs(v) / 2.0 for v in state["size"]]
+    if state.get("pitch", 0.0) or state.get("roll", 0.0):
+        local = np.array([[x, y, z] for z in (-sz, sz) for x, y in ((-sx, -sy), (sx, -sy), (sx, sy), (-sx, sy))])
+        return local @ box_rotation(state).T + np.array([cx, cy, cz], dtype=np.float64)
     a = math.radians(state.get("yaw", 0.0))
     c, s = math.cos(a), math.sin(a)
     pts = []

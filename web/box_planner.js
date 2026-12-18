@@ -58,9 +58,10 @@ function sampleKeys(keys, f, fields, ease) {
 }
 function pick(o, fields) { const r = {}; for (const n of fields) r[n] = clone(o[n]); return r; }
 function boxState(b, f) {
-    const base = { center: b.center, size: b.size, yaw: b.yaw || 0 };
+    // pitch / roll are optional (articulated actors): R = Rz(yaw) Rx(pitch) Ry(roll), three.js order "ZXY"
+    const base = { center: b.center, size: b.size, yaw: b.yaw || 0, pitch: b.pitch || 0, roll: b.roll || 0 };
     if (!b.keys || !b.keys.length) return clone(base);
-    return sampleKeys(b.keys.map((k) => ({ ...base, ...k })), f, ["center", "size", "yaw"], b.ease);
+    return sampleKeys(b.keys.map((k) => ({ ...base, ...k })), f, ["center", "size", "yaw", "pitch", "roll"], b.ease);
 }
 function camAt(s, f) { return sampleKeys(s.camera.keys, f, ["position", "yaw", "pitch", "fov"], s.camera.ease); }
 function camBasis(yaw, pitch) {
@@ -75,8 +76,12 @@ function camBasis(yaw, pitch) {
 function corners(st) {
     const [cx, cy, cz] = st.center, [sx, sy, sz] = st.size.map((v) => Math.abs(v) / 2);
     const a = (st.yaw || 0) * DEG, c = Math.cos(a), s = Math.sin(a), out = [];
-    for (const z of [-sz, sz]) for (const [x, y] of [[-sx, -sy], [sx, -sy], [sx, sy], [-sx, sy]])
-        out.push([cx + c * x - s * y, cy + s * x + c * y, cz + z]);
+    const p = (st.pitch || 0) * DEG, r = (st.roll || 0) * DEG, cp = Math.cos(p), sp = Math.sin(p), cr = Math.cos(r), sr = Math.sin(r);
+    for (const z of [-sz, sz]) for (const [x, y] of [[-sx, -sy], [sx, -sy], [sx, sy], [-sx, sy]]) {
+        const x1 = cr * x + sr * z, z1 = -sr * x + cr * z;          // Ry(roll)
+        const y2 = cp * y - sp * z1, z2 = sp * y + cp * z1;         // Rx(pitch)
+        out.push([cx + c * x1 - s * y2, cy + s * x1 + c * y2, cz + z2]);   // Rz(yaw)
+    }
     return out;
 }
 const EDGES = [[0, 1], [1, 2], [2, 3], [3, 0], [4, 5], [5, 6], [6, 7], [7, 4], [0, 4], [1, 5], [2, 6], [3, 7]];
@@ -447,7 +452,8 @@ class PlannerEditor {
             if (!m) continue;
             const st = boxState(b, this.frame);
             m.group.position.set(...st.center);
-            m.group.rotation.set(0, 0, (st.yaw || 0) * DEG);
+            m.group.rotation.order = "ZXY";
+            m.group.rotation.set((st.pitch || 0) * DEG, (st.roll || 0) * DEG, (st.yaw || 0) * DEG);
             m.group.scale.set(...st.size.map((v) => Math.max(Math.abs(v), 1e-3)));
             m.group.visible = !b.hidden;
             const sel = this.sel.has(b.id);

@@ -89,8 +89,9 @@ def partition_groups(segments, groups):
 
 class CacheState:
     def __init__(self, n_blocks, groups=4, interval=3, warmup=3, final=1, order=1, calibrate=True,
-                 lambda_max=1.5, log_tag="", segments=None):
+                 lambda_max=1.5, log_tag="", segments=None, pace_anchors=None):
         self.log_tag = str(log_tag or "")
+        self.pace = pace_anchors
         self.n = int(n_blocks)
         ranges = partition_groups(segments or [self.n], groups)
         self.gstart, self.gend, self.group_of = {}, {}, {}
@@ -159,6 +160,10 @@ class CacheState:
         return cur["anchor"] or cur.get("pass_full", False)
 
     def is_anchor(self, i, n):
+        if self.pace is not None:
+            # PACE anchor table (arXiv 2612.29356): the full steps are fixed offline; warm-up / interval unused
+            from .pace import anchors_for
+            return i in anchors_for(self.pace, n) or i >= n - 1 or i == 0
         if i < self.warmup or i >= n - self.final:
             return True
         return (i - self.warmup) % self.interval == 0
@@ -405,7 +410,8 @@ def _kind_of(path):
     return ("double_block", "single_block")
 
 
-def apply_cache(model, groups=4, interval=3, warmup=3, final=1, order=1, calibrate=True, lambda_max=1.5, log_tag=""):
+def apply_cache(model, groups=4, interval=3, warmup=3, final=1, order=1, calibrate=True, lambda_max=1.5, log_tag="",
+                pace_anchors=None):
     m = model.clone()
     dm = m.model.diffusion_model
     found = find_blocks(dm)
@@ -422,7 +428,7 @@ def apply_cache(model, groups=4, interval=3, warmup=3, final=1, order=1, calibra
         print(f"{LOG} {type(dm).__name__}: Nunchaku / SVDQ blocks are not supported; the model is returned unchanged.")
         return model
     st = CacheState(len(found), groups, interval, warmup, final, order, calibrate, lambda_max, log_tag,
-                    segments=[c for _, c in segs])
+                    segments=[c for _, c in segs], pace_anchors=pace_anchors)
     if _uses_replace(dm):
         # replace-patch index per kind: lists named double_blocks / single_blocks count separately
         existing = m.model_options.get("transformer_options", {}).get("patches_replace", {}).get("dit", {})
@@ -439,7 +445,8 @@ def apply_cache(model, groups=4, interval=3, warmup=3, final=1, order=1, calibra
     if st.log_tag:
         from .runlog import attach_flush
         attach_flush(m, "zld_liteca", None, st.log_run)
-    print(f"{LOG} {type(dm).__name__}: {len(found)} blocks in {st.G} groups ({how}); anchors on the first "
-          f"{st.warmup} / last {st.final} steps and every {st.interval}; order {order}"
+    sched = (f"PACE anchors {pace_anchors['anchors']} of {pace_anchors['steps']} steps" if pace_anchors is not None else
+             f"anchors on the first {st.warmup} / last {st.final} steps and every {st.interval}")
+    print(f"{LOG} {type(dm).__name__}: {len(found)} blocks in {st.G} groups ({how}); {sched}; order {order}"
           + (", lambda refit at anchors" if calibrate and order >= 1 else ""))
     return m

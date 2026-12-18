@@ -1,3 +1,23 @@
+# ZLD Nodes 1.3: stereo from any model, lead sheets for YuE and ACE, and faster sampling
+
+ZLD Nodes 1.3 adds 14 nodes, for 170 in total. **Stereo Branch Sampler** gives any image or video model a matching right eye without training: the right eye branches off the normal run and only invents what the left eye couldn't see. It also converts existing clips to stereo, and **Stereo Pair Compose** packs the two eyes for a headset, a 3D TV or red-cyan glasses. Four lead sheet nodes turn a song's melody, chords and words into the score YuE 2 and ACE Music Flash read, and into ACE-Step 1.5's lyrics, tempo, key and time signature, from a lead sheet file or from SheetSage's transcription plus your lyrics. Speed work adds **MICA** (most steps at low resolution), **PACE** (cache anchors placed where the image is still forming) and **DARC** as a new refresh rule in RACE Cache. **LoopHR** makes 2× and 4× images from a model that only works at its native size, **OptLoop** chooses Loop Blocks' depth step by step for a time budget, and **Jacobian Energy Seed Pick** picks the seed least likely to give a broken image.
+
+## Short version (for the registry or a social post)
+
+ZLD Nodes 1.3: 14 new training-free nodes (170 total). Stereo images and video from any model, lead sheets as YuE 2 / ACE scores and prompts, MICA multi-resolution sampling, PACE and DARC caching, LoopHR high resolution, OptLoop loop schedules and Jacobian-energy seed picking.
+
+---
+
+# ZLD Nodes 1.2: action-accurate video, borrowed motion, box actors and fewer H3 calls
+
+ZLD Nodes 1.2 adds 10 nodes, for 156 in total. **CoRAct Guider** makes every action a prompt asks for at the same time show up on the right subject (Wan, LTX-2, MiniMax H3). **Donor Motion Window** lets a new H3 clip borrow an earlier clip's motion without training, and **Motion Match Score** measures how closely it follows. **Draft the Gap Sampler** cuts H3's distilled eight model calls to six with a tiny head fitted on your own runs. The box-world planner gets animated actors (**Box Actor Program**: walk, run, wave, jump, sit, for people and animals), multi-shot planning (**Box World Shot Graph**) and a scale check for repainted first frames (**Scale Lock Reference**). Two helpers make the ObsSplat upscaler easier to use on generated clips: a zoom box from a mask, and matching frame rate and sound after its frame interpolation.
+
+## Short version (for the registry or a social post)
+
+ZLD Nodes 1.2: 10 new training-free nodes (156 total). CoRAct for concurrent actions in video, Donor Motion Window for borrowed H3 motion, Draft the Gap (6 instead of 8 H3 calls), animated box actors and shot planning for box worlds, and ObsSplat helpers.
+
+---
+
 # ZLD Nodes 1.1: box worlds, longer H3 video, faster sampling and Krea 2
 
 ZLD Nodes 1.1 adds 21 nodes, for 146 in total, and updates 9. The biggest addition is a box-world toolkit for MiniMax H3: a 3D planner inside the node where you block out a scene with boxes and keyframe a camera, then render it with JiT-World or use it as a guide video. Long H3 videos get RH-H3 Infinite support. Speed work adds RACE Cache and Spectral Tracing, and editing adds RefKV Look-Ahead Edit, SliderField sweeps and ReSeed Noise Init for prompts with several subjects. SurfShot can now put what the video model invented back into 3D and fill holes from extra photos. Krea 2 is supported across the splat, RoSIE and caching nodes.

@@ -29,6 +29,11 @@
 #   rest at h1. Not given by the paper (ours): the region-to-token mapping on
 #   latents, the centre-token RoPE, the frozen-token fallback.
 #
+#   Per-call depth (used by OptLoop and LoopHR): k_override (set by other ZLD nodes) runs this call with that
+#   many loops regardless of the progress window; an OptLoop schedule {step: k} gives every step its own depth,
+#   and k = 0 skips the model and reuses the last active step's velocity d = (x - denoised) / sigma of the same
+#   stream (OptLoop, arXiv 2612.28420; see optloop.py).
+#
 #   Carry (Don't Restart the Loop, arXiv 2612.24815, vertical carry): the
 #   loop at step k starts from where step k-1's loop ended instead of a cold
 #   start,  Z(0) = h + alpha * D_prev,  D_prev = Z(K) - h of the same block
@@ -54,6 +59,7 @@ LOG = "[ZLD]"
 STATE_KEY = "zld_loop_state"
 MIN_GRID_TOKENS = 64      # smallest image grid accepted when the sequence also holds other tokens
 WRAPPER_KEY = "zld_loop_blocks"
+SCHEDULE_KEY = "zld_optloop_schedule"
 
 # (attribute path, how to count) in the order they run; the first ones found are used
 BLOCK_PATHS = [
@@ -113,6 +119,10 @@ class LoopState:
         self.carry = carry
         self.carry_loops = int(carry_loops)
         self.active = False       # set per model call by the wrapper
+        self.k_override = None    # per-call depth set by OptLoop / LoopHR
+        self.schedule = None      # OptLoop: {"steps": n, "k": [k per step]}
+        self.vcache = {}          # OptLoop: stream key -> last active velocity parts
+        self.sched_stats = {"skip": 0, "run": 0}
         self.loop_calls = 0
         self.warned = False
         self.warned_budget = False
@@ -127,6 +137,7 @@ class LoopState:
     def reset_run(self):
         self.entropy.clear()
         self.carry_store.clear()
+        self.vcache.clear()
 
 
 def _as_list(state):
@@ -337,7 +348,8 @@ def make_looped_forward(block, state_obj):
 
     def forward(*args, **kwargs):
         st = state_obj
-        if not st.active or st.k <= 1 and st.lam == 1.0:
+        kk = st.k_override if st.k_override is not None else st.k
+        if not st.active or kk <= 1 and st.lam == 1.0:
             return cls_forward(block, *args, **kwargs)
         # locate the hidden-state argument
         if args:
@@ -355,8 +367,8 @@ def make_looped_forward(block, state_obj):
             kw[key] = z
             return cls_forward(block, *args, **kw)
 
-        eta = st.lam / st.k
-        k_run = st.k
+        eta = st.lam / max(1, kk)
+        k_run = max(1, kk)
         z = h
         hl = _as_list(h)
         ckey = (id(block), st.call_seq)
@@ -496,6 +508,28 @@ def make_wrapper(st, prev=None):
             finally:
                 st.active = False
 
+        sched = to.get(SCHEDULE_KEY) or st.schedule
+        if sched is not None:
+            from .guidance_utils import schedule_position
+            i, n, on = schedule_position(t, {"transformer_options": to})
+            if i is not None and n == sched["steps"]:
+                a = int(sched["k"][i])
+                key = tuple(to.get("cond_or_uncond", ()) or ()) + tuple(str(u) for u in (to.get("uuids", ()) or ())) \
+                    + (tuple(x.shape),)
+                if a == 0 and key in st.vcache and on:
+                    st.sched_stats["skip"] += 1
+                    return x - s * st.vcache[key].to(x)
+                st.k_override = max(1, a)
+                try:
+                    out = run(True)
+                finally:
+                    st.k_override = None
+                if on:
+                    st.vcache[key] = ((x - out) / max(s, 1e-8)).detach()
+                    st.sched_stats["run"] += 1
+                return out
+        if st.k_override is not None:
+            return run(True)
         inside = st.start - 1e-9 <= p <= st.end + 1e-9
         if not inside:
             return run(False)
@@ -526,6 +560,9 @@ def apply_loop(model, blocks, k, lam, start, end, guidance, token_budget=1.0, co
         m.add_object_patch(f"diffusion_model.{path}.{i}.forward", make_looped_forward(mod, st))
     prev = m.model_options.get("model_function_wrapper", None)
     m.set_model_unet_function_wrapper(make_wrapper(st, prev))
+    to = dict(m.model_options.get("transformer_options", {}))
+    to[STATE_KEY] = st
+    m.model_options["transformer_options"] = to
     print(f"{LOG}[LoopBlocks] looping blocks {sel[0] if sel else '-'}..{sel[-1] if sel else '-'} of {len(found)} "
           f"x{k} (lambda {lam}) for progress {start:.2f}-{end:.2f}"
           + (f", loop guidance {guidance}" if guidance != 1.0 else "")
