@@ -1,0 +1,845 @@
+{
+  "id": "fad86ce6-7aca-4489-aa35-a4fafd8f474e",
+  "revision": 0,
+  "last_node_id": 16,
+  "last_link_id": 18,
+  "nodes": [
+    {
+      "id": 1,
+      "type": "UNETLoader",
+      "pos": [
+        0,
+        30
+      ],
+      "size": [
+        270,
+        82
+      ],
+      "flags": {},
+      "order": 0,
+      "mode": 0,
+      "properties": {
+        "Node name for S&R": "UNETLoader"
+      },
+      "inputs": [],
+      "outputs": [
+        {
+          "name": "MODEL",
+          "type": "MODEL",
+          "links": [
+            4,
+            15
+          ]
+        }
+      ],
+      "title": "Load image / video model",
+      "widgets_values": [
+        "diffusion_model.safetensors",
+        "default"
+      ],
+      "widgets_values_named": {
+        "unet_name": "diffusion_model.safetensors",
+        "weight_dtype": "default"
+      }
+    },
+    {
+      "id": 2,
+      "type": "CLIPLoader",
+      "pos": [
+        0,
+        182
+      ],
+      "size": [
+        270,
+        106
+      ],
+      "flags": {},
+      "order": 1,
+      "mode": 0,
+      "properties": {
+        "Node name for S&R": "CLIPLoader"
+      },
+      "inputs": [],
+      "outputs": [
+        {
+          "name": "CLIP",
+          "type": "CLIP",
+          "links": [
+            1,
+            2,
+            3
+          ]
+        }
+      ],
+      "title": "Load text encoder",
+      "widgets_values": [
+        "text_encoder.safetensors",
+        "stable_diffusion",
+        "default"
+      ],
+      "widgets_values_named": {
+        "clip_name": "text_encoder.safetensors",
+        "type": "stable_diffusion",
+        "device": "default"
+      }
+    },
+    {
+      "id": 3,
+      "type": "CLIPTextEncode",
+      "pos": [
+        390,
+        30
+      ],
+      "size": [
+        400,
+        160
+      ],
+      "flags": {},
+      "order": 8,
+      "mode": 0,
+      "properties": {
+        "Node name for S&R": "CLIPTextEncode"
+      },
+      "inputs": [
+        {
+          "name": "clip",
+          "type": "CLIP",
+          "link": 1
+        }
+      ],
+      "outputs": [
+        {
+          "name": "CONDITIONING",
+          "type": "CONDITIONING",
+          "links": [
+            5
+          ]
+        }
+      ],
+      "widgets_values": [
+        "a dog sits on the bench"
+      ],
+      "widgets_values_named": {
+        "text": "a dog sits on the bench"
+      }
+    },
+    {
+      "id": 4,
+      "type": "CLIPTextEncode",
+      "pos": [
+        390,
+        260
+      ],
+      "size": [
+        400,
+        160
+      ],
+      "flags": {},
+      "order": 9,
+      "mode": 0,
+      "properties": {
+        "Node name for S&R": "CLIPTextEncode"
+      },
+      "inputs": [
+        {
+          "name": "clip",
+          "type": "CLIP",
+          "link": 2
+        }
+      ],
+      "outputs": [
+        {
+          "name": "CONDITIONING",
+          "type": "CONDITIONING",
+          "links": [
+            6
+          ]
+        }
+      ],
+      "widgets_values": [
+        "blurry, low quality, distorted, watermark"
+      ],
+      "widgets_values_named": {
+        "text": "blurry, low quality, distorted, watermark"
+      }
+    },
+    {
+      "id": 5,
+      "type": "CLIPTextEncode",
+      "pos": [
+        390,
+        490
+      ],
+      "size": [
+        400,
+        160
+      ],
+      "flags": {},
+      "order": 10,
+      "mode": 0,
+      "properties": {
+        "Node name for S&R": "CLIPTextEncode"
+      },
+      "inputs": [
+        {
+          "name": "clip",
+          "type": "CLIP",
+          "link": 3
+        }
+      ],
+      "outputs": [
+        {
+          "name": "CONDITIONING",
+          "type": "CONDITIONING",
+          "links": [
+            7
+          ]
+        }
+      ],
+      "widgets_values": [
+        "a cat sits on the bench"
+      ],
+      "widgets_values_named": {
+        "text": "a cat sits on the bench"
+      }
+    },
+    {
+      "id": 6,
+      "type": "ResidueFreeEditGuider",
+      "pos": [
+        860,
+        30
+      ],
+      "size": [
+        343.026953125,
+        470
+      ],
+      "flags": {},
+      "order": 12,
+      "mode": 0,
+      "properties": {
+        "Node name for S&R": "ResidueFreeEditGuider"
+      },
+      "inputs": [
+        {
+          "name": "model",
+          "type": "MODEL",
+          "link": 4
+        },
+        {
+          "name": "positive",
+          "type": "CONDITIONING",
+          "link": 5
+        },
+        {
+          "name": "negative",
+          "type": "CONDITIONING",
+          "link": 6
+        },
+        {
+          "name": "source_positive",
+          "type": "CONDITIONING",
+          "link": 7
+        },
+        {
+          "name": "source_negative",
+          "shape": 7,
+          "type": "CONDITIONING",
+          "link": null
+        },
+        {
+          "name": "edit_mask",
+          "shape": 7,
+          "type": "MASK",
+          "link": null
+        }
+      ],
+      "outputs": [
+        {
+          "name": "GUIDER",
+          "type": "GUIDER",
+          "links": [
+            11
+          ]
+        }
+      ],
+      "widgets_values": [
+        6,
+        3,
+        0.3,
+        0.6,
+        0.8,
+        0,
+        0,
+        "randomize",
+        "auto",
+        0,
+        0.5,
+        0.8,
+        2,
+        1.5
+      ],
+      "widgets_values_named": {
+        "cfg": 6,
+        "cfg_source": 3,
+        "start_percent": 0.3,
+        "remove_source": 0.6,
+        "build_target": 0.8,
+        "calm_background": 0,
+        "seed": 0,
+        "control_after_generate": "randomize",
+        "blocks": "auto",
+        "mask_threshold": 0,
+        "calm_from": 0.5,
+        "region_quantile": 0.8,
+        "region_grow": 2,
+        "region_blur": 1.5
+      }
+    },
+    {
+      "id": 7,
+      "type": "RandomNoise",
+      "pos": [
+        860,
+        570
+      ],
+      "size": [
+        270,
+        82
+      ],
+      "flags": {},
+      "order": 2,
+      "mode": 0,
+      "properties": {
+        "Node name for S&R": "RandomNoise"
+      },
+      "inputs": [],
+      "outputs": [
+        {
+          "name": "NOISE",
+          "type": "NOISE",
+          "links": [
+            10
+          ]
+        }
+      ],
+      "widgets_values": [
+        0,
+        "randomize"
+      ],
+      "widgets_values_named": {
+        "noise_seed": 0,
+        "control_after_generate": "randomize"
+      }
+    },
+    {
+      "id": 8,
+      "type": "KSamplerSelect",
+      "pos": [
+        860,
+        722
+      ],
+      "size": [
+        270,
+        58
+      ],
+      "flags": {},
+      "order": 3,
+      "mode": 0,
+      "properties": {
+        "Node name for S&R": "KSamplerSelect"
+      },
+      "inputs": [],
+      "outputs": [
+        {
+          "name": "SAMPLER",
+          "type": "SAMPLER",
+          "links": [
+            12
+          ]
+        }
+      ],
+      "widgets_values": [
+        "euler"
+      ],
+      "widgets_values_named": {
+        "sampler_name": "euler"
+      }
+    },
+    {
+      "id": 9,
+      "type": "BasicScheduler",
+      "pos": [
+        390,
+        720
+      ],
+      "size": [
+        270,
+        106
+      ],
+      "flags": {},
+      "order": 7,
+      "mode": 0,
+      "properties": {
+        "Node name for S&R": "BasicScheduler"
+      },
+      "inputs": [
+        {
+          "name": "model",
+          "type": "MODEL",
+          "link": 15
+        }
+      ],
+      "outputs": [
+        {
+          "name": "SIGMAS",
+          "type": "SIGMAS",
+          "links": [
+            13
+          ]
+        }
+      ],
+      "widgets_values": [
+        "simple",
+        20,
+        1
+      ],
+      "widgets_values_named": {
+        "scheduler": "simple",
+        "steps": 20,
+        "denoise": 1
+      }
+    },
+    {
+      "id": 10,
+      "type": "VAEEncode",
+      "pos": [
+        390,
+        896
+      ],
+      "size": [
+        140,
+        46
+      ],
+      "flags": {},
+      "order": 11,
+      "mode": 0,
+      "properties": {
+        "Node name for S&R": "VAEEncode"
+      },
+      "inputs": [
+        {
+          "name": "pixels",
+          "type": "IMAGE",
+          "link": 8
+        },
+        {
+          "name": "vae",
+          "type": "VAE",
+          "link": 9
+        }
+      ],
+      "outputs": [
+        {
+          "name": "LATENT",
+          "type": "LATENT",
+          "links": [
+            14
+          ]
+        }
+      ]
+    },
+    {
+      "id": 11,
+      "type": "VAELoader",
+      "pos": [
+        0,
+        358
+      ],
+      "size": [
+        270,
+        58
+      ],
+      "flags": {},
+      "order": 4,
+      "mode": 0,
+      "properties": {
+        "Node name for S&R": "VAELoader"
+      },
+      "inputs": [],
+      "outputs": [
+        {
+          "name": "VAE",
+          "type": "VAE",
+          "links": [
+            9,
+            17
+          ]
+        }
+      ],
+      "widgets_values": [
+        "vae.safetensors"
+      ],
+      "widgets_values_named": {
+        "vae_name": "vae.safetensors"
+      }
+    },
+    {
+      "id": 12,
+      "type": "LoadImage",
+      "pos": [
+        0,
+        486
+      ],
+      "size": [
+        320,
+        360
+      ],
+      "flags": {},
+      "order": 5,
+      "mode": 0,
+      "properties": {
+        "Node name for S&R": "LoadImage"
+      },
+      "inputs": [],
+      "outputs": [
+        {
+          "name": "IMAGE",
+          "type": "IMAGE",
+          "links": [
+            8
+          ]
+        },
+        {
+          "name": "MASK",
+          "type": "MASK",
+          "links": null
+        }
+      ],
+      "widgets_values": [
+        "example.png",
+        "image"
+      ],
+      "widgets_values_named": {
+        "image": "example.png",
+        "upload": "image"
+      }
+    },
+    {
+      "id": 13,
+      "type": "SamplerCustomAdvanced",
+      "pos": [
+        1273.026953125,
+        30
+      ],
+      "size": [
+        212.3638671875,
+        106
+      ],
+      "flags": {},
+      "order": 13,
+      "mode": 0,
+      "properties": {
+        "Node name for S&R": "SamplerCustomAdvanced"
+      },
+      "inputs": [
+        {
+          "name": "noise",
+          "type": "NOISE",
+          "link": 10
+        },
+        {
+          "name": "guider",
+          "type": "GUIDER",
+          "link": 11
+        },
+        {
+          "name": "sampler",
+          "type": "SAMPLER",
+          "link": 12
+        },
+        {
+          "name": "sigmas",
+          "type": "SIGMAS",
+          "link": 13
+        },
+        {
+          "name": "latent_image",
+          "type": "LATENT",
+          "link": 14
+        }
+      ],
+      "outputs": [
+        {
+          "name": "output",
+          "type": "LATENT",
+          "links": [
+            16
+          ]
+        },
+        {
+          "name": "denoised_output",
+          "type": "LATENT",
+          "links": null
+        }
+      ]
+    },
+    {
+      "id": 14,
+      "type": "VAEDecode",
+      "pos": [
+        1555.3908203125002,
+        30
+      ],
+      "size": [
+        140,
+        46
+      ],
+      "flags": {},
+      "order": 14,
+      "mode": 0,
+      "properties": {
+        "Node name for S&R": "VAEDecode"
+      },
+      "inputs": [
+        {
+          "name": "samples",
+          "type": "LATENT",
+          "link": 16
+        },
+        {
+          "name": "vae",
+          "type": "VAE",
+          "link": 17
+        }
+      ],
+      "outputs": [
+        {
+          "name": "IMAGE",
+          "type": "IMAGE",
+          "links": [
+            18
+          ]
+        }
+      ]
+    },
+    {
+      "id": 15,
+      "type": "PreviewImage",
+      "pos": [
+        1765.3908203125002,
+        30
+      ],
+      "size": [
+        140,
+        26
+      ],
+      "flags": {},
+      "order": 15,
+      "mode": 0,
+      "properties": {
+        "Node name for S&R": "PreviewImage"
+      },
+      "inputs": [
+        {
+          "name": "images",
+          "type": "IMAGE",
+          "link": 18
+        }
+      ],
+      "outputs": [
+        {
+          "name": "images",
+          "type": "IMAGE",
+          "links": null
+        }
+      ]
+    },
+    {
+      "id": 16,
+      "type": "MarkdownNote",
+      "pos": [
+        -500,
+        30
+      ],
+      "size": [
+        440,
+        300
+      ],
+      "flags": {},
+      "order": 6,
+      "mode": 0,
+      "properties": {},
+      "inputs": [],
+      "outputs": [],
+      "title": "About this workflow",
+      "widgets_values": [
+        "### Residue-Free Edit Guider (Dual-PAG)\n*Residue-Free Edit Guider: edit by captions, clear the old object, keep the background*\n\nExample workflow from **ZLD Nodes** (comfyui-zld).\n\nThe loader nodes hold placeholder file names. Pick your own model, text encoder and VAE files before you run it, and swap the empty latent for the one your model uses.\n\nEvery control is explained in the README: [Residue-Free Edit Guider (Dual-PAG)](https://github.com/Z-L-D/comfyui-zld#residue-free-edit-guider-dual-pag)"
+      ],
+      "widgets_values_named": {
+        "text": "### Residue-Free Edit Guider (Dual-PAG)\n*Residue-Free Edit Guider: edit by captions, clear the old object, keep the background*\n\nExample workflow from **ZLD Nodes** (comfyui-zld).\n\nThe loader nodes hold placeholder file names. Pick your own model, text encoder and VAE files before you run it, and swap the empty latent for the one your model uses.\n\nEvery control is explained in the README: [Residue-Free Edit Guider (Dual-PAG)](https://github.com/Z-L-D/comfyui-zld#residue-free-edit-guider-dual-pag)"
+      },
+      "color": "#432",
+      "bgcolor": "#653"
+    }
+  ],
+  "links": [
+    [
+      1,
+      2,
+      0,
+      3,
+      0,
+      "CLIP"
+    ],
+    [
+      2,
+      2,
+      0,
+      4,
+      0,
+      "CLIP"
+    ],
+    [
+      3,
+      2,
+      0,
+      5,
+      0,
+      "CLIP"
+    ],
+    [
+      4,
+      1,
+      0,
+      6,
+      0,
+      "MODEL"
+    ],
+    [
+      5,
+      3,
+      0,
+      6,
+      1,
+      "CONDITIONING"
+    ],
+    [
+      6,
+      4,
+      0,
+      6,
+      2,
+      "CONDITIONING"
+    ],
+    [
+      7,
+      5,
+      0,
+      6,
+      3,
+      "CONDITIONING"
+    ],
+    [
+      8,
+      12,
+      0,
+      10,
+      0,
+      "IMAGE"
+    ],
+    [
+      9,
+      11,
+      0,
+      10,
+      1,
+      "VAE"
+    ],
+    [
+      10,
+      7,
+      0,
+      13,
+      0,
+      "NOISE"
+    ],
+    [
+      11,
+      6,
+      0,
+      13,
+      1,
+      "GUIDER"
+    ],
+    [
+      12,
+      8,
+      0,
+      13,
+      2,
+      "SAMPLER"
+    ],
+    [
+      13,
+      9,
+      0,
+      13,
+      3,
+      "SIGMAS"
+    ],
+    [
+      14,
+      10,
+      0,
+      13,
+      4,
+      "LATENT"
+    ],
+    [
+      15,
+      1,
+      0,
+      9,
+      0,
+      "MODEL"
+    ],
+    [
+      16,
+      13,
+      0,
+      14,
+      0,
+      "LATENT"
+    ],
+    [
+      17,
+      11,
+      0,
+      14,
+      1,
+      "VAE"
+    ],
+    [
+      18,
+      14,
+      0,
+      15,
+      0,
+      "IMAGE"
+    ]
+  ],
+  "groups": [],
+  "config": {},
+  "extra": {
+    "ds": {
+      "scale": 0.9,
+      "offset": [
+        416,
+        110
+      ]
+    },
+    "frontendVersion": "1.62.3"
+  },
+  "version": 0.4
+}

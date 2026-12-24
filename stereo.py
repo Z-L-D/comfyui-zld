@@ -47,7 +47,12 @@
 #     also seeds the branch-time hole guess where z_ref is valid.
 #   * dla_rho: Dual-Path Latent Alignment. One extra model call per right-view step while anchors apply:
 #     z' = re-noised fused estimate, v_guid = v(z'), v_prior = v(z), v_perp = v_guid - <v_guid,v_prior>/|v_prior|^2
-#     v_prior, v = v_guid + rho sqrt(1 - cos^2) v_perp. Paper: rho in 0.2 - 0.6. 0 = off (no extra calls).
+#     v_prior, v = v_guid + rho sqrt(1 - cos^2) v_perp, x0 = z' - s v. Paper: rho in 0.2 - 0.6. 0 = off (no extra
+#     calls). Checked against the released code on 24 Dec 2026: it runs with rho = 2, steps the scheduler from z'
+#     itself (fresh noise every step; here the trajectory keeps its own noise and only x0 comes from z'), and its
+#     projection carries the inverse norm ratio |v_prior| / |v_guid|, which is not a projection; the paper's is used.
+#     Its cross-frame fill samples the already warped right frames with VGGT geometry and no visibility test; here the
+#     left frames are sampled and a depth-agreement test rejects hidden points.
 
 import math
 
@@ -512,6 +517,20 @@ class _Ctx:
     pass
 
 
+def dla_estimate(x, d, xg, dg, sigma, rho):
+    """Dual-Path Latent Alignment. x, d: the state and its (prior) clean estimate; xg, dg: the re-noised fused state
+    and its clean estimate. v = v_guid + rho sin(theta) v_perp. The aligned velocity was measured at xg, so the clean
+    estimate is xg - s v (from x it would keep s (eps_x - z), the difference of the two noise draws)."""
+    s = max(float(sigma), 1e-8)
+    vp = (x.float() - d.float()) / s
+    vg = (xg.float() - dg.float()) / s
+    dot = (vg * vp).sum()
+    vperp = vg - dot / (vp.pow(2).sum() + 1e-8) * vp
+    cos = dot / (vg.norm() * vp.norm() + 1e-8)
+    beta = float(torch.sqrt((1 - cos ** 2).clamp_min(0)))
+    return xg.float() - s * (vg + rho * beta * vperp)
+
+
 def stereo_sample(guider, sampler, sigmas, noise, latent, seed, vae, depth, mode="text to stereo",
                   schedule="5,10,15,20", d_max=32.0, padding=1, invert_iters=2, cross_frame_fill=False,
                   anchor_strength=0.0, dla_rho=0.0, neighbors=8, callback=None):
@@ -649,15 +668,7 @@ def stereo_sample(guider, sampler, sigmas, noise, latent, seed, vae, depth, mode
         a_, b_ = _coeffs(ms, s)
         xg = b_ * dfus + a_ * z
         dg = g(xg, sigma, model_options=mo, seed=sd)
-        sv = max(float(sig), 1e-8)
-        vp = (x.float() - d.float()) / sv
-        vg = (xg.float() - dg.float()) / sv
-        dot = (vg * vp).sum()
-        vperp = vg - dot / (vp.pow(2).sum() + 1e-8) * vp
-        cos = dot / (vg.norm() * vp.norm() + 1e-8)
-        beta = float(torch.sqrt((1 - cos ** 2).clamp_min(0)))
-        vf = vg + dla_rho * beta * vperp
-        return (x.float() - sv * vf).to(d.dtype)
+        return dla_estimate(x, d, xg, dg, float(sig), dla_rho).to(d.dtype)
 
     use_call = call_fn if (cross_frame_fill and anchor_strength > 0) else None
 

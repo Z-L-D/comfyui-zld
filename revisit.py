@@ -75,6 +75,49 @@ def coverage_select(frames, k, grid=(8, 8)):
     return sorted(chosen)
 
 
+def pot_query(recent, eps=0.1, sigma=1.5, rho=0.3, lam=1.0, iters=100):
+    """POT-RAG (arXiv 2612.37429): one retrieval query from the last W frames' patches [W, N, C] (unit length).
+
+    The oldest frame is the anchor. Each later frame is matched to it by entropic optimal transport (uniform weights,
+    cost sharpened with distance in time); patches with a clear match update the anchor, the rest are kept as they are."""
+    P = recent.float()
+    W, N, _ = P.shape
+    first, Q, extra = P[0], P[0].clone(), []
+    for i in range(1, W):
+        src = P[i]
+        c = 1 - F.normalize(src, dim=-1) @ F.normalize(Q, dim=-1).t()
+        c = (1 - math.exp(-i * i / (2 * sigma * sigma))) * (c - c.min())
+        logk, logw = -c / eps, -math.log(N)
+        u = v = torch.zeros(N, device=P.device)
+        for _ in range(iters):
+            u = logw - torch.logsumexp(logk + v[None], 1)
+            v = logw - torch.logsumexp(logk + u[:, None], 0)
+        p = torch.softmax(logk + v[None], 1)                      # row-normalised transport plan
+        peak = p.max(1).values
+        keep = peak < torch.quantile(peak, rho)
+        extra.append(src[keep])
+        m = p[~keep]
+        Q = (Q + lam * m.t() @ src[~keep]) / (1 + lam * m.sum(0)[:, None])
+    return F.normalize(torch.cat([first, *extra, Q]).mean(0), dim=0)
+
+
+def next_shot_select(frames, k, window=4, exclude=5, keep_first=True, grid=(8, 8)):
+    """The k past frames most like what the last frames show. The last `window` frames are the model's own context and,
+    with the `exclude` frames before them, are not candidates."""
+    N = frames.shape[0]
+    if N <= k:
+        return list(range(N))
+    window = max(1, min(window, N))
+    _, tok = _tokens(frames, grid)
+    q = pot_query(tok[-window:])
+    sim = F.normalize(tok.mean(1), dim=-1) @ q
+    # a short history gives up the excluded frames first, then the window
+    last = next((e for e in (N - window - exclude, N - window) if e >= k), N)
+    head = [0] if keep_first else []
+    rest = [i for i in sim[:last].argsort(descending=True).tolist() if i not in head]
+    return sorted(head + rest[:k - len(head)])
+
+
 class Memory:
     """ZLD_MEMORY: raw latent frames (model input space, before process_latent_in)."""
 
@@ -90,7 +133,8 @@ class Memory:
         return Memory(torch.cat([other.frames, self.frames]), other.source + "+" + self.source)
 
 
-def build_memory(latent, max_frames=8, selection="coverage gain (CovRAG)", previous=None):
+def build_memory(latent, max_frames=8, selection="coverage gain (CovRAG)", previous=None, keep_first=False,
+                 query_frames=4, exclude_recent=5):
     v = video_part(latent["samples"])
     fr = frames_of(v)
     if previous is not None:
@@ -101,10 +145,14 @@ def build_memory(latent, max_frames=8, selection="coverage gain (CovRAG)", previ
     k = int(max_frames)
     if selection.startswith("coverage"):
         idx = coverage_select(fr, k)
+    elif selection.startswith("for the next shot"):
+        idx = next_shot_select(fr, k, query_frames, exclude_recent, keep_first)
     elif selection.startswith("evenly"):
         idx = sorted(set(int(round(i)) for i in torch.linspace(0, fr.shape[0] - 1, min(k, fr.shape[0])).tolist()))
     else:   # most recent
         idx = list(range(max(0, fr.shape[0] - k), fr.shape[0]))
+    if keep_first and 0 not in idx:
+        idx = [0] + (idx[1:] if len(idx) >= k else idx)
     print(f"{LOG} memory: {len(idx)} of {fr.shape[0]} frames ({selection}): {idx}")
     return Memory(fr[idx].clone(), selection)
 

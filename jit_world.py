@@ -221,6 +221,11 @@ def _raster_ids(tris, owners, K, W, H, device="cpu"):
     return best.reshape(H, W)
 
 
+def _bare_backdrop(b):
+    """An image backdrop card with no description: scenery for guide renders, not an object to caption."""
+    return bool(b.get("backdrop")) and not str(b.get("label") or "").strip()
+
+
 def project_plan(plan, W=832, H=480, occlusion=True, raster_scale=0.5, near=0.08, far=200.0, full_view=0.95):
     """Per-frame records in the official annotation format (schema worldos-live-boxes-v1) plus OpenCV c2w poses.
 
@@ -228,7 +233,7 @@ def project_plan(plan, W=832, H=480, occlusion=True, raster_scale=0.5, near=0.08
     of its visible pixels, boxes covering >= 95 % of the frame are left out. occlusion=False uses the projected extent
     of the whole box (cheaper; hidden boxes still appear)."""
     plan = parse_plan(plan)
-    boxes = [b for b in plan["boxes"] if not b.get("hidden")]
+    boxes = [b for b in plan["boxes"] if not b.get("hidden") and not _bare_backdrop(b)]
     ids = [b["id"] for b in boxes]
     frames, poses = [], []
     rw, rh = max(8, int(round(W * raster_scale))), max(8, int(round(H * raster_scale)))

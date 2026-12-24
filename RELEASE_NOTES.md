@@ -1,3 +1,23 @@
+# ZLD Nodes 1.5: drag-controlled H3 video, 360° panoramas, and caches that calibrate themselves
+
+ZLD Nodes 1.5 adds 19 nodes, for 193 in total. **DragAV** comes to native MiniMax H3: draw where things should go on the first frame, and the picture and the sound follow; a 3D box world can drive it too. **Panorama Guider** makes full 360 × 180 degree pictures and video from ordinary models such as FLUX, Qwen-Image, Krea 2 and Wan. **Budget Cache** runs exactly as many model steps as you ask for and picks them while sampling; it calibrates itself on its first run. For editing, **Reference Gain** makes edit models stick closer to a reference person or product, **Residue-Free Edit Guider** clears traces of the old object, and **Donor View** keeps several views of one scene consistent. **Similarity-Guided Inpaint** fills gaps in music from similar places in the same recording, and **Box World Write-Back** adds what a clip revealed to your 3D plan. Two fixes: SoftPAG now works on Wan, and Stereo Branch Sampler's `dla_rho` option gives the correct estimate.
+
+## Short version (for the registry or a social post)
+
+ZLD Nodes 1.5: 19 new nodes (193 total). DragAV drag control for MiniMax H3 with sound, 360° panoramas from ordinary models, self-calibrating step caches on an exact budget, stronger reference likeness, cleaner caption edits, consistent multi-view shots, music gap filling, and box worlds that remember.
+
+---
+
+# ZLD Nodes 1.4: per-box LoRAs, an Unreal-style box planner, and faster masked edits
+
+ZLD Nodes 1.4 adds 4 nodes, for 174 in total. **Box World Regions** turns the box planner into a layout tool for still images: every box becomes a region with its own caption and LoRAs on MOSS-Image and Krea 2, so a character LoRA lands on the person and a prop LoRA on the bench, in one pass, and person boxes can follow the body outline once it appears. The **Box World Planner** gets Unreal-style Move / Turn / Scale handles, a 2D mode that draws flat cards straight onto the shot, and image backdrops that become textured cards in the set, ten metres in front of the camera, and stay put when the camera moves. **Masked Token Thinning** speeds up MiniMax H3 masked edits by running the full token grid only around the mask. **History Attention Profile / Mask** measures which H3 blocks actually read the earlier frames of a continuation, and can hide those frames from the blocks that don't.
+
+## Short version (for the registry or a social post)
+
+ZLD Nodes 1.4: 4 new training-free nodes (174 total). Per-box captions and LoRAs from the 3D box planner (MOSS-Image, Krea 2), Unreal-style gizmo, 2D drawing and image backdrops in the planner, Masked Token Thinning for faster H3 edits, and SPAD-style history attention profiling and masking.
+
+---
+
 # ZLD Nodes 1.3: stereo from any model, lead sheets for YuE and ACE, and faster sampling
 
 ZLD Nodes 1.3 adds 14 nodes, for 170 in total. **Stereo Branch Sampler** gives any image or video model a matching right eye without training: the right eye branches off the normal run and only invents what the left eye couldn't see. It also converts existing clips to stereo, and **Stereo Pair Compose** packs the two eyes for a headset, a 3D TV or red-cyan glasses. Four lead sheet nodes turn a song's melody, chords and words into the score YuE 2 and ACE Music Flash read, and into ACE-Step 1.5's lyrics, tempo, key and time signature, from a lead sheet file or from SheetSage's transcription plus your lyrics. Speed work adds **MICA** (most steps at low resolution), **PACE** (cache anchors placed where the image is still forming) and **DARC** as a new refresh rule in RACE Cache. **LoopHR** makes 2× and 4× images from a model that only works at its native size, **OptLoop** chooses Loop Blocks' depth step by step for a time budget, and **Jacobian Energy Seed Pick** picks the seed least likely to give a broken image.

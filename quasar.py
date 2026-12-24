@@ -66,6 +66,18 @@ class QuasarState:
         self.flex_failed = None
         self.new_run()
 
+    label = LOG
+    node = "QUASARSparseAttention"
+
+    # spade.py replaces these two
+    def token_order(self, to, n, h3):
+        return None
+
+    def run(self, attend, q, k, v, scale, extra_k, extra_v, gen):
+        info = select_blocks(q, k, self, scale)
+        out, used = attend(info)
+        return out, used, info
+
     def layer_of(self, to):
         bi = to.get("block_index", None)
         if bi is not None:
@@ -147,7 +159,7 @@ class QuasarState:
         if not (st["sparse"] or st["dense"]):
             return None
         s = self.summary()
-        msg = f"{LOG} {st['sparse']} calls sparse, {st['dense']} dense"
+        msg = f"{self.label} {st['sparse']} calls sparse, {st['dense']} dense"
         if "mean_kept_fraction" in s:
             msg += f", kept {100 * s['mean_kept_fraction']:.1f}% of key blocks"
         if "probe" in s:
@@ -171,7 +183,7 @@ class QuasarState:
             if "probe" in s:
                 for k in ("rel_err", "rel_err_no_recovery", "kept_mass", "jensen_ratio"):
                     m["probe_" + k] = s["probe"].get(k)
-            emit(self.log_tag, "QUASARSparseAttention", msg, metrics=m, compute_fraction=cf,
+            emit(self.log_tag, self.node, msg, metrics=m, compute_fraction=cf,
                  **{k: v for k, v in s.items() if k != "tag"})
         return s
 
@@ -242,6 +254,9 @@ def quasar_reference(q, k, v, st, scale, extra_k=None, extra_v=None, sel_info=No
     nQ, nK, K = info["nQ"], info["nK"], info["K"]
     bq, bk = st.bq, st.bk
     vb, vbar = _value_summaries(v, st)
+    tail = info.get("tail")                      # (keys, values, biases [B,H,nK]) in place of the plain means (spade.py)
+    if tail is not None:
+        vbar = tail[1]
     cdt = torch.float32 if st.fp32 else q.dtype
     kvalid_b = info["kvalid"].view(nK, bk)
     logn = info["kcnt"].float().clamp_min(1).log()                           # [nK]
@@ -251,7 +266,7 @@ def quasar_reference(q, k, v, st, scale, extra_k=None, extra_v=None, sel_info=No
     per_qblock = B * H * (Lk * d * 2 + bq * d + Lk) * (4 if cdt == torch.float32 else 2)
     cq = max(1, min(nQ, st.chunk_bytes // max(1, per_qblock)))
     out = torch.empty(B, H, nQ, bq, d, device=q.device, dtype=cdt)
-    kbar_c = info["kbar"].to(cdt)
+    kbar_c = (tail[0] if tail is not None else info["kbar"]).to(cdt)
     vbar_c = vbar.to(cdt)
     neg = torch.finfo(cdt).min if cdt != torch.float32 else float("-inf")
     for r0 in range(0, nQ, cq):
@@ -272,7 +287,7 @@ def quasar_reference(q, k, v, st, scale, extra_k=None, extra_v=None, sel_info=No
         if rec:
             keys.append(kbar_c.unsqueeze(2).expand(B, H, c, nK, d))
             vals.append(vbar_c.unsqueeze(2).expand(B, H, c, nK, d))
-            sb = logn.to(cdt).view(1, 1, 1, nK).expand(B, H, c, nK).clone()
+            sb = (logn.view(1, 1, 1, nK) if tail is None else tail[2].unsqueeze(2)).to(cdt).expand(B, H, c, nK).clone()
             sb.masked_fill_(sel[:, :, r0:r1], neg)
             biases.append(sb)
         Kc = torch.cat(keys, 3) if len(keys) > 1 else keys[0]
@@ -315,6 +330,9 @@ def quasar_flex(q, k, v, st, scale, extra_k=None, extra_v=None, sel_info=None):
     dev = q.device
     dt = torch.float32 if st.fp32 else q.dtype
     vb, vbar = _value_summaries(v, st)
+    tail = info.get("tail")
+    if tail is not None:
+        vbar = tail[1]
     kd = info["kb"].reshape(B, H, nK * bk, d)
     vd = vb.reshape(B, H, nK * bk, d)
     E = 0 if extra_k is None else extra_k.shape[2]
@@ -326,7 +344,7 @@ def quasar_flex(q, k, v, st, scale, extra_k=None, extra_v=None, sel_info=None):
         parts_k.append(F.pad(extra_k, (0, 0, 0, nE * bk - E)))
         parts_v.append(F.pad(extra_v, (0, 0, 0, nE * bk - E)))
     if nS:
-        parts_k.append(F.pad(info["kbar"].to(k.dtype), (0, 0, 0, nS * bk - nK)))
+        parts_k.append(F.pad((tail[0] if tail is not None else info["kbar"]).to(k.dtype), (0, 0, 0, nS * bk - nK)))
         parts_v.append(F.pad(vbar.to(v.dtype), (0, 0, 0, nS * bk - nK)))
     Ka = torch.cat(parts_k, 2).to(dt).contiguous()
     Va = torch.cat(parts_v, 2).to(dt).contiguous()
@@ -340,9 +358,9 @@ def quasar_flex(q, k, v, st, scale, extra_k=None, extra_v=None, sel_info=None):
     kv_idx[..., K:K + nE + nS] = extra_ids.view(1, 1, 1, -1)
     kv_num = torch.full((B, H, nQ), K + nE + nS, device=dev, dtype=torch.int32)
     kvalid = info["kvalid"]
-    logn = torch.zeros(nS * bk, device=dev, dtype=torch.float32)
+    logn = torch.zeros(B, H, nS * bk, device=dev, dtype=torch.float32)
     if nS:
-        logn[:nK] = info["kcnt"].float().clamp_min(1).log()
+        logn[..., :nK] = info["kcnt"].float().clamp_min(1).log() if tail is None else tail[2]
     selc = sel.contiguous()
 
     def mask_mod(b, h, qi, ki):
@@ -356,7 +374,7 @@ def quasar_flex(q, k, v, st, scale, extra_k=None, extra_v=None, sel_info=None):
 
     def score_mod(score, b, h, qi, ki):
         si = (ki - base_s).clamp(min=0, max=max(0, nS * bk - 1))
-        return torch.where(ki >= base_s, score + logn[si].to(score.dtype), score)
+        return torch.where(ki >= base_s, score + logn[b, h, si].to(score.dtype), score)
 
     bm = BlockMask.from_kv_blocks(kv_num, kv_idx, BLOCK_SIZE=(bq, bk), mask_mod=mask_mod,
                                   seq_lengths=(nQ * bq, Ka.shape[2]))
@@ -398,9 +416,11 @@ def probe(q, k, v, out, st, scale, info, extra_k=None, extra_v=None, gen=None):
     mx = lg_all.max(-1, keepdim=True).values
     e = torch.exp(lg - mx)
     true_un = (e * (~kept_tok)).sum(-1)                                     # [H,m]
-    kbar = info["kbar"][0].float()                                           # [H,nK,d]
+    tail = info.get("tail")
+    kbar = (info["kbar"] if tail is None else tail[0])[0].float()            # [H,nK,d]
+    lift = info["kcnt"].float().log().view(1, 1, -1) if tail is None else tail[2][0].unsqueeze(1)
     mu = torch.matmul(qr, kbar.transpose(-1, -2)) * scale                    # [H,m,nK]
-    est = (info["kcnt"].float().view(1, 1, -1) * torch.exp(mu - mx) * (~sel_rows)).sum(-1)
+    est = (torch.exp(mu + lift - mx) * (~sel_rows)).sum(-1)
     ok = true_un > 1e-12
     jensen = float((est[ok] / true_un[ok]).mean()) if ok.any() else None
     # error without recovery, same rows: renormalise over kept + extra only
@@ -495,25 +515,31 @@ def make_override(st, prev=None):
             ek, ev = kh[:, :, other], vh[:, :, other]
         else:
             other, ek, ev = None, None, None
-        info = select_blocks(qd, kd, st, scale)
+        def attend(info):
+            if st.backend in ("flex", "auto") and st.flex_failed is None and (q.device.type == "cuda" or st.backend == "flex"):
+                try:
+                    return quasar_flex(qd, kd, vd, st, scale, ek, ev, info), "flex"
+                except Exception as e:
+                    st.flex_failed = repr(e)
+                    print(f"{st.label} flex backend failed, using reference from now on: {e}")
+            return quasar_reference(qd, kd, vd, st, scale, ek, ev, info), "reference"
+
+        order = st.token_order(to, b - a, h3)
+        if order is not None:
+            order = order.to(q.device)
+            qd, kd, vd = qd[:, :, order], kd[:, :, order], vd[:, :, order]
+        od, used, info = st.run(attend, qd, kd, vd, scale, ek, ev, gen)
         st.stats["density"].append(info["K"] / info["nK"])
-        used = "reference"
-        od = None
-        if st.backend in ("flex", "auto") and st.flex_failed is None and (q.device.type == "cuda" or st.backend == "flex"):
-            try:
-                od = quasar_flex(qd, kd, vd, st, scale, ek, ev, info)
-                used = "flex"
-            except Exception as e:
-                st.flex_failed = repr(e)
-                print(f"{LOG} flex backend failed, using reference from now on: {e}")
-        if od is None:
-            od = quasar_reference(qd, kd, vd, st, scale, ek, ev, info)
         st.stats["backend_used"][used] = st.stats["backend_used"].get(used, 0) + 1
+        done = od
+        if order is not None:
+            done = torch.empty_like(od)
+            done[:, :, order] = od
         if other is None:
-            out = od.to(q.dtype)
+            out = done.to(q.dtype)
         else:
             out = torch.empty(B, H, L, d, device=q.device, dtype=q.dtype)
-            out[:, :, a:b] = od.to(q.dtype)
+            out[:, :, a:b] = done.to(q.dtype)
             # rows outside the domain (text / references / audio) attend densely to everything
             out[:, :, other] = F.scaled_dot_product_attention(qh[:, :, other], kh, vh, scale=scale).to(q.dtype)
         st.stats["sparse"] += 1
@@ -538,6 +564,9 @@ def make_override(st, prev=None):
 def make_forward_wrapper(st):
     def fwd(executor, *args, **kwargs):
         st.fwd_calls = 0
+        x = args[0] if args else None
+        x = x[0] if isinstance(x, (list, tuple)) and x else x          # audio-video models pass [video, audio]
+        st.shape = tuple(x.shape) if torch.is_tensor(x) else None
         return executor(*args, **kwargs)
     return fwd
 
@@ -552,9 +581,9 @@ def make_outer_wrapper(st):
     return outer
 
 
-def patch_model(model, **opts):
+def patch_model(model, state=None, **opts):
     import comfy.patcher_extension
-    st = QuasarState(**opts)
+    st = state if state is not None else QuasarState(**opts)
     m = model.clone()
     to = dict(m.model_options.get("transformer_options", {}))
     to["optimized_attention_override"] = make_override(st, to.get("optimized_attention_override"))

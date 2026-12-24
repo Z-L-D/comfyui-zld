@@ -114,6 +114,52 @@ def _raster(tris, owners, K, W, H):
     return own, depth
 
 
+def _backdrop_image(info):
+    """RGB float [H,W,3] for a planner backdrop {filename, subfolder, type}, read with PIL from ComfyUI's input /
+    output / temp folder only (path must stay inside it). None if missing."""
+    try:
+        import os
+        import folder_paths
+        from PIL import Image
+        typ = str((info or {}).get("type") or "input")
+        if typ not in ("input", "output", "temp"):
+            return None
+        base = os.path.abspath(folder_paths.get_directory_by_type(typ))
+        name = os.path.basename(str(info.get("filename") or ""))
+        path = os.path.abspath(os.path.join(base, str(info.get("subfolder") or ""), name))
+        if not name or os.path.commonpath([path, base]) != base or not os.path.isfile(path):
+            return None
+        with Image.open(path) as im:
+            return torch.from_numpy(np.asarray(im.convert("RGB"), dtype=np.float32) / 255.0)
+    except Exception as e:  # noqa: BLE001
+        print(f"{LOG} backdrop image not loaded: {e}")
+        return None
+
+
+def _paint_backdrops(img, own, cards, pos, R, K):
+    """Texture backdrop cards: cards = {owner index: (corners, image)}; the image spans the box's -y face, upright."""
+    H, W = own.shape
+    for o, (c, tex) in cards.items():
+        m = own == o
+        if not bool(m.any()):
+            continue
+        py, px = torch.nonzero(m, as_tuple=True)
+        dx = (px.double() + 0.5 - K["cx"]) / K["fx"]
+        dy = -(py.double() + 0.5 - K["cy"]) / K["fy"]
+        dirs = torch.stack([dx, dy, torch.ones_like(dx)], -1) @ torch.from_numpy(R)
+        c0 = torch.from_numpy(c[0]); ex = torch.from_numpy(c[1] - c[0]); ez = torch.from_numpy(c[4] - c[0])
+        n = torch.linalg.cross(ex, ez)
+        den = dirs @ n
+        t = ((c0 - torch.from_numpy(pos)) @ n) / torch.where(den.abs() < 1e-12, torch.full_like(den, 1e-12), den)
+        hit = torch.from_numpy(pos) + t.unsqueeze(-1) * dirs - c0
+        u = (hit @ ex) / float(ex @ ex)
+        v = (hit @ ez) / float(ez @ ez)
+        grid = torch.stack([u * 2 - 1, (1 - v) * 2 - 1], -1).float().view(1, 1, -1, 2)
+        smp = torch.nn.functional.grid_sample(tex.permute(2, 0, 1).unsqueeze(0), grid, mode="bilinear",
+                                              padding_mode="border", align_corners=False)
+        img[py, px] = smp[0, :, 0].t()
+
+
 def render_guides(plan, W, H, style="shaded coarse RGB", ground="checker", light_azimuth=-150.0, light_elevation=50.0,
                   ambient=0.35, ground_color="#8c8a84", sky_color="#b9c7d6", ground_extent=80.0, near=0.08, far=200.0,
                   progress=None):
@@ -138,6 +184,7 @@ def render_guides(plan, W, H, style="shaded coarse RGB", ground="checker", light
     gcol = np.array((0.80, 0.80, 0.80) if style == "white mesh" else _hex(ground_color, (0.55, 0.54, 0.52)))
     scol = np.array(_hex(sky_color, (0.72, 0.78, 0.84)))
     frames, depths, masks = [], [], []
+    textures = {}
     for f in range(T):
         cam = plan_camera(plan, f)
         K = intrinsics(W, H, cam["fov"])
@@ -145,6 +192,7 @@ def render_guides(plan, W, H, style="shaded coarse RGB", ground="checker", light
         R = np.stack([right, up, fwd])
         pos = np.asarray(cam["position"], dtype=np.float64)
         tris, owners, shade, sem = [], [], [], []
+        cards = {}
         for j, b in enumerate(boxes):
             corners = box_corners(box_state(b, f))
             normals = _face_normals(corners)
@@ -159,6 +207,11 @@ def render_guides(plan, W, H, style="shaded coarse RGB", ground="checker", light
                 for i in range(1, len(poly) - 1):
                     tris.append(poly[[0, i, i + 1]])
                     owners.append(len(shade))
+                if fi == 2 and b.get("image") and style == "shaded coarse RGB":
+                    if id(b) not in textures:
+                        textures[id(b)] = _backdrop_image(b["image"])
+                    if textures[id(b)] is not None:
+                        cards[len(shade)] = (corners, textures[id(b)])
                 shade.append(col)
                 arch = bool(_ARCH.search(str(b.get("label") or "").lower())) or b.get("structure", False)
                 front = (not arch) and fi == _front_face(b)
@@ -200,6 +253,8 @@ def render_guides(plan, W, H, style="shaded coarse RGB", ground="checker", light
             cols = torch.tensor(np.array(shade) if shade else np.zeros((1, 3)), dtype=torch.float32)
             hit = own >= 0
             img[hit] = cols[own[hit]]
+            if cards:
+                _paint_backdrops(img, own, cards, pos, R, K)
             if gidx >= 0 and ground == "checker":
                 g = own == gidx
                 if bool(g.any()):

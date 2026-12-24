@@ -337,7 +337,15 @@
       "section": "SoftPAG Guider (HeadHunter)",
       "original": false,
       "added": "0.x",
-      "version": "1.0.0"
+      "version": "1.0.1",
+      "history": [
+        {
+          "version": "1.0.1",
+          "date": "2026-12-24",
+          "change": "The perturbation was silently skipped on Wan models; fixed.",
+          "pack": "1.5.0"
+        }
+      ]
     },
     "HeadHunterSearch": {
       "section": "HeadHunter Search",
@@ -447,7 +455,15 @@
       "section": "Revisit Memory Bank / Revisit Memory Guidance",
       "original": true,
       "added": "1.0.0",
-      "version": "1.0.0"
+      "version": "1.1.0",
+      "history": [
+        {
+          "version": "1.1.0",
+          "date": "2026-12-24",
+          "change": "Selection `for the next shot (POT-RAG)`, optional `keep_first_frame`, `query_frames` and `exclude_recent`. Defaults unchanged.",
+          "pack": "1.5.0"
+        }
+      ]
     },
     "RevisitMemoryGuidance": {
       "section": "Revisit Memory Bank / Revisit Memory Guidance",
@@ -549,8 +565,14 @@
       "section": "CanvasDrift Sampler",
       "original": false,
       "added": "1.0.0",
-      "version": "1.1.0",
+      "version": "1.2.0",
       "history": [
+        {
+          "version": "1.2.0",
+          "date": "2026-12-24",
+          "change": "Optional `overlap_renoise` (MaxCD): fresh coarse noise where tiles overlap. Default off.",
+          "pack": "1.5.0"
+        },
         {
           "version": "1.1.0",
           "date": "2026-12-15",
@@ -889,13 +911,19 @@
       "section": "Box World Planner",
       "original": true,
       "added": "1.1.0",
-      "version": "1.1.0",
+      "version": "1.2.0",
       "history": [
         {
           "version": "1.1.0",
           "date": "2026-12-17",
           "change": "Boxes may carry optional `pitch` and `roll` besides `yaw` (used by Box Actor Program's limbs). Plans without them draw exactly as before.",
           "pack": "1.2.0"
+        },
+        {
+          "version": "1.2.0",
+          "date": "2026-12-20",
+          "change": "Unreal-style Move / Turn / Scale gizmo, a 2D mode that draws camera-facing cards on the shot, image backdrop cards placed in front of the camera, and per-box Kind and LoRAs (read by Box World Regions). Rectangle is now B and Eraser X. Saved scenes load unchanged.",
+          "pack": "1.4.0"
         }
       ]
     },
@@ -909,13 +937,19 @@
       "section": "JiT-World Conditioning (H3)",
       "original": false,
       "added": "1.1.0",
-      "version": "1.1.0",
+      "version": "1.1.1",
       "history": [
         {
           "version": "1.1.0",
           "date": "2026-12-17",
           "change": "Boxes may carry optional `pitch` and `roll` besides `yaw` (used by Box Actor Program's limbs). Plans without them draw exactly as before.",
           "pack": "1.2.0"
+        },
+        {
+          "version": "1.1.1",
+          "date": "2026-12-20",
+          "change": "Backdrop image cards without a label are left out of the label regions.",
+          "pack": "1.4.0"
         }
       ]
     },
@@ -971,13 +1005,19 @@
       "section": "Box World Guide Render",
       "original": false,
       "added": "1.1.0",
-      "version": "1.1.0",
+      "version": "1.2.0",
       "history": [
         {
           "version": "1.1.0",
           "date": "2026-12-17",
           "change": "Boxes may carry optional `pitch` and `roll` besides `yaw` (used by Box Actor Program's limbs). Plans without them draw exactly as before.",
           "pack": "1.2.0"
+        },
+        {
+          "version": "1.2.0",
+          "date": "2026-12-20",
+          "change": "Backdrop image cards from the planner are painted with their picture in the shaded coarse RGB style.",
+          "pack": "1.4.0"
         }
       ]
     },
@@ -1063,7 +1103,15 @@
       "section": "Stereo Branch Sampler",
       "original": false,
       "added": "1.3.0",
-      "version": "1.0.0"
+      "version": "1.0.1",
+      "history": [
+        {
+          "version": "1.0.1",
+          "date": "2026-12-24",
+          "change": "Dual-Path Latent Alignment (`dla_rho`) mixed two different noise draws in its clean estimate; fixed. The range now goes to 3. Runs with `dla_rho` at 0 are unchanged.",
+          "pack": "1.5.0"
+        }
+      ]
     },
     "StereoPairCompose": {
       "section": "Stereo Pair Compose",
@@ -1105,7 +1153,15 @@
       "section": "LoopHR Sampler",
       "original": false,
       "added": "1.3.0",
-      "version": "1.0.0"
+      "version": "1.1.0",
+      "history": [
+        {
+          "version": "1.1.0",
+          "date": "2026-12-24",
+          "change": "Optional `overlap_renoise` (MaxCD): fresh coarse noise where windows overlap. Default off.",
+          "pack": "1.5.0"
+        }
+      ]
     },
     "MICASampler": {
       "section": "MICA Sampler",
@@ -1141,6 +1197,152 @@
       "section": "Lead Sheet To Music Prompt",
       "original": true,
       "added": "1.3.0",
+      "version": "1.0.0"
+    },
+    "MaskedTokenThinning": {
+      "section": "Masked Token Thinning (H3)",
+      "original": false,
+      "added": "1.4.0",
+      "version": "1.0.0"
+    },
+    "HistoryAttentionProfile": {
+      "section": "History Attention Profile / Mask (SPAD)",
+      "original": false,
+      "added": "1.4.0",
+      "version": "1.0.0"
+    },
+    "HistoryAttentionMask": {
+      "section": "History Attention Mask (SPAD)",
+      "original": false,
+      "added": "1.4.0",
+      "version": "1.1.0",
+      "history": [
+        {
+          "version": "1.1.0",
+          "date": "2026-12-24",
+          "change": "Optional `keep_recent_frames`: the last clean frames before the new ones stay visible in the masked blocks. Default unchanged.",
+          "pack": "1.5.0"
+        }
+      ]
+    },
+    "BoxWorldRegions": {
+      "section": "Box World Regions (per-box LoRAs)",
+      "original": false,
+      "added": "1.4.0",
+      "version": "1.0.0"
+    },
+    "OverlapMaxRenoise": {
+      "section": "Overlap Max-Renoise (MaxCD)",
+      "original": false,
+      "added": "1.5.0",
+      "version": "1.0.0"
+    },
+    "BudgetCache": {
+      "section": "Budget Cache (PRICE + Holt)",
+      "original": false,
+      "added": "1.5.0",
+      "version": "1.0.0"
+    },
+    "HoldScheduleCache": {
+      "section": "Hold Schedule Cache (DARTCache / Fresh-or-Hold)",
+      "original": false,
+      "added": "1.5.0",
+      "version": "1.0.0"
+    },
+    "SPADESparseAttention": {
+      "section": "SPADE Sparse Attention",
+      "original": false,
+      "added": "1.5.0",
+      "version": "1.0.0"
+    },
+    "ResidueFreeEditGuider": {
+      "section": "Residue-Free Edit Guider (Dual-PAG)",
+      "original": false,
+      "added": "1.5.0",
+      "version": "1.0.0"
+    },
+    "ReferenceGain": {
+      "section": "Reference Gain (FaceRoute)",
+      "original": false,
+      "added": "1.5.0",
+      "version": "1.0.0"
+    },
+    "ImageKeySteering": {
+      "section": "Image Key Steering",
+      "original": false,
+      "added": "1.5.0",
+      "version": "1.0.0"
+    },
+    "DonorView": {
+      "section": "Donor View (Camsistency)",
+      "original": false,
+      "added": "1.5.0",
+      "version": "1.0.0"
+    },
+    "PanoramaGuider": {
+      "section": "Panorama Guider / Panorama Decode (SphereSplint)",
+      "original": false,
+      "added": "1.5.0",
+      "version": "1.0.0"
+    },
+    "PanoramaDecode": {
+      "section": "Panorama Guider / Panorama Decode (SphereSplint)",
+      "original": false,
+      "added": "1.5.0",
+      "version": "1.0.0"
+    },
+    "DragPaths": {
+      "section": "Drag Paths",
+      "original": false,
+      "added": "1.5.0",
+      "version": "1.0.0"
+    },
+    "BoxPlanTracks": {
+      "section": "Box Plan Tracks",
+      "original": true,
+      "added": "1.5.0",
+      "version": "1.0.0"
+    },
+    "LoadTracksNPZ": {
+      "section": "Load Tracks (.npz)",
+      "original": false,
+      "added": "1.5.0",
+      "version": "1.0.0"
+    },
+    "ApplyDragAV": {
+      "section": "Apply DragAV (MiniMax H3)",
+      "original": false,
+      "added": "1.5.0",
+      "version": "1.0.0"
+    },
+    "WorkspaceLoop": {
+      "section": "Workspace Loop",
+      "original": false,
+      "added": "1.5.0",
+      "version": "1.0.0"
+    },
+    "SimilarityGuidedInpaintSampler": {
+      "section": "Similarity-Guided Inpaint Sampler / Similarity Gap",
+      "original": false,
+      "added": "1.5.0",
+      "version": "1.0.0"
+    },
+    "SimilarityGap": {
+      "section": "Similarity-Guided Inpaint Sampler / Similarity Gap",
+      "original": false,
+      "added": "1.5.0",
+      "version": "1.0.0"
+    },
+    "BoxWorldWriteBackRequest": {
+      "section": "Box World Write-Back Request / Apply",
+      "original": false,
+      "added": "1.5.0",
+      "version": "1.0.0"
+    },
+    "BoxWorldWriteBackApply": {
+      "section": "Box World Write-Back Request / Apply",
+      "original": false,
+      "added": "1.5.0",
       "version": "1.0.0"
     }
   }

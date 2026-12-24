@@ -1,5 +1,9 @@
 # node.py
 
+import json
+import math
+import os
+
 import torch
 import torch.nn.functional as F
 import comfy.samplers
@@ -4789,6 +4793,10 @@ class ProgressiveCanvasSampler:
 
 # :: CanvasDrift Sampler ------------------------------------------------------
 
+_OVERLAP_RENOISE = ("FLOAT", {"default": 0.0, "min": 0.0, "max": 1.0, "step": 0.05,
+    "tooltip": "Fresh noise where tiles overlap (MaxCD, arXiv 2612.34797), against flat or doubled structure at the seams. The value is the share of the frequency band that is renewed: 0 = off, 0.25 = the paper's setting, higher also renews finer detail and looks softer. No extra model calls."})
+
+
 class CanvasDriftSampler:
     @classmethod
     def INPUT_TYPES(cls):
@@ -4804,6 +4812,8 @@ class CanvasDriftSampler:
             "drift": ("FLOAT", {"default": 0.5, "min": 0.0, "max": 1.0, "step": 0.05,
                 "tooltip": "Consistency drift: how much of the low-band disagreement left between the merged canvas and the coarse proposal is corrected each step."}),
             "noise_mode": (["splat", "fresh"], {"default": "splat", "tooltip": "Noise when the canvas grows: the run's own (integral noise) or fresh."}),
+        }, "optional": {
+            "overlap_renoise": _OVERLAP_RENOISE,
         }}
 
     RETURN_TYPES = ("LATENT",)
@@ -4812,12 +4822,12 @@ class CanvasDriftSampler:
     DESCRIPTION = "CanvasDrift-style high resolution for image models (Qwen-Image 2.1, MOSS, FIBO 2, FLUX.2 Klein, Z-Image): coarse full-scene proposal + base-sized fine tiles every step, a coarse check per tile, and a consistency drift on one growing canvas. Euler steps; cost per step is 1 + tiles guided calls."
 
     def sample(self, noise, guider, sigmas, latent_image, plan, tile_overlap, accept, detail_keep, drift,
-               noise_mode="splat"):
+               noise_mode="splat", overlap_renoise=0.0):
         from .canvas import canvas_drift
         lat = _latent_in(guider.model_patcher, latent_image)
         nz = noise.generate_noise(dict(latent_image, samples=lat))
         out = canvas_drift(guider, sigmas, nz, lat, noise.seed, plan, tile_overlap, accept, detail_keep, drift,
-                           noise_mode, _preview_cb(guider, sigmas))
+                           noise_mode, _preview_cb(guider, sigmas), overlap_renoise)
         return (_latent_out(latent_image, out),)
 
 
@@ -5079,10 +5089,13 @@ class RevisitMemoryBank:
         return {"required": {
             "latent": ("LATENT", {"tooltip": "Earlier clip(s): the latent of the previous segment(s) of a long video (video part is used)."}),
             "max_frames": ("INT", {"default": 8, "min": 1, "max": 256, "tooltip": "Latent frames kept in the memory."}),
-            "selection": (["coverage gain (CovRAG)", "evenly spaced", "most recent"], {"default": "coverage gain (CovRAG)",
-                "tooltip": "coverage gain: greedily the frame that covers most of what the chosen frames do not yet show (CovRAG's residual coverage gain), so a place seen once is kept even in a long history."}),
+            "selection": (["coverage gain (CovRAG)", "evenly spaced", "most recent", "for the next shot (POT-RAG)"], {"default": "coverage gain (CovRAG)",
+                "tooltip": "for the next shot: the past frames most like what the last frames show, for a shot that carries on from here (POT-RAG). coverage gain: greedily the frame that covers most of what the chosen frames do not yet show (CovRAG's residual coverage gain), so a place seen once is kept even in a long history."}),
         }, "optional": {
             "previous_memory": ("ZLD_MEMORY", {"tooltip": "Chain banks across segments: the new frames are selected together with this memory's."}),
+            "keep_first_frame": ("BOOLEAN", {"default": False, "tooltip": "Always keep the very first frame, so the opening look is never forgotten. When you chain banks, turn it on in each of them."}),
+            "query_frames": ("INT", {"default": 4, "min": 1, "max": 32, "tooltip": "for the next shot only: how many of the last frames describe where the video is now."}),
+            "exclude_recent": ("INT", {"default": 5, "min": 0, "max": 64, "tooltip": "for the next shot only: frames just before those that are too recent to be worth remembering."}),
         }}
 
     RETURN_TYPES = ("ZLD_MEMORY",)
@@ -5090,9 +5103,9 @@ class RevisitMemoryBank:
     CATEGORY = "ZLD/retrieval"
     DESCRIPTION = "Revisit Memory, bank: picks the latent frames of earlier clips worth remembering (CovRAG coverage gain)."
 
-    def build(self, latent, max_frames, selection, previous_memory=None):
+    def build(self, latent, max_frames, selection, previous_memory=None, keep_first_frame=False, query_frames=4, exclude_recent=5):
         from .revisit import build_memory
-        return (build_memory(latent, max_frames, selection, previous_memory),)
+        return (build_memory(latent, max_frames, selection, previous_memory, keep_first_frame, query_frames, exclude_recent),)
 
 
 class RevisitMemoryGuidance:
@@ -7588,7 +7601,7 @@ class StereoBranchSampler:
             "depth_image": ("IMAGE", {"tooltip": "Instead of DA3: a fixed depth map or depth video (brighter = nearer), e.g. from any depth preprocessor. Used for every warp."}),
             "cross_frame_fill": ("BOOLEAN", {"default": False, "tooltip": "GeoSVS cross-frame fill: holes are filled from other frames that saw the revealed background (DA3 poses + depth agreement). Video only; needs DA3 Small/Base."}),
             "anchor_strength": ("FLOAT", {"default": 0.5, "min": 0.0, "max": 2.0, "step": 0.05, "tooltip": "GeoSVS anchor fusion in the holes: x0 <- k z_ref + (1 - k) x0 with k = strength x sigma, at every right-view step. Paper: k = sigma / 2 (0.5). Only with cross_frame_fill."}),
-            "dla_rho": ("FLOAT", {"default": 0.0, "min": 0.0, "max": 1.0, "step": 0.05, "tooltip": "GeoSVS Dual-Path Latent Alignment strength rho (paper 0.2-0.6). Costs one more model call per right-view step. 0 = off."}),
+            "dla_rho": ("FLOAT", {"default": 0.0, "min": 0.0, "max": 3.0, "step": 0.05, "tooltip": "GeoSVS Dual-Path Latent Alignment strength rho (paper 0.2-0.6, their released code 2). Costs one more model call per right-view step. 0 = off."}),
             "neighbor_frames": ("INT", {"default": 8, "min": 1, "max": 64, "tooltip": "Cross-frame fill looks this many frames back and forward (inside one DA3 window)."}),
         }}
 
@@ -7830,6 +7843,7 @@ class LoopHRSampler:
             "max_loops": ("INT", {"default": 4, "min": 1, "max": 16, "tooltip": "With a Loop Blocks model: depth of the windows still changing most."}),
             "q_min": ("FLOAT", {"default": 0.25, "min": 0.0, "max": 1.0, "step": 0.05, "tooltip": "Share of windows at max_loops at the stage start (grows to q_max)."}),
             "q_max": ("FLOAT", {"default": 1.0, "min": 0.0, "max": 1.0, "step": 0.05}),
+            "overlap_renoise": _OVERLAP_RENOISE,
         }}
 
     RETURN_TYPES = ("LATENT", "STRING")
@@ -7844,13 +7858,14 @@ class LoopHRSampler:
 
     def sample(self, noise, guider, sampler, sigmas, latent_image, scales, mode, vae=None, stage_steps="",
                stage_sigma_start="", alpha0="", beta0="", cutoff="", cutoff_end="", window_stride=0.5,
-               flat_threshold=0.006, min_loops=2, max_loops=4, q_min=0.25, q_max=1.0):
+               flat_threshold=0.006, min_loops=2, max_loops=4, q_min=0.25, q_max=1.0, overlap_renoise=0.0):
         from .loophr import loophr_sample
         lat = _latent_in(guider.model_patcher, latent_image)
         nz = noise.generate_noise(dict(latent_image, samples=lat))
         out, rep = loophr_sample(guider, sampler, sigmas, nz, lat, noise.seed, scales, stage_steps, stage_sigma_start,
                                  alpha0, beta0, cutoff, cutoff_end, mode, window_stride, vae, flat_threshold,
-                                 min_loops, max_loops, q_min, q_max, callback=_preview_cb(guider, sigmas))
+                                 min_loops, max_loops, q_min, q_max, callback=_preview_cb(guider, sigmas),
+                                 renoise_band=overlap_renoise)
         print("[ZLD][LoopHR] " + rep.replace("\n", "\n[ZLD][LoopHR] "))
         return (_latent_out(latent_image, out), rep)
 
@@ -8054,3 +8069,845 @@ for _k, _c, _n in [("LeadSheetFromKern", LeadSheetFromKern, "Lead Sheet From Ker
                    ("LeadSheetToMusicPrompt", LeadSheetToMusicPrompt, "Lead Sheet To Music Prompt")]:
     NODE_CLASS_MAPPINGS[_k] = _c
     NODE_DISPLAY_NAME_MAPPINGS[_k] = _n
+
+
+# :: Masked Token Thinning (MiniMax H3 masked edits)
+from . import runlog as _rl_tt
+
+
+class MaskedTokenThinning:
+    @classmethod
+    def INPUT_TYPES(cls):
+        return {"required": {
+            "model": ("MODEL",),
+            "background_keep": ("FLOAT", {"default": 0.25, "min": 0.0625, "max": 1.0, "step": 0.0625, "tooltip": "Share of far-background tokens that still run the middle blocks, in 1/16 steps of a fixed 4x4 dither. 1 = off. Lower = faster, more drift in the background (which a masked edit pastes back anyway)."}),
+            "margin_tokens": ("INT", {"default": 1, "min": 0, "max": 32, "tooltip": "Tokens around the mask that are always kept (a token is 2x2 latent pixels, 32x32 image pixels on H3). Raise it if seams or cuffs flicker."}),
+            "fade_tokens": ("INT", {"default": 5, "min": 0, "max": 32, "tooltip": "Width of the soft fall-off from full density to background_keep beyond the margin. 0 = hard edge (fewest tokens)."}),
+            "temporal_radius": ("INT", {"default": 1, "min": 0, "max": 8, "tooltip": "Latent frames on each side that also protect a frame's mask (strength falls linearly). Raise for fast motion."}),
+            "start_percent": ("INT", {"default": 10, "min": 0, "max": 99, "tooltip": "First thinned block, as a share of network depth. Early blocks build the layout; keep them full."}),
+            "end_percent": ("INT", {"default": 90, "min": 1, "max": 100, "tooltip": "End of the thinned block range (exclusive), as a share of depth. Late blocks shape detail; keep them full."}),
+            "full_first_steps": ("INT", {"default": 1, "min": 0, "max": 100, "tooltip": "Steps at the start that run every token. reuse_delta records the background's change on these, so keep at least 1 for it."}),
+            "full_last_steps": ("INT", {"default": 1, "min": 0, "max": 100, "tooltip": "Steps at the end that run every token. 0 for single-step sampling."}),
+            "skipped_rows": (["reuse_delta", "freeze"], {"default": "reuse_delta", "tooltip": "What a dropped token gets across the thinned blocks. freeze = its input passes through unchanged. reuse_delta = it also gets the change it received across those blocks on the last full step (keeps the background evolving; costs memory for those rows)."}),
+        }, "optional": {
+            "mask": ("MASK", {"tooltip": "Optional area to protect (white = keep detail). Empty = read the sampler's video denoise mask (set by your inpaint / noise-mask node). Frames: one mask, one per latent frame, or one per pixel frame in H3's 1/4/4/4/4 grouping."}),
+            "invert_mask": ("BOOLEAN", {"default": False, "tooltip": "Swap protected and background areas."}),
+            "fade_curve": (["cosine", "linear"], {"default": "cosine"}),
+            "per_frame_mask": ("BOOLEAN", {"default": True, "tooltip": "Use each latent frame's own mask. Off = the union over the clip (protects the whole motion path, fewer savings)."}),
+            "log_tag": _rl_tt.tag_input(),
+        }}
+
+    RETURN_TYPES = ("MODEL",)
+    FUNCTION = "patch"
+    CATEGORY = "ZLD/model_patches"
+    DESCRIPTION = ("Masked Token Thinning (MiniMax H3 video and image): in a masked edit, the middle blocks run every "
+                   "token inside the mask (plus margin, fade and neighbouring frames) but only a dithered share of the "
+                   "far background. Text, reference, condition and audio rows always run. Each kept row keeps its "
+                   "own RoPE position and timestep modulation. Feed the patched model to the guider / sampler. "
+                   "Idea: knoic/ComfyUI-H3-MaskAcceleration (independent implementation) plus reuse_delta for the "
+                   "dropped rows and chaining with other block patches.")
+
+    def patch(self, model, background_keep, margin_tokens, fade_tokens, temporal_radius, start_percent, end_percent,
+              full_first_steps, full_last_steps, skipped_rows, mask=None, invert_mask=False, fade_curve="cosine",
+              per_frame_mask=True, log_tag=""):
+        from .token_thin import patch_model
+        if background_keep >= 1:
+            return (model,)
+        return (patch_model(model, background_keep, margin_tokens, fade_tokens, fade_curve, temporal_radius,
+                            per_frame_mask, start_percent, end_percent, full_first_steps, full_last_steps,
+                            skipped_rows, mask, invert_mask, log_tag),)
+
+
+NODE_CLASS_MAPPINGS["MaskedTokenThinning"] = MaskedTokenThinning
+NODE_DISPLAY_NAME_MAPPINGS["MaskedTokenThinning"] = "Masked Token Thinning (H3)"
+
+
+# :: History Attention Profile / Mask (training-free half of SPAD, MiniMax H3 continuation)
+class HistoryAttentionProfile:
+    @classmethod
+    def INPUT_TYPES(cls):
+        return {"required": {
+            "model": ("MODEL",),
+            "profile_name": ("STRING", {"default": "h3_history", "tooltip": "Saved as output/zld_history/<name>.json when sampling ends (letters, digits, . _ -)."}),
+        }, "optional": {
+            "include_refs": ("BOOLEAN", {"default": False, "tooltip": "Also count reference image / audio rows as history. Off = only condition frames (keyframes, window anchors) and clean prefix frames of the target video (denoise mask 0)."}),
+            "log_tag": _rl_tt.tag_input(),
+        }}
+
+    RETURN_TYPES = ("MODEL",)
+    FUNCTION = "patch"
+    CATEGORY = "ZLD/model_patches"
+    DESCRIPTION = ("History Attention Profile (SPAD analysis, MiniMax H3): while you sample a continuation or in-between "
+                   "clip, measures for every block how much attention 64 evenly spaced generated rows give to the "
+                   "history rows (condition frames and clean prefix frames), averaged over heads and steps. Blocks "
+                   "with near-zero mass are SPAD's 'weak-temporal' layers. Run once per model / setup, then use "
+                   "History Attention Mask. Output is unchanged.")
+
+    def patch(self, model, profile_name, include_refs=False, log_tag=""):
+        from .history_mask import patch_profile
+        return (patch_profile(model, profile_name, include_refs, log_tag),)
+
+
+class HistoryAttentionMask:
+    @classmethod
+    def INPUT_TYPES(cls):
+        return {"required": {
+            "model": ("MODEL",),
+            "profile_name": ("STRING", {"default": "h3_history", "tooltip": "Profile written by History Attention Profile. Ignored when layers is set."}),
+            "count": ("INT", {"default": 10, "min": 0, "max": 200, "tooltip": "Mask the N blocks with the least attention on history. 0 = every block under max_mass. SPAD used 10 of 30 layers on Wan 2.1 1.3B."}),
+            "max_mass": ("FLOAT", {"default": 0.05, "min": 0.0, "max": 1.0, "step": 0.005, "tooltip": "Never mask a block whose measured history mass is above this."}),
+        }, "optional": {
+            "layers": ("STRING", {"default": "", "tooltip": "Explicit block list instead of a profile, e.g. '1,2,3,5,8' or '20-28'. Zero-based."}),
+            "include_refs": ("BOOLEAN", {"default": False, "tooltip": "Treat reference rows as history too (they are then hidden from generated rows in the masked blocks)."}),
+            "log_tag": _rl_tt.tag_input(),
+            "keep_recent_frames": ("INT", {"default": 0, "min": 0, "max": 64, "tooltip": "Clean latent frames right before a generated frame stay visible in the masked blocks. 0 = SPAD's setting (hide all history). 1-2 keeps the join's motion and hides only older frames."}),
+        }}
+
+    RETURN_TYPES = ("MODEL",)
+    FUNCTION = "patch"
+    CATEGORY = "ZLD/model_patches"
+    DESCRIPTION = ("History Attention Mask (SPAD static pruning, training-free use on MiniMax H3): in the chosen blocks, "
+                   "generated rows stop reading the history rows (condition frames, clean prefix frames); history, "
+                   "text and audio rows are untouched. Exact (no attention bias): the generated rows attend to the "
+                   "remaining keys through the normal backend. Saves the history share of attention in those blocks "
+                   "and, in SPAD, reduced drift on long rollouts. SPAD trains its model under this mask; H3 was not, "
+                   "so pick blocks with near-zero profiled mass and compare with the unmasked run.")
+
+    def patch(self, model, profile_name, count, max_mass, layers="", include_refs=False, log_tag="", keep_recent_frames=0):
+        from .history_mask import choose_layers, patch_mask
+        n = len(model.get_model_object("diffusion_model").blocks)
+        chosen = choose_layers(n, profile_name, count, max_mass, layers)
+        if not chosen:
+            print("[HistoryMask] no blocks chosen; model unchanged")
+            return (model,)
+        return (patch_mask(model, chosen, include_refs, log_tag, keep_recent_frames),)
+
+
+NODE_CLASS_MAPPINGS["HistoryAttentionProfile"] = HistoryAttentionProfile
+NODE_DISPLAY_NAME_MAPPINGS["HistoryAttentionProfile"] = "History Attention Profile (SPAD)"
+NODE_CLASS_MAPPINGS["HistoryAttentionMask"] = HistoryAttentionMask
+NODE_DISPLAY_NAME_MAPPINGS["HistoryAttentionMask"] = "History Attention Mask (SPAD)"
+
+
+# :: Box World Regions (Stagehand engine on the box planner: per-box LoRAs and captions for MOSS-Image / Krea 2)
+class BoxWorldRegions:
+    @classmethod
+    def INPUT_TYPES(cls):
+        return {"required": {
+            "model": ("MODEL", {"tooltip": "MOSS-Image or Krea 2. LoRAs meant for the whole picture can go on it before this node."}),
+            "clip": ("CLIP", {"tooltip": "Qwen3.5 9B loaded as type moss_image (MOSS) or Qwen3-VL 4B loaded as type krea2 (Krea 2)."}),
+            "plan": ("BOX_PLAN", {"tooltip": "From Box World Planner. Each visible box becomes a region: its label (or caption field) is the caption, its kind and LoRAs come from the planner or from box_loras."}),
+            "frame": ("INT", {"default": 0, "min": 0, "max": 100000, "tooltip": "Which frame of the plan's camera path to project the boxes from."}),
+            "width": ("INT", {"default": 1024, "min": 256, "max": 4096, "step": 16}),
+            "height": ("INT", {"default": 1024, "min": 256, "max": 4096, "step": 16}),
+            "scene": ("STRING", {"multiline": True, "default": "", "tooltip": "The whole picture: setting, light, style. Each box adds its own caption."}),
+            "negative": ("STRING", {"multiline": True, "default": "worst quality, bad anatomy, watermark, jpeg artifact"}),
+            "separation": ("FLOAT", {"default": 1.0, "min": 0.0, "max": 1.0, "step": 0.05, "tooltip": "How strictly a box ignores the other boxes' captions. 1 keeps characters apart; lower if they should look alike or interact."}),
+            "softness": ("INT", {"default": 0, "min": 0, "max": 256, "step": 16, "tooltip": "Blend LoRAs over this many pixels at box edges."}),
+            "follow_bodies": ("BOOLEAN", {"default": True, "tooltip": "After scan_step steps, segment the people in the unfinished picture and move each person box's LoRAs into the body mask (needs a person YOLO segmentation model or SAM 3.1)."}),
+            "scan_step": ("INT", {"default": 2, "min": 1, "max": 50}),
+            "draft": ("BOOLEAN", {"default": False, "tooltip": "Render up to the first scan as a draft, then restart with the body masks from step 1 (costs scan_step extra steps)."}),
+            "segmenter": (["YOLO", "SAM 3.1"],),
+            "occlusion": ("BOOLEAN", {"default": True, "tooltip": "On: a box's region is its visible part (nearest face wins). Off: the whole projected box."}),
+        }, "optional": {
+            "box_loras": ("STRING", {"multiline": True, "default": "", "tooltip": "Per-box LoRAs, one line per box: 'box id or label: lora.safetensors:0.8, other.safetensors'. 'scene: ...' puts LoRAs on the whole picture (or outside the boxes with scene_scope outside). Wins over the planner's own box LoRAs."}),
+            "only_boxes": ("STRING", {"default": "", "tooltip": "Comma-separated box ids to use; empty = every visible box."}),
+            "scene_scope": (["everywhere", "outside"], {"default": "everywhere", "tooltip": "Where scene LoRAs apply."}),
+            "plan_steps": ("INT", {"default": 2, "min": 0, "max": 20, "tooltip": "Krea 2: for this many first steps every token reads every caption, so the model knows who is in the picture."}),
+            "placement": ("FLOAT", {"default": 0.5, "min": 0.0, "max": 1.0, "step": 0.05, "tooltip": "Krea 2: share of steps during which a caption can only appear inside its box. MOSS reads boxes and ignores this."}),
+            "prompt_style": (["words", "bbox tags"], {"default": "words", "tooltip": "Krea 2 prompt: positions in words, or bbox tags (only for the community Krea 2 BBOX model)."}),
+            "batch_size": ("INT", {"default": 1, "min": 1, "max": 64}),
+        }}
+
+    RETURN_TYPES = ("MODEL", "CONDITIONING", "CONDITIONING", "LATENT", "MASK", "STRING")
+    RETURN_NAMES = ("model", "positive", "negative", "latent", "masks", "prompt")
+    FUNCTION = "run"
+    CATEGORY = "ZLD/conditioning"
+    DESCRIPTION = ("Box World Regions: projects the box planner's boxes through its camera at one frame and turns them "
+                   "into regions for MOSS-Image or Krea 2: each box gets its caption and its own LoRAs, applied only to "
+                   "its tokens (one model pass for any number of boxes), boxes don't read each other's captions, and "
+                   "people boxes can switch to body masks mid-render. Engine: Stagehand (Asaghon, MIT).")
+
+    def run(self, model, clip, plan, frame, width, height, scene, negative, separation, softness, follow_bodies,
+            scan_step, draft, segmenter, occlusion, box_loras="", only_boxes="", scene_scope="everywhere",
+            plan_steps=2, placement=0.5, prompt_style="words", batch_size=1):
+        import comfy.model_management as mm
+        from .box_regions import plan_layout, prepare, build_prompt, encode
+        width, height = width // 16 * 16, height // 16 * 16
+        layout, ids, rep = plan_layout(plan, frame, width, height, occlusion, box_loras, scene_scope, only_boxes)
+        fam, patched, masks = prepare(model, layout, width, height, separation, softness, follow_bodies, scan_step,
+                                      draft, segmenter, placement if fam_is_krea(model) else 0.0,
+                                      plan_steps if fam_is_krea(model) else 0)
+        prompt, spans, scene_span = build_prompt(fam, layout, scene, width, height, prompt_style)
+        positive = encode(clip, prompt, spans, scene_span)
+        if fam.name == "moss":
+            lat = torch.zeros([batch_size, 128, height // 16, width // 16], device=mm.intermediate_device())
+        else:
+            lat = torch.zeros([batch_size, 16, 1, height // 8, width // 8], device=mm.intermediate_device())
+        print(f"[BoxRegions] frame {frame}: {len(ids)} boxes\n  " + "\n  ".join(rep))
+        return (patched, positive, encode(clip, negative), {"samples": lat}, masks, prompt)
+
+
+def fam_is_krea(model):
+    import comfy.model_base as mb
+    return hasattr(mb, "Krea2") and isinstance(model.model, mb.Krea2)
+
+
+NODE_CLASS_MAPPINGS["BoxWorldRegions"] = BoxWorldRegions
+NODE_DISPLAY_NAME_MAPPINGS["BoxWorldRegions"] = "Box World Regions (per-box LoRAs)"
+
+
+# :: ==========================================================================
+# ::
+# :: Budget Cache (PRICE, arXiv 2612.33015 + HoltSeer, arXiv 2612.34558)
+# :: Hold Schedule Cache (DARTCache, arXiv 2612.31063 + Fresh-or-Hold, arXiv 2612.30296)
+# ::
+# :: ==========================================================================
+
+_PLAN_PROFILE_TIP = ("Name of the calibration profile (saved in output/zld_budget/). Profiles are kept apart by model class and by the exact sigma "
+                     "schedule already; give a name per checkpoint or LoRA setup if you switch between them.")
+
+
+class BudgetCache:
+    @classmethod
+    def INPUT_TYPES(cls):
+        return {"required": {
+            "model": ("MODEL", {"tooltip": "Any model. The cond / uncond branches share the decision of each step and keep their own output history."}),
+            "full_steps": ("INT", {"default": 12, "min": 1, "max": 400, "tooltip": "Exactly this many sampling steps run the model; the rest are skipped. Steps 1, 2, 3 and the last always run, so the smallest useful value is 4. Lower = faster and further from the uncached picture."}),
+            "planner": (["price", "uniform"], {"default": "price", "tooltip": "price: skips the steps where the latent has moved least relative to how much an error there would grow. Needs one uncached run per sigma schedule, which it does by itself the first time. uniform: evenly spaced skips, no calibration run."}),
+            "reuse": (["output forecast (Holt)", "output hold", "block residual (PRICE)"], {"default": "output forecast (Holt)", "tooltip": "What a skipped step uses. output forecast: smoothed trend of the last three outputs (HoltSeer); skips the whole model call. output hold: the last output unchanged. block residual: PRICE's own choice, the embedder and final layer still run and only the block stack is skipped; needs a model with a plain block list."}),
+        }, "optional": {
+            "profile": ("STRING", {"default": "auto", "tooltip": _PLAN_PROFILE_TIP}),
+            "calibration_runs": ("INT", {"default": 1, "min": 1, "max": 16, "tooltip": "Uncached runs to record before caching starts. 1 is enough to begin; more prompts give a steadier plan."}),
+            "calibrate_again": ("BOOLEAN", {"default": False, "tooltip": "Ignore the saved profile and record a new one in the next run. Turn it off again afterwards."}),
+            "log_tag": _log_tag_input(),
+        }}
+
+    RETURN_TYPES = ("MODEL",)
+    FUNCTION = "patch"
+    CATEGORY = "ZLD/model_patches"
+    DESCRIPTION = ("Skips sampling steps on an exact budget. PRICE (arXiv 2612.33015) decides which steps to skip while sampling, and HoltSeer "
+                   "(arXiv 2612.34558) forecasts their output. The first run on a new schedule is uncached and doubles as the calibration; "
+                   "every later run uses exactly full_steps model steps.")
+
+    def patch(self, model, full_steps, planner, reuse, profile="auto", calibration_runs=1, calibrate_again=False, log_tag=""):
+        from .plan_cache import apply_plan_cache
+        return (apply_plan_cache(model, planner, full_steps, reuse, profile, calibration_runs, calibrate_again, log_tag, "BudgetCache"),)
+
+
+NODE_CLASS_MAPPINGS["BudgetCache"] = BudgetCache
+NODE_DISPLAY_NAME_MAPPINGS["BudgetCache"] = "Budget Cache (PRICE + Holt)"
+
+
+class HoldScheduleCache:
+    @classmethod
+    def INPUT_TYPES(cls):
+        return {"required": {
+            "model": ("MODEL",),
+            "schedule": (["dart", "risk", "distributed", "localized"], {"default": "dart", "tooltip": "dart (DARTCache): full_steps model calls, placed so each interval covers an equal share of the output change. risk / distributed / localized (Fresh-or-Hold): hold only in the calmest parts of the run. risk = lowest total risk, distributed = holds spread evenly, localized = holds packed in the shortest stretch."}),
+            "full_steps": ("INT", {"default": 14, "min": 2, "max": 400, "tooltip": "dart only: how many steps run the model. The first and last always run."}),
+            "calm_share": (["25%", "50%", "75%"], {"default": "50%", "tooltip": "Fresh-or-Hold only: the share of the run (in ten equal parts, calmest first) where holding is allowed. Larger = faster."}),
+            "max_hold": ("INT", {"default": 3, "min": 1, "max": 10, "tooltip": "Fresh-or-Hold only: most steps in a row that reuse the last output. The paper tries 2 to 5."}),
+        }, "optional": {
+            "share_with_inversion": ("BOOLEAN", {"default": True, "tooltip": "dart only: when the same profile also holds the reverse schedule (an inversion pass before an edit), 2 x full_steps are divided between the two passes where they help most."}),
+            "profile": ("STRING", {"default": "auto", "tooltip": _PLAN_PROFILE_TIP}),
+            "calibration_runs": ("INT", {"default": 1, "min": 1, "max": 16, "tooltip": "Uncached runs to record before caching starts."}),
+            "calibrate_again": ("BOOLEAN", {"default": False, "tooltip": "Ignore the saved profile and record a new one in the next run. Turn it off again afterwards."}),
+            "log_tag": _log_tag_input(),
+        }}
+
+    RETURN_TYPES = ("MODEL",)
+    FUNCTION = "patch"
+    CATEGORY = "ZLD/model_patches"
+    DESCRIPTION = ("Skips sampling steps on a fixed schedule planned from one uncached run; a skipped step repeats the last output. DARTCache "
+                   "(arXiv 2612.31063) also divides the budget between an inversion pass and the edit that follows it. Fresh-or-Hold (arXiv "
+                   "2612.30296) limits holding to the calmest parts of the run. The first run on a new schedule records the calibration by itself.")
+
+    def patch(self, model, schedule, full_steps, calm_share, max_hold, share_with_inversion=True, profile="auto",
+              calibration_runs=1, calibrate_again=False, log_tag=""):
+        from .plan_cache import apply_plan_cache
+        return (apply_plan_cache(model, schedule, full_steps, "output hold", profile, calibration_runs, calibrate_again, log_tag,
+                                 "HoldScheduleCache", int(calm_share.rstrip("%")) / 100, max_hold, share_with_inversion),)
+
+
+NODE_CLASS_MAPPINGS["HoldScheduleCache"] = HoldScheduleCache
+NODE_DISPLAY_NAME_MAPPINGS["HoldScheduleCache"] = "Hold Schedule Cache (DARTCache / Fresh-or-Hold)"
+
+
+# :: ==========================================================================
+# ::
+# :: DragAV on native MiniMax H3 (arXiv 2612.34078; code Apache-2.0)
+# ::
+# :: ==========================================================================
+
+def _track_preview(tracks, width, height, radius=3):
+    from .dragav import identity_colors, read_tracks, render_dots
+    xy, vis = read_tracks(tracks)
+    return render_dots(torch.nan_to_num(xy), vis, identity_colors(torch.arange(xy.shape[1])), width, height, radius)
+
+
+_DRAG_W = ("INT", {"default": 704, "min": 32, "max": 4096, "step": 32, "tooltip": "Picture width. Use the same size as the H3 latent (DragAV was trained at 704 x 384)."})
+_DRAG_H = ("INT", {"default": 384, "min": 32, "max": 4096, "step": 32, "tooltip": "Picture height."})
+_DRAG_N = ("INT", {"default": 124, "min": 5, "max": 1024, "step": 1, "tooltip": "Number of frames. H3 clips have 17 n + 5 frames; other lengths are resampled to the latent's length by Apply DragAV."})
+
+
+class DragPaths:
+    @classmethod
+    def INPUT_TYPES(cls):
+        return {"required": {
+            "drags": ("ZLD_DRAGS", {"tooltip": "Drag to draw a path. Click a start dot to select a path and change its size, timing or growth. Shift + click pins a point that must stay still."}),
+            "width": _DRAG_W, "height": _DRAG_H, "frames": _DRAG_N,
+            "points_per_drag": ("INT", {"default": 200, "min": 1, "max": 2000, "tooltip": "Track points inside each moving patch."}),
+            "hold_background": ("BOOLEAN", {"default": True, "tooltip": "Pin a grid of still points over the rest of the picture, so the camera and the background stay put. Off = everything you did not draw on is free to move."}),
+            "background_spacing": ("INT", {"default": 32, "min": 8, "max": 256, "tooltip": "Distance in pixels between the still points."}),
+            "timing": (["even speed", "as drawn"], {"default": "even speed", "tooltip": "even speed: constant speed along the path. as drawn: repeats the speed of your hand, including pauses."}),
+            "seed": ("INT", {"default": 0, "min": 0, "max": 0xffffffffffffffff, "tooltip": "Which points inside the patch are used."}),
+        }, "optional": {
+            "image": ("IMAGE", {"tooltip": "Only for the editor: its picture is shown behind the paths."}),
+            "object_mask": ("MASK", {"tooltip": "Limits the moving points to this mask; with several paths each masked pixel follows the path that starts nearest to it."}),
+            "coordinates": ("STRING", {"forceInput": True, "tooltip": "Pixel coordinates from a spline editor ([{\"x\": .., \"y\": ..}, ...], or a list of such lists). Replaces the drawn paths."}),
+        }}
+
+    RETURN_TYPES = ("TRACKS", "IMAGE")
+    RETURN_NAMES = ("tracks", "preview")
+    FUNCTION = "make"
+    CATEGORY = "ZLD/conditioning"
+    DESCRIPTION = "Draw motion paths on the first frame and get point tracks. Output fits Apply DragAV and ComfyUI's own track nodes (WanMove)."
+
+    def make(self, drags, width, height, frames, points_per_drag, hold_background, background_spacing, timing, seed,
+             image=None, object_mask=None, coordinates=None):
+        from .dragav import paths_to_tracks
+        if coordinates:
+            c = json.loads(coordinates)
+            drags = json.dumps(c if c and isinstance(c[0], list) else [c])
+        t = paths_to_tracks(drags, width, height, frames, points_per_drag, hold_background, background_spacing, object_mask, timing, seed)
+        return (t, _track_preview(t, width, height))
+
+
+class BoxPlanTracks:
+    @classmethod
+    def INPUT_TYPES(cls):
+        return {"required": {
+            "plan": ("BOX_PLAN", {"tooltip": "From Box World Planner. Points on each box follow the box; the rest follows the camera."}),
+            "width": _DRAG_W, "height": _DRAG_H, "frames": _DRAG_N,
+            "spacing": ("INT", {"default": 16, "min": 4, "max": 256, "tooltip": "Distance in pixels between the points on the first frame."}),
+            "far_distance": ("FLOAT", {"default": 100.0, "min": 1.0, "max": 10000.0, "step": 1.0, "tooltip": "Distance in metres given to sky and anything further away. Larger = the background moves less when the camera travels."}),
+        }}
+
+    RETURN_TYPES = ("TRACKS", "IMAGE")
+    RETURN_NAMES = ("tracks", "preview")
+    FUNCTION = "make"
+    CATEGORY = "ZLD/conditioning"
+    DESCRIPTION = ("Turns a Box World plan into point tracks: a grid of points on the first frame is attached to boxes, ground or background "
+                   "in 3D and followed along the plan's object and camera motion, hidden where something passes in front.")
+
+    def make(self, plan, width, height, frames, spacing, far_distance):
+        from .dragav import plan_to_tracks
+        t = plan_to_tracks(plan, width, height, frames, spacing, far_distance)
+        return (t, _track_preview(t, width, height))
+
+
+class LoadTracksNPZ:
+    @classmethod
+    def INPUT_TYPES(cls):
+        import folder_paths
+        d = folder_paths.get_input_directory()
+        files = sorted(f for f in os.listdir(d) if f.lower().endswith(".npz")) if os.path.isdir(d) else []
+        return {"required": {
+            "file": (files, {"tooltip": "A .npz in ComfyUI's input folder with tracks_xy [frames, points, 2] in pixels and valid [frames, points] (the DragAV format)."}),
+            "width": _DRAG_W, "height": _DRAG_H,
+            "source_width": ("INT", {"default": 704, "min": 1, "max": 8192, "tooltip": "Width of the picture the file's pixel coordinates refer to."}),
+            "source_height": ("INT", {"default": 384, "min": 1, "max": 8192, "tooltip": "Height of the picture the file's pixel coordinates refer to."}),
+        }}
+
+    RETURN_TYPES = ("TRACKS", "IMAGE")
+    RETURN_NAMES = ("tracks", "preview")
+    FUNCTION = "load"
+    CATEGORY = "ZLD/conditioning"
+    DESCRIPTION = "Loads point tracks saved by DragAV's tools (or any tracker that writes the same two arrays) and scales them to your picture size."
+
+    @classmethod
+    def IS_CHANGED(cls, file, **kwargs):
+        import folder_paths
+        p = folder_paths.get_annotated_filepath(file)
+        return os.path.getmtime(p) if os.path.isfile(p) else ""
+
+    def load(self, file, width, height, source_width, source_height):
+        import folder_paths
+        from .dragav import load_npz
+        root = os.path.realpath(folder_paths.get_input_directory())
+        p = os.path.realpath(os.path.join(root, file))
+        if os.path.commonpath([root, p]) != root or not p.lower().endswith(".npz"):
+            raise ValueError("Load Tracks: pick a .npz inside ComfyUI's input folder")
+        t = load_npz(p, width, height, 0, (source_width, source_height))
+        return (t, _track_preview(t, width, height))
+
+
+class ApplyDragAV:
+    @classmethod
+    def INPUT_TYPES(cls):
+        import folder_paths
+        return {"required": {
+            "model": ("MODEL", {"tooltip": "MiniMax H3. Connect other H3 patches before or after this node."}),
+            "adapter": (folder_paths.get_filename_list("loras"), {"tooltip": "DragAV.safetensors (guangzhaoli/DragAV on Hugging Face), placed in models/loras. The adapter weights have their own terms of use."}),
+            "vae": ("VAE", {"tooltip": "The MiniMax H3 video VAE; it encodes the dot video of the tracks."}),
+            "tracks": ("TRACKS", {"tooltip": "From Drag Paths, Box Plan Tracks, Load Tracks or ComfyUI's own track nodes, in pixels of the output size."}),
+            "latent": ("LATENT", {"tooltip": "The H3 latent you sample (size and length are read from it)."}),
+            "strength": ("FLOAT", {"default": 1.0, "min": 0.0, "max": 2.0, "step": 0.05, "tooltip": "Strength of the adapter's LoRA part. The motion modules always run at full strength. 1.0 = as trained."}),
+            "audio_guidance": ("FLOAT", {"default": 0.0, "min": 0.0, "max": 10.0, "step": 0.1, "tooltip": "Extra push of the sound toward the drawn motion. 0 = off; any other value runs the model twice per call."}),
+            "max_points": ("INT", {"default": 1500, "min": 1, "max": 20000, "tooltip": "If there are more visible tracks, a random subset of this size is used."}),
+            "seed": ("INT", {"default": 0, "min": 0, "max": 0xffffffffffffffff, "tooltip": "Dot colours and the random subset."}),
+        }}
+
+    RETURN_TYPES = ("MODEL", "IMAGE")
+    RETURN_NAMES = ("model", "track_video")
+    FUNCTION = "apply"
+    CATEGORY = "ZLD/model_patches"
+    DESCRIPTION = ("DragAV (arXiv 2612.34078) on native MiniMax H3: objects follow your point tracks and the sound follows the motion. Needs a "
+                   "first frame (MiniMax H3 Image to Video). Trained at 704 x 384, 124 frames, 24 fps, 30 steps.")
+
+    def apply(self, model, adapter, vae, tracks, latent, strength, audio_guidance, max_points, seed):
+        import folder_paths, comfy.utils
+        from .dragav import apply_dragav, prepare
+        sd = comfy.utils.load_torch_file(folder_paths.get_full_path_or_raise("loras", adapter), safe_load=True)
+        prep = prepare(vae, tracks, latent, 3, max_points, seed)
+        m, _ = apply_dragav(model, sd, prep, strength, audio_guidance)
+        return (m, prep[4])
+
+
+for _k, _c, _n in (("DragPaths", DragPaths, "Drag Paths"), ("BoxPlanTracks", BoxPlanTracks, "Box Plan Tracks"),
+                   ("LoadTracksNPZ", LoadTracksNPZ, "Load Tracks (.npz)"), ("ApplyDragAV", ApplyDragAV, "Apply DragAV (MiniMax H3)")):
+    NODE_CLASS_MAPPINGS[_k] = _c
+    NODE_DISPLAY_NAME_MAPPINGS[_k] = _n
+
+
+# :: ==========================================================================
+# ::
+# :: Overlap Max-Renoise (MaxCD, arXiv 2612.34797) and Workspace Loop (arXiv 2612.32314)
+# ::
+# :: ==========================================================================
+
+class OverlapMaxRenoise:
+    @classmethod
+    def INPUT_TYPES(cls):
+        return {"required": {
+            "band": ("FLOAT", {"default": 0.25, "min": 0.0, "max": 1.0, "step": 0.05, "tooltip": "How much of the frequency range gets new noise, from the coarsest structure up. 0 = plain Euler. 0.25 = the paper. 1 = everything, which looks too smooth."}),
+            "until_noise": ("FLOAT", {"default": 0.2, "min": 0.0, "max": 1.0, "step": 0.05, "tooltip": "Works while the noise level is above this; the last steps are plain Euler. Paper: 0.2."}),
+            "seed": ("INT", {"default": 0, "min": 0, "max": 0xffffffffffffffff, "tooltip": "Seed of the new noise."}),
+        }, "optional": {
+            "overlap_mask": ("MASK", {"tooltip": "Where windows or tiles overlap. Leave empty with ComfyUI's Context Windows: the overlapping frames are found by themselves."}),
+        }}
+
+    RETURN_TYPES = ("SAMPLER",)
+    FUNCTION = "get"
+    CATEGORY = "ZLD/sampling/solvers"
+    DESCRIPTION = ("Euler sampler for long videos made of overlapping windows (MaxCD, arXiv 2612.34797). Where windows overlap, the coarse part "
+                   "of the noise is drawn anew every step, so the windows can agree on one structure instead of averaging two. No extra model calls.")
+
+    def get(self, band, until_noise, seed, overlap_mask=None):
+        from .maxcd import make_sampler
+        return (make_sampler(band, until_noise, seed, overlap_mask),)
+
+
+class WorkspaceLoop:
+    @classmethod
+    def INPUT_TYPES(cls):
+        return {"required": {
+            "model": ("MODEL",),
+            "passes": ("INT", {"default": 2, "min": 1, "max": 16, "tooltip": "How often the band of blocks runs. 1 = off. The paper uses 8 on a loop it trained; an untrained model drifts with many passes."}),
+            "first_steps": ("FLOAT", {"default": 0.22, "min": 0.0, "max": 1.0, "step": 0.01, "tooltip": "Share of the sampling steps, from the start, that loop. The plan of a video is made in the first steps."}),
+            "band_start": ("FLOAT", {"default": 0.3, "min": 0.0, "max": 1.0, "step": 0.01, "tooltip": "Where the band begins, as a share of the model's depth."}),
+            "band_end": ("FLOAT", {"default": 0.5, "min": 0.0, "max": 1.0, "step": 0.01, "tooltip": "Where the band ends."}),
+            "reset_end_frames": ("BOOLEAN", {"default": True, "tooltip": "Set the first and last latent frame back to their state at the start of the band before each extra pass, as in the paper; only the frames between carry the thought on. No effect on images."}),
+        }, "optional": {
+            "blocks": ("STRING", {"default": "auto", "tooltip": "auto uses band_start / band_end. Or give a range such as 9-14."}),
+        }}
+
+    RETURN_TYPES = ("MODEL",)
+    FUNCTION = "patch"
+    CATEGORY = "ZLD/model_patches"
+    DESCRIPTION = ("Runs the model's planning blocks more than once in the first steps (A Place to Think, arXiv 2612.32314). With an untrained loop the "
+                   "paper reports a small gain on puzzle videos; treat it as an experiment for prompts where the plot or the physics goes wrong.")
+
+    def patch(self, model, passes, first_steps, band_start, band_end, reset_end_frames, blocks="auto"):
+        if passes <= 1 or first_steps <= 0:
+            return (model,)
+        from .workspace_loop import apply_workspace_loop
+        return (apply_workspace_loop(model, passes, first_steps, band_start, band_end, blocks, reset_end_frames)[0],)
+
+
+NODE_CLASS_MAPPINGS.update({"OverlapMaxRenoise": OverlapMaxRenoise, "WorkspaceLoop": WorkspaceLoop})
+NODE_DISPLAY_NAME_MAPPINGS.update({"OverlapMaxRenoise": "Overlap Max-Renoise (MaxCD)", "WorkspaceLoop": "Workspace Loop"})
+
+
+# :: ==========================================================================
+# ::
+# :: Reference Gain (FaceRoute, arXiv 2612.30379)
+# ::
+# :: ==========================================================================
+
+class ReferenceGain:
+    @classmethod
+    def INPUT_TYPES(cls):
+        return {"required": {
+            "model": ("MODEL", {"tooltip": "An edit / reference model: FLUX Kontext, FLUX.2, Klein, Qwen-Image-Edit, Qwen-Image 2.1, Krea 2, Ideogram 4.6 or MiniMax H3."}),
+            "gain": ("FLOAT", {"default": 1.5, "min": 0.1, "max": 10.0, "step": 0.05, "tooltip": "How much more the picture attends to the reference. 1 = unchanged. 1.5 = the paper's setting. 2.5 = stronger likeness, more copying of pose and light. Below 1 = looser use of the reference."}),
+            "reference": ("INT", {"default": 0, "min": 0, "max": 32, "tooltip": "Which reference image: 0 = all, 1 = the first, 2 = the second ... Chain several nodes to give each its own gain or mask."}),
+            "start_percent": ("FLOAT", {"default": 0.0, "min": 0.0, "max": 1.0, "step": 0.01, "tooltip": "Where in the run it begins. The paper uses the whole run."}),
+            "end_percent": ("FLOAT", {"default": 1.0, "min": 0.0, "max": 1.0, "step": 0.01, "tooltip": "Where in the run it stops."}),
+        }, "optional": {
+            "reference_mask": ("MASK", {"tooltip": "Limits the gain to a part of the reference, such as a face box or a subject mask (same framing as the reference image). Less background is carried over. For a reference video, one mask per frame or a single mask for all."}),
+        }}
+
+    RETURN_TYPES = ("MODEL",)
+    FUNCTION = "patch"
+    CATEGORY = "ZLD/model_patches"
+    DESCRIPTION = ("Strengthens how much an edit model reads its reference images, for closer likeness of people and objects (FaceRoute, arXiv "
+                   "2612.30379). With a face or subject mask only that part is strengthened. No training and no extra model calls.")
+
+    def patch(self, model, gain, reference, start_percent, end_percent, reference_mask=None):
+        if gain == 1.0:
+            return (model,)
+        from .reference_gain import apply_reference_gain
+        return (apply_reference_gain(model, gain, reference, reference_mask, start_percent, end_percent)[0],)
+
+
+NODE_CLASS_MAPPINGS["ReferenceGain"] = ReferenceGain
+NODE_DISPLAY_NAME_MAPPINGS["ReferenceGain"] = "Reference Gain (FaceRoute)"
+
+
+# :: ==========================================================================
+# ::
+# :: Residue-Free Edit (Dual-PAG, arXiv 2612.36471 + DriftRect's exterior damping, arXiv 2612.37181)
+# :: Image Key Steering (arXiv 2612.36056)
+# ::
+# :: ==========================================================================
+
+class ResidueFreeEditGuider:
+    @classmethod
+    def INPUT_TYPES(cls):
+        F3 = {"min": 0.0, "max": 1.0, "step": 0.01}
+        return {"required": {
+            "model": ("MODEL", {"tooltip": "Any flow model, image or video. No reference input is needed: the source is read from its latent and caption."}),
+            "positive": ("CONDITIONING", {"tooltip": "Caption of the result you want."}),
+            "negative": ("CONDITIONING",),
+            "source_positive": ("CONDITIONING", {"tooltip": "Caption of the source as it is. Keep both captions the same apart from the change."}),
+            "cfg": ("FLOAT", {"default": 6.0, "min": 0.0, "max": 100.0, "step": 0.1, "round": 0.01, "tooltip": "CFG of the target caption. Paper: 6. Higher = stronger edit."}),
+            "cfg_source": ("FLOAT", {"default": 3.0, "min": 0.0, "max": 100.0, "step": 0.1, "round": 0.01, "tooltip": "CFG of the source caption. Paper: 3."}),
+            "start_percent": ("FLOAT", {"default": 0.3, **F3, "tooltip": "Share of the steps skipped at the noisy end. 0.3 = the paper's last 35 of 50 steps. Lower = larger changes of shape, less of the source kept."}),
+            "remove_source": ("FLOAT", {"default": 0.6, "min": 0.0, "max": 5.0, "step": 0.05, "tooltip": "Takes the old object's structure out of the edited region. 0 = off (saves one model call per step). Paper: 0.6 for plain FlowEdit, 0.1 to 0.3 on methods that already protect the source."}),
+            "build_target": ("FLOAT", {"default": 0.8, "min": 0.0, "max": 5.0, "step": 0.05, "tooltip": "Strengthens the new object's structure in the edited region. 0 = off (saves one model call per step). Paper: 0.5 to 0.8."}),
+            "calm_background": ("FLOAT", {"default": 0.0, **F3, "tooltip": "Slows down changes outside the edited region in the later steps, against drifting backgrounds. 0 = off; about 0.6 is a reasonable start. Costs nothing."}),
+            "seed": ("INT", {"default": 0, "min": 0, "max": 0xffffffffffffffff}),
+        }, "optional": {
+            "source_negative": ("CONDITIONING", {"tooltip": "Negative of the source pass. Empty = the same negative."}),
+            "edit_mask": ("MASK", {"tooltip": "Where the edit may happen. Empty = found from the difference between the two captions."}),
+            "blocks": ("STRING", {"default": "auto", "tooltip": "Blocks whose self-attention is switched off for the comparison pass. auto = 47 to 67% of the depth, the paper's blocks 14, 16, 18, 20 of 30."}),
+            "mask_threshold": ("FLOAT", {"default": 0.0, **F3, "tooltip": "0 = the correction fades smoothly with the size of the edit. Above 0 = a hard region where the edit is at least this share of its maximum."}),
+            "calm_from": ("FLOAT", {"default": 0.5, **F3, "tooltip": "Share of the edit after which calm_background sets in; it then grows to full strength at the end."}),
+            "region_quantile": ("FLOAT", {"default": 0.8, **F3, "tooltip": "Automatic region for calm_background: the strongest 1 - this share of the picture counts as edited. Lower for large edits."}),
+            "region_grow": ("INT", {"default": 2, "min": 0, "max": 64, "tooltip": "Latent cells added around the automatic region."}),
+            "region_blur": ("FLOAT", {"default": 1.5, "min": 0.0, "max": 32.0, "step": 0.1, "tooltip": "Softness of the region's edge, in latent cells."}),
+        }}
+
+    RETURN_TYPES = ("GUIDER",)
+    FUNCTION = "get_guider"
+    CATEGORY = "ZLD/sampling/guiders"
+    DESCRIPTION = ("Edits a picture or video by its captions, without inversion, and clears the leftovers of the old object (Dual-PAG, arXiv "
+                   "2612.36471); optionally keeps the background from drifting (the exterior damping of DriftRect, arXiv 2612.37181). Runs its own "
+                   "loop: connect the source latent as latent_image; the sampler input is not used.")
+
+    def get_guider(self, model, positive, negative, source_positive, cfg, cfg_source, start_percent, remove_source, build_target,
+                   calm_background, seed, source_negative=None, edit_mask=None, blocks="auto", mask_threshold=0.0, calm_from=0.5,
+                   region_quantile=0.8, region_grow=2, region_blur=1.5):
+        from .residue_edit import ResidueFreeEditGuider as Impl
+        g = Impl(model, cfg_source, start_percent, remove_source, build_target, blocks, mask_threshold, calm_background, calm_from,
+                 region_quantile, region_grow, region_blur, seed)
+        conds = {"positive": positive, "negative": negative, "source_positive": source_positive}
+        if source_negative is not None:
+            conds["source_negative"] = source_negative
+        g.inner_set_conds(conds)
+        g.set_cfg(cfg)
+        g.edit_mask = edit_mask
+        return (g,)
+
+
+class ImageKeySteering:
+    @classmethod
+    def INPUT_TYPES(cls):
+        return {"required": {
+            "clip": ("CLIP", {"tooltip": "A text encoder that reads pictures (the Qwen-VL encoders of Qwen-Image-Edit, Qwen-Image 2.1, MiniMax H3, Krea 2 and others)."}),
+            "strength": ("FLOAT", {"default": 1.2, "min": 0.0, "max": 5.0, "step": 0.05, "tooltip": "How strongly attention follows what is particular about your picture. 1 = unchanged. The paper uses about 1.1 to 1.3."}),
+            "layer_start": ("FLOAT", {"default": 0.75, "min": 0.0, "max": 1.0, "step": 0.01, "tooltip": "First layer, as a share of the encoder's depth. Only deep layers should be changed: 0.75 = the paper's layer 21 of 28."}),
+            "layer_end": ("FLOAT", {"default": 1.0, "min": 0.0, "max": 1.0, "step": 0.01, "tooltip": "Last layer, as a share of the depth."}),
+        }, "optional": {
+            "calibration_images": ("IMAGE", {"tooltip": "A batch of unrelated pictures (16 to 32 varied photos are plenty) that show the encoder what all pictures have in common. Strongly recommended. Without them each picture is compared with its own average, which is not the paper's method."}),
+        }}
+
+    RETURN_TYPES = ("CLIP",)
+    FUNCTION = "patch"
+    CATEGORY = "ZLD/conditioning"
+    DESCRIPTION = ("Makes a vision-language text encoder pay closer attention to what is specific about your reference picture (Image Key Steering, "
+                   "arXiv 2612.36056). Tested by its authors on picture questions, not on image editing; the effect is subtle.")
+
+    def patch(self, clip, strength, layer_start, layer_end, calibration_images=None):
+        if strength == 1.0:
+            return (clip,)
+        from .image_key_steering import apply_steering
+        return (apply_steering(clip, strength, layer_start, layer_end, calibration_images)[0],)
+
+
+NODE_CLASS_MAPPINGS.update({"ResidueFreeEditGuider": ResidueFreeEditGuider, "ImageKeySteering": ImageKeySteering})
+NODE_DISPLAY_NAME_MAPPINGS.update({"ResidueFreeEditGuider": "Residue-Free Edit Guider (Dual-PAG)", "ImageKeySteering": "Image Key Steering"})
+
+
+class BoxWorldWriteBackRequest:
+    @classmethod
+    def INPUT_TYPES(cls):
+        return {"required": {
+            "plan": ("BOX_PLAN", {"tooltip": "The box world the clip was made from."}),
+            "images": ("IMAGE", {"tooltip": "The generated clip, all frames."}),
+            "frames_to_show": ("INT", {"default": 4, "min": 1, "max": 16, "tooltip": "Frames handed to the vision model, evenly spaced. 1 = only the last frame."}),
+            "max_new_boxes": ("INT", {"default": 6, "min": 1, "max": 32, "tooltip": "Most objects the model may add."}),
+            "mark_known": ("BOOLEAN", {"default": True, "tooltip": "Outline the boxes that are already in the plan, so the model does not list them again."}),
+            "focus": ("STRING", {"default": "", "multiline": True, "tooltip": "Optional: what to look for, e.g. 'the buildings on the left'."}),
+        }}
+
+    RETURN_TYPES = ("STRING", "IMAGE")
+    RETURN_NAMES = ("prompt", "frames")
+    FUNCTION = "run"
+    CATEGORY = "ZLD/retrieval"
+    DESCRIPTION = ("First half of the box world's write-back memory: asks a vision-language model which objects the generated clip shows that the "
+                   "plan does not have yet. Connect prompt and frames to ComfyUI's Generate Text node, and its answer to Box World Write-Back Apply.")
+
+    def run(self, plan, images, frames_to_show, max_new_boxes, mark_known, focus):
+        from .world_memory import build_request
+        return build_request(plan, images, frames_to_show, max_new_boxes, mark_known, focus)
+
+
+class BoxWorldWriteBackApply:
+    @classmethod
+    def INPUT_TYPES(cls):
+        return {"required": {
+            "plan": ("BOX_PLAN", {"tooltip": "The same plan the request was made from."}),
+            "reply": ("STRING", {"multiline": True, "default": "", "tooltip": "The vision model's answer. Text around the JSON is ignored."}),
+            "max_new_boxes": ("INT", {"default": 6, "min": 1, "max": 32}),
+            "max_overlap": ("FLOAT", {"default": 0.5, "min": 0.05, "max": 1.0, "step": 0.05, "tooltip": "A new box that shares more than this with an existing one counts as already known and is skipped."}),
+        }, "optional": {
+            "next_plan": ("BOX_PLAN", {"tooltip": "The plan for the next clip (its camera path). All remembered boxes are put into it; moving boxes carry on from where they stopped."}),
+        }}
+
+    RETURN_TYPES = ("BOX_PLAN", "STRING", "STRING")
+    RETURN_NAMES = ("plan", "report", "scene_json")
+    FUNCTION = "run"
+    OUTPUT_NODE = True
+    CATEGORY = "ZLD/retrieval"
+    DESCRIPTION = ("Second half of the box world's write-back memory (after Code as Memory, arXiv 2612.36366): places the objects a vision model "
+                   "found in 3D, checks each, and adds them to the plan. Boxes you already have are never changed.")
+
+    def run(self, plan, reply, max_new_boxes, max_overlap, next_plan=None):
+        from .world_memory import apply_reply
+        out, report = apply_reply(plan, reply, max_new_boxes, max_overlap, next_plan)
+        return {"ui": {"text": [report]}, "result": (out, report, json.dumps(out))}
+
+
+NODE_CLASS_MAPPINGS.update({"BoxWorldWriteBackRequest": BoxWorldWriteBackRequest, "BoxWorldWriteBackApply": BoxWorldWriteBackApply})
+NODE_DISPLAY_NAME_MAPPINGS.update({"BoxWorldWriteBackRequest": "Box World Write-Back Request", "BoxWorldWriteBackApply": "Box World Write-Back Apply"})
+
+
+class SimilarityGuidedInpaintSampler:
+    @classmethod
+    def INPUT_TYPES(cls):
+        return {"required": {
+            "matches": ("INT", {"default": 15, "min": 1, "max": 64, "tooltip": "How many similar places guide the gap. 15 = the paper's best setting: only their coarse rhythm is followed, early on. 1 = follow the single best place closely; then use match_weight 0.3."}),
+            "match_weight": ("FLOAT", {"default": 0.1, "min": 0.0, "max": 5.0, "step": 0.01, "tooltip": "Pull toward the matches. The paper uses 0.1 with 15 matches, 0.3 with one. 0 = plain posterior sampling."}),
+            "known_weight": ("FLOAT", {"default": 0.5, "min": 0.0, "max": 5.0, "step": 0.01, "tooltip": "How hard the known part steers the gap through the model. Not used in the fast mode or on models that hold the known part themselves (MiniMax H3, LTX-2)."}),
+            "context": ("INT", {"default": 25, "min": 1, "max": 512, "tooltip": "How far around the gap places are compared, in latent steps. 25 = one second of ACE-Step 1.5 audio, the paper's value. For video or pictures try 4 to 16."}),
+            "mode": (["through the model (paper)", "fast (no gradients)"], {"default": "through the model (paper)", "tooltip": "through the model: as in the paper; needs roughly the memory of training, fine for music models. fast: the matches pull the result directly and the known part is held as in normal inpainting; for video and large image models."}),
+            "order": (["2 (paper)", "1"], {"default": "2 (paper)", "tooltip": "2 calls the model twice per step and is more accurate."}),
+        }, "optional": {
+            "source": ("LATENT", {"tooltip": "Optional second place to look for matches: another take, another part of the song, another picture. Same model's latent."}),
+            "stop_at": ("FLOAT", {"default": 0.333, "min": 0.0, "max": 1.0, "step": 0.001, "tooltip": "With several matches: their pull ends below this noise level so that the model finishes the detail alone. 0.333 = the paper's sigma of 0.5."}),
+            "detail_cutoff": ("FLOAT", {"default": 0.064, "min": 0.001, "max": 0.75, "step": 0.001, "tooltip": "With several matches: only changes slower than this are compared, in cycles per latent step. 0.064 = the paper's 1.6 Hz at 25 steps a second."}),
+            "churn": ("FLOAT", {"default": 10.0, "min": 0.0, "max": 100.0, "step": 0.5, "tooltip": "Fresh noise added along the way (S_churn). 0 = none."}),
+            "limit": ("BOOLEAN", {"default": True, "tooltip": "Never correct by more than the mismatch itself. Needed with fewer than about 100 steps. Off = the paper's exact rule."}),
+        }}
+
+    RETURN_TYPES = ("SAMPLER",)
+    FUNCTION = "get"
+    CATEGORY = "ZLD/sampling/samplers"
+    DESCRIPTION = ("Fills long gaps by listening to (or looking at) similar places in the same recording, video or picture, after SimDPS (ISMIR "
+                   "2026). Training-free. Give the latent a mask first (Similarity Gap for audio, Set Latent Noise Mask otherwise).")
+
+    def get(self, matches, match_weight, known_weight, context, mode, order, source=None, stop_at=0.333, detail_cutoff=0.064, churn=10.0,
+            limit=True):
+        from .similarity_inpaint import make_sampler
+        return (make_sampler(matches, match_weight, known_weight, stop_at, context, detail_cutoff, not mode.startswith("fast"),
+                             order.startswith("2"), churn, limit, source),)
+
+
+class SimilarityGap:
+    @classmethod
+    def INPUT_TYPES(cls):
+        return {"required": {
+            "latent": ("LATENT", {"tooltip": "The recording, encoded. It may already carry a mask."}),
+            "gap_start": ("FLOAT", {"default": 0.0, "min": 0.0, "max": 36000.0, "step": 0.01, "tooltip": "Start of the part to replace, in seconds."}),
+            "gap_end": ("FLOAT", {"default": 0.0, "min": 0.0, "max": 36000.0, "step": 0.01, "tooltip": "End of the part to replace, in seconds. 0 = use the mask the latent already has."}),
+            "steps_per_second": ("FLOAT", {"default": 25.0, "min": 0.1, "max": 1000.0, "step": 0.01, "tooltip": "Latent steps per second: 25 for ACE-Step 1.5 audio."}),
+            "track": (["audio", "video"], {"default": "audio", "tooltip": "Which part of an audio-video latent gets the gap. The other part is kept."}),
+            "context": ("INT", {"default": 25, "min": 1, "max": 512, "tooltip": "How far around the gap places are compared, in latent steps."}),
+        }, "optional": {
+            "source": ("LATENT", {"tooltip": "Optional second place to look for the match."}),
+        }}
+
+    RETURN_TYPES = ("LATENT", "LATENT", "STRING")
+    RETURN_NAMES = ("masked", "copied", "report")
+    FUNCTION = "run"
+    CATEGORY = "ZLD/latent"
+    DESCRIPTION = ("Marks a gap in time on a latent (masked), and also fills it with a plain copy of the most similar place (copied). When the "
+                   "copy already sounds right you need no sampling at all.")
+
+    def run(self, latent, gap_start, gap_end, steps_per_second, track, context, source=None):
+        from .similarity_inpaint import fill, set_gap
+        masked = set_gap(latent, gap_start, gap_end, steps_per_second, track) if gap_end > 0 else latent
+        copied, report = fill(masked, 1, context, source)
+        print(f"[ZLD][SimilarityInpaint] {report}")
+        return (masked, copied, report)
+
+
+NODE_CLASS_MAPPINGS.update({"SimilarityGuidedInpaintSampler": SimilarityGuidedInpaintSampler, "SimilarityGap": SimilarityGap})
+NODE_DISPLAY_NAME_MAPPINGS.update({"SimilarityGuidedInpaintSampler": "Similarity-Guided Inpaint Sampler", "SimilarityGap": "Similarity Gap"})
+
+
+class DonorView:
+    @classmethod
+    def INPUT_TYPES(cls):
+        F3 = {"min": 0.0, "max": 1.0, "step": 0.01}
+        return {"required": {
+            "model": ("MODEL", {"tooltip": "A model that takes reference pictures (or reference videos on MiniMax H3)."}),
+            "source_reference": ("INT", {"default": 1, "min": 1, "max": 16, "tooltip": "Which reference is the original you re-shoot, in the order they were attached."}),
+            "donor_reference": ("INT", {"default": 2, "min": 1, "max": 16, "tooltip": "Which reference is the view you already made. Only what the original does not show is taken from it."}),
+            "layer": ("FLOAT", {"default": 0.62, **F3, "tooltip": "Where the model is asked what the original shows, as a share of its depth. The paper picked it per model: 0.60 to 0.64 on two models, 0.93 on a third."}),
+            "min_separation": ("FLOAT", {"default": 2.0, "min": 0.0, "max": 20.0, "step": 0.1, "tooltip": "Single pictures only: how clearly 'shown' and 'not shown' must differ before anything is taken from the donor (Ashman's D). Lower = the donor is used more often. Videos compare each frame with the first one instead."}),
+            "start_percent": ("FLOAT", {"default": 0.0, **F3}),
+            "end_percent": ("FLOAT", {"default": 1.0, **F3}),
+        }}
+
+    RETURN_TYPES = ("MODEL",)
+    FUNCTION = "patch"
+    CATEGORY = "ZLD/model_patches"
+    DESCRIPTION = ("Keeps several views of one scene consistent (Camsistency, arXiv 2612.37715): attach the original and an earlier view as "
+                   "references; parts of the new view that the original cannot explain follow the earlier view, everything else the original.")
+
+    def patch(self, model, source_reference, donor_reference, layer, min_separation, start_percent, end_percent):
+        from .donor_view import apply_donor_view
+        return (apply_donor_view(model, source_reference, donor_reference, layer, start_percent, end_percent, min_separation)[0],)
+
+
+NODE_CLASS_MAPPINGS["DonorView"] = DonorView
+NODE_DISPLAY_NAME_MAPPINGS["DonorView"] = "Donor View (Camsistency)"
+
+
+class PanoramaGuider:
+    @classmethod
+    def INPUT_TYPES(cls):
+        from .sphere_splint import RIGS
+        return {"required": {
+            "model": ("MODEL", {"tooltip": "A text-to-image or text-to-video flow model: FLUX, Klein, Qwen-Image, Krea 2, Wan and similar."}),
+            "positive": ("CONDITIONING", {"tooltip": "What you see looking straight ahead, all around the horizon."}),
+            "cfg": ("FLOAT", {"default": 1.0, "min": 0.0, "max": 30.0, "step": 0.1}),
+            "rig": (list(RIGS), {"tooltip": "The flat views that cover the sphere. More, narrower views give more detail and less distortion."}),
+            "freeze_level": ("FLOAT", {"default": 0.6, "min": 0.0, "max": 1.0, "step": 0.01, "tooltip": "The cameras turn a little after every step above this noise level, which hides the borders between views, then stop so that fine detail survives. Paper: FLUX.1 0.60, Wan 2.2 0.80, FLUX.2 0.88."}),
+            "views_at_once": ("INT", {"default": 1, "min": 1, "max": 22, "tooltip": "Views sent to the model together. Higher is faster when memory allows."}),
+        }, "optional": {
+            "negative": ("CONDITIONING", {"tooltip": "Needed when cfg is above 1."}),
+            "upper": ("CONDITIONING", {"tooltip": "What the views tilted upwards show, e.g. 'treetops against a night sky'. Empty = the main prompt."}),
+            "lower": ("CONDITIONING", {"tooltip": "What the views tilted downwards show, e.g. 'forest floor seen from above'."}),
+            "zenith": ("CONDITIONING", {"tooltip": "Straight up. Empty = the upper prompt."}),
+            "nadir": ("CONDITIONING", {"tooltip": "Straight down. Empty = the lower prompt."}),
+            "field_of_view": ("FLOAT", {"default": 0.0, "min": 0.0, "max": 120.0, "step": 1.0, "tooltip": "Field of view of each view's shorter side, in degrees. 0 = the rig's own."}),
+            "turn": ("FLOAT", {"default": 10.0, "min": 0.0, "max": 45.0, "step": 0.5, "tooltip": "How far the cameras turn after a step, in degrees."}),
+            "noise_cells": ("FLOAT", {"default": 16.0, "min": 6.0, "max": 128.0, "step": 1.0, "tooltip": "Noise cells per latent pixel. More makes the noise that overlapping views share agree better, for more memory. Lower it for video."}),
+        }}
+
+    RETURN_TYPES = ("GUIDER", "ZLD_PANORAMA")
+    RETURN_NAMES = ("guider", "panorama")
+    FUNCTION = "get_guider"
+    CATEGORY = "ZLD/sampling/guiders"
+    DESCRIPTION = ("Makes a full 360 x 180 degree panorama, picture or video, with an ordinary model (SphereSplint, arXiv 2612.30847). The empty latent "
+                   "sets the size of one view. Runs its own loop: the sampler input is not used. Finish with Panorama Decode.")
+
+    def get_guider(self, model, positive, cfg, rig, freeze_level, views_at_once, negative=None, upper=None, lower=None, zenith=None,
+                   nadir=None, field_of_view=0.0, turn=10.0, noise_cells=16.0):
+        from .sphere_splint import PanoramaGuider as Impl, Rig
+        r = Rig(rig, field_of_view, turn, 3.0 if turn > 0 else 0.0)
+        g = Impl(model, r, freeze_level, noise_cells, views_at_once)
+        conds = {"positive": positive, "negative": negative, "upper": upper, "lower": lower, "zenith": zenith, "nadir": nadir}
+        g.inner_set_conds({k: v for k, v in conds.items() if v is not None})
+        g.set_cfg(cfg)
+        return (g, r)
+
+
+class PanoramaDecode:
+    @classmethod
+    def INPUT_TYPES(cls):
+        return {"required": {
+            "samples": ("LATENT", {"tooltip": "The views sampled with Panorama Guider."}),
+            "vae": ("VAE",),
+            "panorama": ("ZLD_PANORAMA", {"tooltip": "From Panorama Guider."}),
+            "width": ("INT", {"default": 4096, "min": 256, "max": 16384, "step": 32, "tooltip": "Width of the panorama; it is half as high."}),
+        }}
+
+    RETURN_TYPES = ("IMAGE",)
+    FUNCTION = "decode"
+    CATEGORY = "ZLD/latent"
+    DESCRIPTION = "Decodes the views of Panorama Guider and blends them into one equirectangular (360 x 180 degree) picture or video."
+
+    def decode(self, samples, vae, panorama, width):
+        from .sphere_splint import decode
+        return (decode(vae, samples, panorama, width),)
+
+
+NODE_CLASS_MAPPINGS.update({"PanoramaGuider": PanoramaGuider, "PanoramaDecode": PanoramaDecode})
+NODE_DISPLAY_NAME_MAPPINGS.update({"PanoramaGuider": "Panorama Guider (SphereSplint)", "PanoramaDecode": "Panorama Decode"})
+
+
+class SPADESparseAttention:
+    @classmethod
+    def INPUT_TYPES(cls):
+        return {"required": {
+            "model": ("MODEL", {"tooltip": "Video models with long token sequences: Wan, MiniMax H3, LTX-2, large images."}),
+            "sparsity": ("FLOAT", {"default": 0.9, "min": 0.0, "max": 0.99, "step": 0.01, "tooltip": "Share of the video's token pairs that are not computed exactly. The paper goes to 0.95 to 0.97 on 10-second Wan 2.1 clips; stay lower for short clips, which have fewer blocks to choose from."}),
+            "dense_first_percent": ("FLOAT", {"default": 0.2, "min": 0.0, "max": 1.0, "step": 0.01, "tooltip": "Steps at the start that run in full. Paper: the first 4 of 20."}),
+            "dense_layers": ("STRING", {"default": "0", "tooltip": "Layers that always run in full, e.g. 0 or 0,1,38-39. Paper: the first one."}),
+            "tiles": ("BOOLEAN", {"default": False, "tooltip": "Group tokens into 4 x 4 x 4 space-time tiles before cutting blocks, instead of runs along a row. Not in the paper; compare with probe_every."}),
+            "check": ("BOOLEAN", {"default": False, "tooltip": "Compare 64 random tokens of every call with the exact answer. A call that is too far off gets twice the blocks, up to three times, then runs in full. About 5% extra time in the paper's own kernel."}),
+            "backend": (["auto", "reference", "flex"], {"default": "auto", "tooltip": "flex = torch FlexAttention, the path that can be faster. reference = correct everywhere but usually slower than full attention. auto = flex on CUDA, reference elsewhere."}),
+            "min_tokens": ("INT", {"default": 4096, "min": 16, "max": 1 << 22, "tooltip": "Shorter sequences run in full."}),
+        }, "optional": {
+            "block": ("INT", {"default": 64, "min": 16, "max": 1024, "step": 16, "tooltip": "Tokens per block. Paper: 64."}),
+            "anchor": ("FLOAT", {"default": 1.0, "min": 0.0, "max": 2.0, "step": 0.05, "tooltip": "Where the skipped blocks are summarised: 1 = at the head's average query (SPADE), 0 = plain averages (as in QUASAR and Sol-Attn)."}),
+            "tolerance": ("FLOAT", {"default": 0.4, "min": 0.01, "max": 2.0, "step": 0.01, "tooltip": "check: relative error above which a token counts as failed."}),
+            "max_failing": ("FLOAT", {"default": 0.2, "min": 0.08, "max": 1.0, "step": 0.01, "tooltip": "check: accepted share of failed tokens. With 64 probes nothing below 0.07 can ever pass."}),
+            "probe_every": ("INT", {"default": 0, "min": 0, "max": 100000, "tooltip": "Every n-th sparse call, measure the error on 256 tokens and print it at the end of the run. 0 = off."}),
+            "log_tag": _log_tag_input(),
+            "timing": ("BOOLEAN", {"default": False, "tooltip": "Measure the time spent in attention."}),
+            "chunk_mb": ("INT", {"default": 512, "min": 16, "max": 65536, "tooltip": "reference backend: memory per chunk."}),
+        }}
+
+    RETURN_TYPES = ("MODEL",)
+    FUNCTION = "patch"
+    CATEGORY = "ZLD/model_patches"
+    DESCRIPTION = ("SPADE sparse attention (arXiv 2612.33740): every row computes the same number of key blocks exactly and reads the skipped ones "
+                   "through summaries weighted toward what the head is looking for. No training; an optional check catches calls that go wrong.")
+
+    def patch(self, model, sparsity, dense_first_percent, dense_layers, tiles, check, backend, min_tokens, block=64, anchor=1.0,
+              tolerance=0.4, max_failing=0.2, probe_every=0, log_tag="", timing=False, chunk_mb=512):
+        from .spade import patch_spade
+        return (patch_spade(model, sparsity=sparsity, block=block, anchor=anchor, tiles=tiles, check=check, tolerance=tolerance,
+                            max_failing=max_failing, min_tokens=min_tokens, dense_first=dense_first_percent, dense_layers=dense_layers,
+                            backend=backend, chunk_mb=chunk_mb, probe_every=probe_every, log_tag=log_tag, timing=timing)[0],)
+
+
+NODE_CLASS_MAPPINGS["SPADESparseAttention"] = SPADESparseAttention
+NODE_DISPLAY_NAME_MAPPINGS["SPADESparseAttention"] = "SPADE Sparse Attention"

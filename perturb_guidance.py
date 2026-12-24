@@ -150,9 +150,12 @@ def make_softpag_override(st, prev=None):
 
     def override(func, *args, **kwargs):
         to = kwargs.get("transformer_options") or {}
-        if len(args) < 4:
+        if len(args) < 3:
             return call(func, *args, **kwargs)
-        q, k, v, heads = args[:4]
+        q, k, v = args[:3]
+        heads = args[3] if len(args) > 3 else kwargs.get("heads")      # Wan passes it by name
+        if heads is None:
+            return call(func, *args, **kwargs)
         sr = bool(kwargs.get("skip_reshape", False))
         bi = to.get("block_index", None)
         ok, nq, nk = _self_attention(q, k, sr, bi, st.allow_prefix)

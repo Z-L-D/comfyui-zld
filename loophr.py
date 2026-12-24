@@ -202,7 +202,7 @@ def predict_canvas(guider, ms, model, x, hint, sigma, seed, native_hw, mode, str
 
 def refine_stage(guider, ms, model, ref, canvas_hw, native_hw, sigma_start, steps, alpha0, beta0, cut0, cut1,
                  ref_scale, seed, mode, stride_frac, keep=None, final_blend=False, loops=None, q_range=(0.25, 1.0),
-                 like=None):
+                 like=None, renoise_band=0.0):
     """One stage sigma_start -> 0 on the canvas. Returns (x, trajectory, info)."""
     ss = torch.linspace(float(sigma_start), 0.0, int(steps) + 1)
     r0 = ref.at(ss[0], canvas_hw)
@@ -215,6 +215,12 @@ def refine_stage(guider, ms, model, ref, canvas_hw, native_hw, sigma_start, step
     hist = []
     stats = {}
     pred = r0
+    cover = None
+    if renoise_band > 0 and mode != MODES[1] and (canvas_hw[0] > native_hw[0] or canvas_hw[1] > native_hw[1]):
+        from .maxcd import coverage
+        th, tw = min(native_hw[0], canvas_hw[0]), min(native_hw[1], canvas_hw[1])
+        cover = coverage(axis_starts(canvas_hw[0], th, max(1, int(round(th * stride_frac)))),
+                         axis_starts(canvas_hw[1], tw, max(1, int(round(tw * stride_frac)))), th, tw, *canvas_hw, x.device)
     for i in range(int(steps)):
         s0, s1 = float(ss[i]), float(ss[i + 1])
         prog = (sigma_start - s0) / max(sigma_start, 1e-6)
@@ -236,6 +242,11 @@ def refine_stage(guider, ms, model, ref, canvas_hw, native_hw, sigma_start, step
             d = d + b * ((d_ref - prev_dref) - (d - prev_d))
         prev_d, prev_dref = d, d_ref
         x = x + (s1 - s0) * d
+        if cover is not None and s1 > 0 and s0 > 0.2:
+            # MaxCD (arXiv 2612.34797): fresh low-band noise where windows overlap; e = noise part of the state
+            from .maxcd import renoise_overlap
+            e = x + (1 - s1) * d
+            x = x + s1 * (renoise_overlap(e, cover, renoise_band, gen) - e)
         traj[s0] = pred.detach()
     traj[0.0] = x.detach()
     stats["last_pred"] = pred.detach()
@@ -260,7 +271,7 @@ PRESETS = {"steps": [30, 15, 15], "sigma_start": [0.6, 0.3, 0.3], "alpha0": [0.8
 
 def loophr_sample(guider, sampler, sigmas, noise, latent, seed, scales="2,4", steps="", sigma_start="", alpha0="",
                   beta0="", cutoff="", cutoff_end="", mode=MODES[0], stride_frac=0.5, vae=None, flat_threshold=0.006,
-                  min_loops=2, max_loops=4, q_min=0.25, q_max=1.0, callback=None):
+                  min_loops=2, max_loops=4, q_min=0.25, q_max=1.0, callback=None, renoise_band=0.0):
     if getattr(latent, "is_nested", False):
         raise ValueError(f"{LOG} audio-video latents are not supported; use an image or video model")
     from .stereo import _run
@@ -309,7 +320,7 @@ def loophr_sample(guider, sampler, sigmas, noise, latent, seed, scales="2,4", st
         x, traj, stats = refine_stage(guider, ms, model, ref, hw, native, st_sig[k], st_steps[k], st_a[k], st_b[k],
                                       st_c0[k], st_c1[k], s / prev_scale, seed + 7 * (k + 1), mode, stride_frac,
                                       keep, final_blend=(k == n_st - 1 and keep is not None), loops=loops,
-                                      q_range=(q_min, q_max))
+                                      q_range=(q_min, q_max), renoise_band=renoise_band)
         report.append(f"stage {k + 1}: {hw[1]}x{hw[0]} latent from sigma {st_sig[k]:.2f}, {st_steps[k]} steps, "
                       f"{stats.get('windows', 1)} window(s)/step, {stats.get('calls', st_steps[k])} model calls"
                       + (f", {stats.get('hard', 0)} at {max_loops} loops" if loops else ""))

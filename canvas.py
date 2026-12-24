@@ -427,19 +427,22 @@ class _OneFrameGuider:
         return self._g.sample(noise.unsqueeze(2), latent_image.unsqueeze(2), sampler, sigmas, **kw)[:, :, 0]
 
 
+MAXCD_GAMMA = 0.2      # MaxCD's transition applies above this noise level (paper)
+
+
 def canvas_drift(guider, sigmas, noise, latent, seed, plan, overlap=0.25, accept=0.6, detail_keep=1.0, drift=0.5,
-                 noise_mode="splat", callback=None):
+                 noise_mode="splat", callback=None, renoise=0.0):
     if torch.is_tensor(latent) and not getattr(latent, "is_nested", False) and latent.ndim == 5 and latent.shape[2] == 1:
         g1 = _OneFrameGuider(guider)
         out = _canvas_drift(g1, _OneFrameModel(guider.model_patcher.model), sigmas, noise[:, :, 0], latent[:, :, 0],
-                            seed, plan, overlap, accept, detail_keep, drift, noise_mode, callback)
+                            seed, plan, overlap, accept, detail_keep, drift, noise_mode, callback, renoise)
         return out.unsqueeze(2)
     return _canvas_drift(guider, guider.model_patcher.model, sigmas, noise, latent, seed, plan, overlap, accept,
-                         detail_keep, drift, noise_mode, callback)
+                         detail_keep, drift, noise_mode, callback, renoise)
 
 
 def _canvas_drift(guider, model, sigmas, noise, latent, seed, plan, overlap=0.25, accept=0.6, detail_keep=1.0,
-                  drift=0.5, noise_mode="splat", callback=None):
+                  drift=0.5, noise_mode="splat", callback=None, renoise=0.0):
     ms = model.model_sampling
     lat = latent.float()
     if lat.ndim != 4 or getattr(latent, "is_nested", False):
@@ -491,6 +494,11 @@ def _canvas_drift(guider, model, sigmas, noise, latent, seed, plan, overlap=0.25
         if callback is not None:
             callback(i, new_x0, x0, n)
         e_hat = (((1.0 - s) * x0 + s * eps) - (1.0 - s) * new_x0) / max(s, 1e-8)   # the state's own noise
+        if renoise > 0 and s > MAXCD_GAMMA and s1 > 0 and (H, W) != (h0, w0):
+            # MaxCD (arXiv 2612.34797): fresh low-band noise where tiles overlap
+            from .maxcd import coverage, renoise_overlap
+            th, tw = min(h0, H), min(w0, W)
+            e_hat = renoise_overlap(e_hat, coverage(_tiles(H, th, overlap), _tiles(W, tw, overlap), th, tw, H, W, x0.device), renoise, gen)
         x0, eps = new_x0, e_hat
         if s1 <= 0:
             break

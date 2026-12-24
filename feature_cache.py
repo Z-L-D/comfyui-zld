@@ -411,7 +411,7 @@ def _kind_of(path):
 
 
 def apply_cache(model, groups=4, interval=3, warmup=3, final=1, order=1, calibrate=True, lambda_max=1.5, log_tag="",
-                pace_anchors=None):
+                pace_anchors=None, state_cls=CacheState):
     m = model.clone()
     dm = m.model.diffusion_model
     found = find_blocks(dm)
@@ -427,7 +427,7 @@ def apply_cache(model, groups=4, interval=3, warmup=3, final=1, order=1, calibra
     if any("nunchaku" in type(mod).__module__.lower() or "svdq" in type(mod).__name__.lower() for _, _, mod in found[:2]):
         print(f"{LOG} {type(dm).__name__}: Nunchaku / SVDQ blocks are not supported; the model is returned unchanged.")
         return model
-    st = CacheState(len(found), groups, interval, warmup, final, order, calibrate, lambda_max, log_tag,
+    st = state_cls(len(found), groups, interval, warmup, final, order, calibrate, lambda_max, log_tag,
                     segments=[c for _, c in segs], pace_anchors=pace_anchors)
     if _uses_replace(dm):
         # replace-patch index per kind: lists named double_blocks / single_blocks count separately

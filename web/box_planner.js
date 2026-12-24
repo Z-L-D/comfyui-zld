@@ -1,8 +1,10 @@
 // Box World Planner: a small SketchUp-style 3D box editor for JiT-World scenes and SurfShot camera moves.
 //
 // The node's "scene" input (type ZLD_BOXWORLD) holds the world as JSON (schema zld-boxworld-v1, z up, metres):
-//   {frames, fps, boxes:[{id, label, color, center:[x,y,z], size:[w,d,h], yaw, keys:[{f, center, size, yaw}]}],
+//   {frames, fps, boxes:[{id, label, color, center:[x,y,z], size:[w,d,h], yaw, [pitch, roll], keys:[{f, center, size, yaw}],
+//                         [plane, backdrop, image:{filename, subfolder, type}, kind, loras:[{name, strength}]]}],
 //    camera:{keys:[{f, position, yaw, pitch, fov}]}}
+// plane: a flat camera-facing card drawn in the 2D view (size d = 0.01). backdrop: a plane carrying an uploaded image.
 // yaw 0 looks along +y; positive yaw turns toward +x (same convention as JiT-World's world renderer).
 // The node shows a preview through the shot camera; "Open planner" opens the full editor.
 
@@ -91,6 +93,7 @@ function uniqueId(s, base) {
     if (!ids.has(base)) return base;
     for (let i = 2; ; i++) if (!ids.has(`${base}_${i}`)) return `${base}_${i}`;
 }
+const GIZMO_MODES = [["translate", "Move", "W"], ["rotate", "Turn", "E"], ["scale", "Scale", "R"]];
 const PALETTE = ["#d8d2c4", "#c9b79c", "#9fb4c7", "#a7c4a0", "#d9a6a1", "#c4b0d6", "#e3c98f", "#9ec9c3"];
 
 // 2D projection of box edges for the node preview (near-plane clipped, no occlusion)
@@ -198,8 +201,8 @@ class PlannerWidget {
 
 // ------------------------------------------------------------------ full editor
 const TOOLS = [
-    ["select", "Select", "Space"], ["rect", "Rectangle", "R"], ["push", "Push/Pull", "P"], ["move", "Move", "M"],
-    ["rotate", "Rotate", "Q"], ["erase", "Eraser", "E"], ["orbit", "Orbit", "O"], ["pan", "Pan", "H"],
+    ["select", "Select", "Space"], ["rect", "Rectangle", "B"], ["push", "Push/Pull", "P"], ["move", "Move", "M"],
+    ["rotate", "Rotate", "Q"], ["erase", "Eraser", "X"], ["orbit", "Orbit", "O"], ["pan", "Pan", "H"],
 ];
 
 class PlannerEditor {
@@ -218,17 +221,23 @@ class PlannerEditor {
         this.playing = false;
         this.nav = { target: new THREE.Vector3(0, 4, 1), radius: 14, az: -0.6, el: 0.45 };
         this.meshes = new Map();
+        this.gizmoMode = "translate";   // Unreal-style gizmo on the selection (W / E / R, Space cycles)
+        this.gizmoLocal = false;        // translate along world or box axes (scale is always box axes)
+        this.mode2d = false;            // 2D view: draw rectangles through the shot camera, they become planes
+        this.drawDepth = 5; this.backDepth = 10;
+        this.texCache = new Map();
     }
 
     // ---------------------------------------------------------- DOM
     open() {
         const css = `
-.zbw{position:fixed;inset:0;z-index:10000;display:grid;grid-template-columns:230px 1fr 270px;grid-template-rows:42px 1fr 70px;
+.zbw{position:fixed;inset:0;z-index:10000;display:grid;grid-template-columns:230px 1fr 270px;grid-template-rows:auto 1fr 70px;
  background:#1b1d22;color:#ddd;font:12px/1.35 system-ui,sans-serif;user-select:none}
 .zbw button{background:#2a2e36;color:#ddd;border:1px solid #444;border-radius:4px;padding:3px 7px;cursor:pointer}
 .zbw button.on{background:#2d6cdf;border-color:#2d6cdf;color:#fff}
 .zbw input,.zbw textarea,.zbw select{background:#111;color:#eee;border:1px solid #444;border-radius:3px;padding:2px 4px;font:12px system-ui}
-.zbw .tb{grid-column:1/4;display:flex;gap:4px;align-items:center;padding:6px;border-bottom:1px solid #333;overflow-x:auto}
+.zbw .tb{grid-column:1/4;display:flex;flex-wrap:wrap;gap:4px;align-items:center;padding:6px;border-bottom:1px solid #333}
+.zbw .tb button,.zbw .tb label{white-space:nowrap}
 .zbw .tb .sep{width:1px;height:22px;background:#444;margin:0 4px}
 .zbw .ol{border-right:1px solid #333;overflow:auto;padding:6px}
 .zbw .ol .it{padding:3px 6px;border-radius:3px;display:flex;gap:6px;align-items:center;cursor:pointer}
@@ -293,6 +302,25 @@ class PlannerEditor {
         this.btn(t, "Right", "Right view (looking -x)", () => this.view("right"));
         this.btn(t, "Iso", "Iso view", () => this.view("iso"));
         this.shotBtn = this.btn(t, "Shot camera", "Look through the shot camera (C)", () => this.toggleShot());
+        this.btn2d = this.btn(t, "2D", "2D planner (V): draw rectangles through the shot camera; each becomes a flat plane you can move in 3D", () => this.toggle2d());
+        this.sep(t);
+        this.gizBtns = {};
+        for (const [id, name, key] of GIZMO_MODES) this.gizBtns[id] = this.btn(t, name, `${name} gizmo (${key}); Space cycles`, () => this.setGizmo(id));
+        this.localBtn = this.btn(t, "World", "Move along world axes or the box's own axes", () => { this.gizmoLocal = !this.gizmoLocal; this.updateButtons(); });
+        this.sep(t);
+        const num = (label, title, val, fn, parent = t) => {
+            const l = document.createElement("label"); l.title = title; l.style.cssText = "display:flex;gap:3px;align-items:center";
+            const i = document.createElement("input"); i.type = "number"; i.step = "0.5"; i.min = "0.1"; i.value = val; i.style.width = "48px";
+            i.onkeydown = (e) => e.stopPropagation(); i.onchange = () => fn(Math.max(0.1, +i.value || val));
+            l.append(label, i); parent.appendChild(l);
+        };
+        num("Draw m", "Distance from the shot camera for rectangles drawn in 2D", this.drawDepth, (v) => { this.drawDepth = v; });
+        const bg = document.createElement("span"); bg.style.cssText = "display:flex;gap:4px;align-items:center"; t.appendChild(bg);
+        this.btn(bg, "Backdrop image", "Load an image as a textured card in front of the shot camera; it stays put in 3D", () => this.pickBackdrop());
+        num("at m", "Backdrop distance from the shot camera", this.backDepth, (v) => { this.backDepth = v; }, bg);
+        this.fileIn = document.createElement("input"); this.fileIn.type = "file"; this.fileIn.accept = "image/*"; this.fileIn.style.display = "none";
+        this.fileIn.onchange = () => { const f = this.fileIn.files?.[0]; this.fileIn.value = ""; if (f) this.uploadBackdrop(f); };
+        t.appendChild(this.fileIn);
         this.sep(t);
         this.snapBtn = this.btn(t, "Snap 0.1 m", "Snap to a 0.1 m grid and to box corners", () => { this.snap = !this.snap; this.updateButtons(); });
         this.cloudBtn = this.btn(t, "Point cloud", "Show the geometry point cloud (run the node with da3_geometry connected)", () => { if (this.cloudObj) this.cloudObj.visible = !this.cloudObj.visible; this.updateButtons(); });
@@ -333,12 +361,16 @@ class PlannerEditor {
     updateButtons() {
         for (const [id] of TOOLS) this.toolBtns[id].classList.toggle("on", this.tool === id);
         this.shotBtn.classList.toggle("on", this.shotView);
+        this.btn2d.classList.toggle("on", this.mode2d);
+        for (const [id] of GIZMO_MODES) this.gizBtns[id].classList.toggle("on", this.gizmoMode === id);
+        this.localBtn.textContent = this.gizmoLocal ? "Local" : "World"; this.localBtn.classList.toggle("on", this.gizmoLocal);
         this.snapBtn.classList.toggle("on", this.snap);
         this.cloudBtn.classList.toggle("on", !!(this.cloudObj && this.cloudObj.visible));
         this.cloudBtn.disabled = !this.cloudObj;
         const hints = {
-            select: "Click a box to select, Shift+click to add. Right-click for the menu. Delete removes.",
-            rect: "Click two corners on the ground or on a box top. Type w,d and Enter for exact size. Then pull up the height.",
+            select: "Click a box to select, Shift+click to add. Drag the gizmo (W move, E turn, R scale; Alt+drag copies). F focus, End drops to the floor.",
+            rect: this.mode2d ? "2D: drag a rectangle inside the yellow frame. It becomes a flat plane facing the camera at the 'Draw m' distance."
+                              : "Click two corners on the ground or on a box top. Type w,d and Enter for exact size. Then pull up the height.",
             push: "Drag a face (or click, move, click). Type a distance and Enter.",
             move: "Drag a box. Arrow keys lock an axis (→ x red, ← y green, ↑ z blue). Hold Ctrl to copy. Type a distance.",
             rotate: "Drag around a box to turn it about its vertical axis. Snaps near 15°. Type degrees.",
@@ -347,6 +379,14 @@ class PlannerEditor {
         this.hud.textContent = hints[this.tool] + "  ·  wheel zoom · middle orbit · Shift+middle pan";
     }
     setTool(t) { this.cancelOp(); this.tool = t; this.updateButtons(); }
+    setGizmo(m) { this.gizmoMode = m; if (this.tool !== "select") this.setTool("select"); this.updateButtons(); }
+    toggle2d() {
+        this.cancelOp();
+        this.mode2d = !this.mode2d;
+        if (this.mode2d) { if (!this.shotView) this.toggleShot(); this.tool = "rect"; }
+        else if (this.shotView) this.toggleShot();
+        this.updateButtons();
+    }
 
     // ---------------------------------------------------------- three
     initThree() {
@@ -372,6 +412,7 @@ class PlannerEditor {
         this.preview = new T.Group(); this.scene3.add(this.preview);
         this.snapDot = new T.Mesh(new T.SphereGeometry(0.06, 10, 8), new T.MeshBasicMaterial({ color: 0x00c000, depthTest: false }));
         this.snapDot.renderOrder = 10; this.snapDot.visible = false; this.scene3.add(this.snapDot);
+        this.buildGizmo();
         this.ray = new T.Raycaster();
         const el = this.renderer.domElement;
         el.addEventListener("pointerdown", (e) => this.down(e));
@@ -382,7 +423,7 @@ class PlannerEditor {
         el.addEventListener("dblclick", (e) => { const h = this.pickBox(e); if (h) this.centerOn(h.id); });
         this.ro = new ResizeObserver(() => this.resize()); this.ro.observe(this.vp);
         this.loadCloud();
-        const loop = () => { this.raf = requestAnimationFrame(loop); this.tick(); this.renderer.render(this.scene3, this.cam); };
+        const loop = () => { this.raf = requestAnimationFrame(loop); this.tick(); this.updateGizmo(); this.renderer.render(this.scene3, this.cam); };
         this.resize(); loop();
     }
     resize() {
@@ -419,6 +460,7 @@ class PlannerEditor {
     }
     toggleShot() {
         this.shotView = !this.shotView;
+        if (!this.shotView && this.mode2d) { this.mode2d = false; if (this.tool === "rect") this.tool = "select"; }
         if (!this.shotView) {
             // continue orbiting from where the shot camera looks
             const c = camAt(this.s, this.frame), { fwd } = camBasis(c.yaw, c.pitch);
@@ -434,17 +476,35 @@ class PlannerEditor {
         const T = THREE;
         for (const [, m] of this.meshes) { this.boxGroup.remove(m.group); m.group.traverse((o) => { o.geometry?.dispose(); }); }
         this.meshes.clear();
-        for (const b of this.s.boxes) {
-            const group = new T.Group();
-            const mats = Array.from({ length: 6 }, () => new T.MeshLambertMaterial({ color: b.color, transparent: true, opacity: 0.92 }));
-            const mesh = new T.Mesh(new T.BoxGeometry(1, 1, 1), mats);
-            mesh.userData.id = b.id;
-            const edges = new T.LineSegments(new T.EdgesGeometry(new T.BoxGeometry(1, 1, 1)), new T.LineBasicMaterial({ color: 0x111111 }));
-            group.add(mesh, edges);
-            this.boxGroup.add(group);
-            this.meshes.set(b.id, { group, mesh, edges, mats });
-        }
+        for (const b of this.s.boxes) this.makeMeshes(b);
         this.syncMeshes(); this.buildOutliner(); this.buildInfo(); this.syncTimeline(); this.syncCamera();
+    }
+    makeMeshes(b) {
+        const T = THREE, group = new T.Group();
+        const mats = Array.from({ length: 6 }, () => new T.MeshLambertMaterial({ color: b.color, transparent: true, opacity: b.image ? 0.2 : (b.plane ? 0.75 : 0.92) }));
+        const mesh = new T.Mesh(new T.BoxGeometry(1, 1, 1), mats);
+        mesh.userData.id = b.id;
+        const edges = new T.LineSegments(new T.EdgesGeometry(new T.BoxGeometry(1, 1, 1)), new T.LineBasicMaterial({ color: 0x111111 }));
+        group.add(mesh, edges);
+        let card = null;
+        if (b.image) {
+            // unit card on the box's -y side (the side the shot camera saw when it was placed); group scale sizes it
+            card = new T.Mesh(new T.PlaneGeometry(1, 1), new T.MeshBasicMaterial({ color: 0xffffff, side: T.DoubleSide }));
+            card.rotation.x = Math.PI / 2; card.position.y = -0.51;
+            group.add(card);
+            this.loadTex(b.image).then((tex) => { if (tex) { card.material.map = tex; card.material.needsUpdate = true; } });
+        }
+        this.boxGroup.add(group);
+        this.meshes.set(b.id, { group, mesh, edges, mats, card });
+    }
+    async loadTex(img) {
+        const key = `${img.type || "input"}/${img.subfolder || ""}/${img.filename}`;
+        if (!this.texCache.has(key)) {
+            const url = api.apiURL(`/view?filename=${encodeURIComponent(img.filename)}&subfolder=${encodeURIComponent(img.subfolder || "")}&type=${encodeURIComponent(img.type || "input")}`);
+            this.texCache.set(key, new THREE.TextureLoader().loadAsync(url).then((t) => { t.colorSpace = THREE.SRGBColorSpace; return t; })
+                .catch((err) => { console.warn("[BoxWorld] backdrop", err); return null; }));
+        }
+        return this.texCache.get(key);
     }
     syncMeshes() {
         for (const b of this.s.boxes) {
@@ -594,7 +654,36 @@ Units are metres, z is up, the camera looks along +y at yaw 0.<br><br>${this.s.f
         col.oninput = () => { b.color = col.value; this.syncMeshes(); }; col.onchange = () => { this.push(); this.buildOutliner(); }; ei.appendChild(col);
         this.vecRow("Centre (m)", st.center, (v) => this.editBox(b, (s) => { s.center = v; }));
         this.vecRow("Size w × d × h (m)", st.size, (v) => this.editBox(b, (s) => { s.size = v.map((x) => Math.max(0.01, Math.abs(x))); }));
-        this.numRow("Yaw (°)", [st.yaw || 0], (v) => this.editBox(b, (s) => { s.yaw = v[0]; }));
+        this.numRow("Yaw / pitch / roll (°)", [st.yaw || 0, st.pitch || 0, st.roll || 0], (v) => this.editBox(b, (s) => { s.yaw = v[0]; s.pitch = v[1]; s.roll = v[2]; }));
+        lab("Kind (for Box World Regions)");
+        const kind = document.createElement("select"); kind.style.width = "100%";
+        for (const [v, n] of [["", "auto (from the description)"], ["character", "character"], ["object", "object"]]) {
+            const o = document.createElement("option"); o.value = v; o.textContent = n; kind.appendChild(o);
+        }
+        kind.value = b.kind || ""; kind.onchange = () => { this.push(); if (kind.value) b.kind = kind.value; else delete b.kind; };
+        ei.appendChild(kind);
+        lab("LoRAs, one per line: name.safetensors:0.8");
+        const lt = document.createElement("textarea"); lt.rows = 2; lt.style.width = "100%";
+        lt.value = (b.loras || []).map((d) => `${d.name}:${d.strength ?? 1}`).join("\n");
+        lt.onkeydown = (e) => e.stopPropagation();
+        lt.onchange = () => {
+            this.push();
+            const out = [];
+            for (const line of lt.value.split(/[\n,]+/)) {
+                const t = line.trim(); if (!t) continue;
+                const m = t.match(/^(.*?)(?::\s*(-?[0-9.]+))?$/);
+                out.push({ name: m[1].trim(), strength: m[2] != null ? +m[2] : 1 });
+            }
+            if (out.length) b.loras = out; else delete b.loras;
+        };
+        ei.appendChild(lt);
+        if (b.plane || b.image) {
+            const p = document.createElement("div"); p.style.cssText = "margin-top:8px;opacity:.75";
+            p.textContent = b.image ? `Backdrop image: ${b.image.filename}. Box World Guide Render paints it on the camera-facing side. With no description it is left out of JiT-World and Box World Regions.`
+                                    : "Plane drawn in the 2D view. Scale it with the gizmo (R) or push/pull its face.";
+            ei.appendChild(p);
+            if (b.image) { const rb = this.btn(ei, "Replace image", "Load another image into this backdrop", () => this.pickBackdrop(b.id)); rb.style.marginTop = "6px"; }
+        }
         if (b.keys?.length) {
             lab("Keys");
             const kl = document.createElement("div"); kl.style.cssText = "display:flex;flex-wrap:wrap;gap:3px";
@@ -653,9 +742,17 @@ Units are metres, z is up, the camera looks along +y at yaw 0.<br><br>${this.s.f
             // shift every key by the same change (moves the whole animation)
             const base = boxState(b, this.frame);
             const dc = st.center.map((x, i) => x - base.center[i]), dyaw = st.yaw - base.yaw;
-            for (const k of b.keys) { if (k.center) k.center = k.center.map((x, i) => x + dc[i]); if (k.yaw != null) k.yaw += dyaw; if (k.size) k.size = st.size; }
+            const dp = (st.pitch || 0) - (base.pitch || 0), dr = (st.roll || 0) - (base.roll || 0);
+            for (const k of b.keys) {
+                if (k.center) k.center = k.center.map((x, i) => x + dc[i]); if (k.yaw != null) k.yaw += dyaw; if (k.size) k.size = st.size;
+                if (k.pitch != null) k.pitch += dp; if (k.roll != null) k.roll += dr;
+            }
             b.center = b.center.map((x, i) => x + dc[i]); b.yaw = (b.yaw || 0) + dyaw; b.size = st.size;
-        } else { b.center = st.center; b.size = st.size; b.yaw = st.yaw; }
+            if (dp || b.pitch) b.pitch = (b.pitch || 0) + dp; if (dr || b.roll) b.roll = (b.roll || 0) + dr;
+        } else {
+            b.center = st.center; b.size = st.size; b.yaw = st.yaw;
+            if (st.pitch || b.pitch) b.pitch = st.pitch || 0; if (st.roll || b.roll) b.roll = st.roll || 0;
+        }
     }
     editCamera(ch) {
         const c = { ...camAt(this.s, this.frame), ...ch };
@@ -721,11 +818,12 @@ Units are metres, z is up, the camera looks along +y at yaw 0.<br><br>${this.s.f
         const ids = [...this.sel].filter((i) => i !== "@camera"); if (!ids.length) return;
         this.push(); this.s.boxes = this.s.boxes.filter((b) => !ids.includes(b.id)); this.sel.clear(); this.rebuild();
     }
-    addBox(center, size) {
+    addBox(center, size, extra) {
         this.push();
         if (!center) { const t = this.nav.target; center = [t.x, t.y, 0.5]; }
-        const b = { id: uniqueId(this.s, "box"), label: "", color: PALETTE[this.s.boxes.length % PALETTE.length],
-                    center, size: size || [1, 1, 1], yaw: 0, keys: [] };
+        const b = { id: uniqueId(this.s, extra?.id || "box"), label: "", color: PALETTE[this.s.boxes.length % PALETTE.length],
+                    center, size: size || [1, 1, 1], yaw: 0, keys: [], ...(extra || {}) };
+        b.id = uniqueId(this.s, b.id);
         this.s.boxes.push(b); this.sel = new Set([b.id]); this.rebuild();
         return b;
     }
@@ -838,6 +936,8 @@ Units are metres, z is up, the camera looks along +y at yaw 0.<br><br>${this.s.f
         }
         if (e.button !== 0) return;
         if (this.op && this.op.armed) { this.finishOp(); return; }   // click-move-click second click
+        if (this.tool === "select" && this.giz.visible) { const g = this.pickGizmo(e); if (g) { this.startGizmo(e, g); return; } }
+        if (this.mode2d && this.tool === "rect") { this.start2d(e); return; }
         this.startOp(e);
     }
     move(e) {
@@ -853,6 +953,11 @@ Units are metres, z is up, the camera looks along +y at yaw 0.<br><br>${this.s.f
         }
         if (this.ptr && Math.hypot(e.clientX - this.ptr.x, e.clientY - this.ptr.y) > 4) this.ptr.moved = true;
         if (this.op) { this.updateOp(e); return; }
+        if (this.tool === "select" && this.giz.visible) {
+            const g = this.pickGizmo(e), hk = g ? g.userData.giz : null;
+            if (hk !== this.gizHover) { this.gizHover = hk; this.colorGizmo(); }
+            if (g) { this.renderer.domElement.style.cursor = "grab"; return; }
+        }
         // hover feedback
         const prev = this.hoverFace;
         const h = (this.tool === "push" || this.tool === "select" || this.tool === "move" || this.tool === "erase" || this.tool === "rotate") ? this.pickBox(e) : null;
@@ -866,7 +971,7 @@ Units are metres, z is up, the camera looks along +y at yaw 0.<br><br>${this.s.f
         if (!p) return;
         if (p.nav) { if (this.shotView && p.before) { this.undo.push(p.before); this.redo = []; this.changed(); } return; }
         if (this.op) {
-            if (p.moved || this.op.kind === "rect2") this.finishOp();
+            if (p.moved || this.op.kind === "rect2" || this.op.kind === "gizmo" || this.op.kind === "rect2d") this.finishOp();
             else this.op.armed = true;    // click without drag: follow the mouse until the next click
         }
     }
@@ -919,6 +1024,8 @@ Units are metres, z is up, the camera looks along +y at yaw 0.<br><br>${this.s.f
     }
     updateOp(e) {
         const o = this.op, T = THREE;
+        if (o.kind === "gizmo") { this.dragGizmo(e); return; }
+        if (o.kind === "rect2d") { o.b = this.frameNdc(e); this.draw2d(o); return; }
         if (o.kind === "rect") {
             const p = this.snapPoint(e, this.planePoint(e, new T.Vector3(0, 0, 1), o.a)); if (!p) return;
             o.b = p; this.drawRect(o.a, o.b);
@@ -990,13 +1097,7 @@ Units are metres, z is up, the camera looks along +y at yaw 0.<br><br>${this.s.f
     }
     rebuildMeshesOnly() {
         const T = THREE;
-        for (const b of this.s.boxes) if (!this.meshes.has(b.id)) {
-            const group = new T.Group();
-            const mats = Array.from({ length: 6 }, () => new T.MeshLambertMaterial({ color: b.color, transparent: true, opacity: 0.92 }));
-            const mesh = new T.Mesh(new T.BoxGeometry(1, 1, 1), mats); mesh.userData.id = b.id;
-            const edges = new T.LineSegments(new T.EdgesGeometry(new T.BoxGeometry(1, 1, 1)), new T.LineBasicMaterial({ color: 0x111111 }));
-            group.add(mesh, edges); this.boxGroup.add(group); this.meshes.set(b.id, { group, mesh, edges, mats });
-        }
+        for (const b of this.s.boxes) if (!this.meshes.has(b.id)) this.makeMeshes(b);
         for (const [id, m] of [...this.meshes]) if (!this.box(id)) { this.boxGroup.remove(m.group); this.meshes.delete(id); }
     }
     drawRect(a, b) {
@@ -1013,6 +1114,7 @@ Units are metres, z is up, the camera looks along +y at yaw 0.<br><br>${this.s.f
     }
     finishOp() {
         const o = this.op; if (!o) return;
+        if (o.kind === "rect2d") { this.finish2d(o); return; }
         if (o.kind === "rect") {
             this.preview.clear();
             const w = Math.abs(o.b.x - o.a.x), d = Math.abs(o.b.y - o.a.y);
@@ -1033,7 +1135,7 @@ Units are metres, z is up, the camera looks along +y at yaw 0.<br><br>${this.s.f
     }
     cancelOp() {
         const o = this.op; if (!o) return;
-        this.preview.clear();
+        this.preview.clear(); this.rect2dEl?.remove(); this.rect2dEl = null;
         if (o.before) this.s = parseScene(o.before);
         this.op = null; this.rebuild();
     }
@@ -1075,10 +1177,263 @@ Units are metres, z is up, the camera looks along +y at yaw 0.<br><br>${this.s.f
         if (k === "Delete") { this.deleteSel(); e.preventDefault(); return; }
         if (k === "Z" && e.shiftKey) { this.zoomExtents(); return; }
         if (k === "K" && e.shiftKey) { this.keyCamera(); return; }
-        const map = { " ": "select", r: "rect", p: "push", m: "move", q: "rotate", e: "erase", o: "orbit", h: "pan" };
+        if (!e.ctrlKey && !e.metaKey && !e.altKey) {
+            const gz = { w: "translate", e: "rotate", r: "scale" }[k.toLowerCase()];
+            if (gz) { e.preventDefault(); this.setGizmo(gz); return; }
+            if (k === " " && this.tool === "select") {   // Unreal: Space cycles the gizmo
+                e.preventDefault(); const ids = GIZMO_MODES.map((m) => m[0]);
+                this.setGizmo(ids[(ids.indexOf(this.gizmoMode) + 1) % ids.length]); return;
+            }
+            if (k.toLowerCase() === "v") { e.preventDefault(); this.toggle2d(); return; }
+            if (k.toLowerCase() === "f") { const id = [...this.sel].find((i) => i !== "@camera"); if (id) this.centerOn(id); return; }
+            if (k === "End") { e.preventDefault(); this.dropToFloor(); return; }
+        }
+        const map = { " ": "select", b: "rect", p: "push", m: "move", q: "rotate", x: "erase", o: "orbit", h: "pan" };
         if (map[k.toLowerCase()] && !e.ctrlKey && !e.metaKey) { e.preventDefault(); this.setTool(map[k.toLowerCase()]); return; }
         if (k.toLowerCase() === "c") { this.toggleShot(); return; }
         if (k.toLowerCase() === "k") { this.keySelected(); return; }
+    }
+
+
+    // ---------------------------------------------------------- 2D planner (front / shot camera view)
+    frameNdc(e) {
+        const r = (this.frameEl || this.vp).getBoundingClientRect();
+        return [Math.max(-1, Math.min(1, ((e.clientX - r.left) / r.width) * 2 - 1)), Math.max(-1, Math.min(1, 1 - ((e.clientY - r.top) / r.height) * 2))];
+    }
+    start2d(e) {
+        if (!this.frameEl) return;
+        const a = this.frameNdc(e);
+        this.op = { kind: "rect2d", a, b: a };
+        this.rect2dEl = document.createElement("div");
+        this.rect2dEl.style.cssText = "position:absolute;border:2px solid #1f6fff;background:#1f6fff2e;pointer-events:none";
+        this.vp.appendChild(this.rect2dEl); this.draw2d(this.op);
+    }
+    draw2d(o) {
+        const f = this.frameEl, el = this.rect2dEl; if (!f || !el) return;
+        const fl = f.offsetLeft, ft = f.offsetTop, fw = f.offsetWidth, fh = f.offsetHeight;
+        const x0 = Math.min(o.a[0], o.b[0]), x1 = Math.max(o.a[0], o.b[0]), y0 = Math.min(o.a[1], o.b[1]), y1 = Math.max(o.a[1], o.b[1]);
+        Object.assign(el.style, { left: `${fl + (x0 + 1) / 2 * fw}px`, top: `${ft + (1 - y1) / 2 * fh}px`, width: `${(x1 - x0) / 2 * fw}px`, height: `${(y1 - y0) / 2 * fh}px` });
+        const pl = this.planeFromFrame(o.a, o.b, this.drawDepth);
+        this.setVcb("Plane w, h (m)", `${pl.size[0].toFixed(2)}, ${pl.size[2].toFixed(2)}`);
+    }
+    planeFromFrame(a, b, depth) {
+        // frame NDC corners -> a camera-facing card at `depth` metres along the shot camera's forward axis
+        const c = camAt(this.s, this.frame), { right, up, fwd } = camBasis(c.yaw, c.pitch), [W, H] = this.plannerSize();
+        const tx = Math.tan(c.fov * DEG / 2), ty = tx * H / W;
+        const x0 = Math.min(a[0], b[0]), x1 = Math.max(a[0], b[0]), y0 = Math.min(a[1], b[1]), y1 = Math.max(a[1], b[1]);
+        const cx = (x0 + x1) / 2 * tx * depth, cy = (y0 + y1) / 2 * ty * depth;
+        const center = [0, 1, 2].map((i) => c.position[i] + fwd[i] * depth + right[i] * cx + up[i] * cy);
+        // box yaw turns counter-clockwise, camera yaw clockwise: a box with yaw = -camera yaw and the camera's pitch
+        // has its x axis on the camera's right, z on its up, and shows its -y face to the camera
+        return { center, size: [Math.max(0.01, (x1 - x0) * tx * depth), 0.01, Math.max(0.01, (y1 - y0) * ty * depth)], yaw: -c.yaw, pitch: c.pitch };
+    }
+    finish2d(o) {
+        this.rect2dEl?.remove(); this.rect2dEl = null; this.op = null;
+        if (Math.abs(o.b[0] - o.a[0]) < 0.01 || Math.abs(o.b[1] - o.a[1]) < 0.01) return;
+        const pl = this.planeFromFrame(o.a, o.b, this.drawDepth);
+        this.addBox(pl.center, pl.size, { id: "plane", yaw: pl.yaw, pitch: pl.pitch, plane: true });
+    }
+
+    // ---------------------------------------------------------- backdrop images
+    pickBackdrop(replaceId) { this.backdropTarget = replaceId || null; this.fileIn.click(); }
+    async uploadBackdrop(file) {
+        let img;
+        try {
+            const fd = new FormData();
+            fd.append("image", file); fd.append("subfolder", "zld_backdrops"); fd.append("type", "input");
+            const r = await api.fetchApi("/upload/image", { method: "POST", body: fd });
+            if (r.status !== 200) throw new Error(`upload failed (${r.status})`);
+            const j = await r.json();
+            img = { filename: j.name, subfolder: j.subfolder || "", type: j.type || "input" };
+        } catch (err) { console.warn("[BoxWorld] backdrop upload", err); this.hud.textContent = `Backdrop upload failed: ${err.message || err}`; return; }
+        const tex = await this.loadTex(img);
+        const aspect = tex ? tex.image.width / Math.max(1, tex.image.height) : 16 / 9;
+        const tgt = this.backdropTarget && this.box(this.backdropTarget);
+        if (tgt) {   // keep the card where it is, keep its width, follow the new image's aspect
+            this.push(); tgt.image = img;
+            this.editBox(tgt, (st) => { st.size = [st.size[0], st.size[1], st.size[0] / aspect]; });
+            this.rebuild(); return;
+        }
+        const c = camAt(this.s, this.frame), { fwd } = camBasis(c.yaw, c.pitch), [W, H] = this.plannerSize();
+        const d = this.backDepth, fw = 2 * d * Math.tan(c.fov * DEG / 2), fh = fw * H / W;
+        // cover the whole frame at that distance, keeping the image's aspect
+        const w = fw / fh > aspect ? fw : fh * aspect, h = w / aspect;
+        const center = [0, 1, 2].map((i) => c.position[i] + fwd[i] * d);
+        this.addBox(center, [w, 0.01, h], { id: "backdrop", yaw: -c.yaw, pitch: c.pitch, plane: true, backdrop: true, image: img, color: "#ffffff" });
+    }
+
+    // ---------------------------------------------------------- Unreal-style gizmo (translate / rotate / scale)
+    buildGizmo() {
+        const T = THREE, g = this.giz = new T.Group(); g.visible = false; this.scene3.add(g);
+        const COL = [0xe03b3b, 0x3bb84a, 0x3b6fe0];
+        const mat = (c) => new T.MeshBasicMaterial({ color: c, depthTest: false, depthWrite: false, transparent: true, opacity: 0.95, side: T.DoubleSide });
+        const hidden = new T.MeshBasicMaterial({ visible: false });
+        // unit geometry points along +y; these rotations point it along x / y / z
+        const along = [(o) => { o.rotation.z = -Math.PI / 2; }, () => {}, (o) => { o.rotation.x = Math.PI / 2; }];
+        this.gizModes = {}; this.gizHandles = [];
+        const handle = (parent, data, color, parts, pick) => {
+            const h = new T.Group(); h.userData.giz = data; h.userData.color = color;
+            // parts already inside an arm group stay there (the arm's rotation points them along the axis)
+            for (const p of parts) { p.renderOrder = 40; if (!p.parent) h.add(p); }
+            pick.material = hidden; if (!pick.parent) h.add(pick); h.userData.pick = pick; pick.userData.handle = h;
+            parent.add(h); this.gizHandles.push(h); return h;
+        };
+        for (const [mode] of GIZMO_MODES) { const m = new T.Group(); m.userData.mode = mode; g.add(m); this.gizModes[mode] = m; }
+        for (let a = 0; a < 3; a++) {
+            // translate: arrow per axis
+            const shaft = new T.Mesh(new T.CylinderGeometry(0.018, 0.018, 0.8, 8), mat(COL[a])); shaft.position.y = 0.4;
+            const cone = new T.Mesh(new T.ConeGeometry(0.065, 0.2, 14), mat(COL[a])); cone.position.y = 0.9;
+            const pk = new T.Mesh(new T.CylinderGeometry(0.09, 0.09, 1.05, 6)); pk.position.y = 0.52;
+            const arm = new T.Group(); arm.add(shaft, cone, pk); along[a](arm);
+            const hT = handle(this.gizModes.translate, { mode: "translate", kind: "axis", axis: a }, COL[a], [shaft, cone], pk);
+            hT.add(arm);
+            // translate: plane square spanned by the two other axes
+            const sq = new T.Mesh(new T.PlaneGeometry(0.2, 0.2), mat(COL[a])); sq.material.opacity = 0.55;
+            const b1 = (a + 1) % 3, b2 = (a + 2) % 3, pos = [0, 0, 0]; pos[b1] = 0.3; pos[b2] = 0.3; sq.position.set(...pos);
+            if (a === 0) sq.rotation.y = Math.PI / 2; if (a === 1) sq.rotation.x = Math.PI / 2;
+            const sqp = sq.clone(); sqp.material = hidden;
+            handle(this.gizModes.translate, { mode: "translate", kind: "plane", axis: a }, COL[a], [sq], sqp);
+            // rotate: ring around each axis (torus lies in xy, normal z)
+            const ring = new T.Mesh(new T.TorusGeometry(0.85, 0.014, 6, 64), mat(COL[a]));
+            const rpk = new T.Mesh(new T.TorusGeometry(0.85, 0.07, 6, 48));
+            const hR = handle(this.gizModes.rotate, { mode: "rotate", kind: "ring", axis: a }, COL[a], [ring], rpk);
+            hR.userData.ring = true;
+            // scale: line with a cube tip per axis
+            const sl = new T.Mesh(new T.CylinderGeometry(0.016, 0.016, 0.85, 8), mat(COL[a])); sl.position.y = 0.425;
+            const cube = new T.Mesh(new T.BoxGeometry(0.11, 0.11, 0.11), mat(COL[a])); cube.position.y = 0.9;
+            const spk = new T.Mesh(new T.CylinderGeometry(0.09, 0.09, 1.0, 6)); spk.position.y = 0.5;
+            const sarm = new T.Group(); sarm.add(sl, cube, spk); along[a](sarm);
+            handle(this.gizModes.scale, { mode: "scale", kind: "axis", axis: a }, COL[a], [sl, cube], spk).add(sarm);
+        }
+        const ball = new T.Mesh(new T.SphereGeometry(0.07, 14, 10), mat(0xf2f2f2));
+        handle(this.gizModes.translate, { mode: "translate", kind: "screen" }, 0xf2f2f2, [ball], new T.Mesh(new T.SphereGeometry(0.1, 8, 6)));
+        const cc = new T.Mesh(new T.BoxGeometry(0.14, 0.14, 0.14), mat(0xf2f2f2));
+        handle(this.gizModes.scale, { mode: "scale", kind: "uniform" }, 0xf2f2f2, [cc], new T.Mesh(new T.BoxGeometry(0.2, 0.2, 0.2)));
+    }
+    selIds() { return [...this.sel].filter((i) => i !== "@camera" && this.box(i)); }
+    gizFrame() {
+        // pivot = mean centre of the selection; orientation from the first selected box
+        const ids = this.selIds(); if (!ids.length) return null;
+        const sts = ids.map((i) => boxState(this.box(i), this.frame));
+        const piv = new THREE.Vector3(); for (const st of sts) piv.add(new THREE.Vector3(...st.center)); piv.multiplyScalar(1 / sts.length);
+        const st = sts[0];
+        const q = new THREE.Quaternion().setFromEuler(new THREE.Euler((st.pitch || 0) * DEG, (st.roll || 0) * DEG, (st.yaw || 0) * DEG, "ZXY"));
+        return { piv, st, q };
+    }
+    axisDir(d, fr) {
+        const T = THREE, v = new T.Vector3(...[[1, 0, 0], [0, 1, 0], [0, 0, 1]][d.axis]);
+        if (d.mode === "rotate") return v.set(...this.ringNormal(d.axis, fr.st)).normalize();
+        if (d.mode === "scale" || this.gizmoLocal) v.applyQuaternion(fr.q);
+        return v.normalize();
+    }
+    // ring normals follow the Euler order R = Rz(yaw) Rx(pitch) Ry(roll): yaw about world z, pitch about the yawed x,
+    // roll about the yawed-and-pitched y, so each ring edits exactly one of yaw / pitch / roll
+    ringNormal(a, st) {
+        const y = (st.yaw || 0) * DEG, p = (st.pitch || 0) * DEG;
+        if (a === 2) return [0, 0, 1];
+        if (a === 0) return [Math.cos(y), Math.sin(y), 0];
+        return [-Math.sin(y) * Math.cos(p), Math.cos(y) * Math.cos(p), Math.sin(p)];
+    }
+    ringQuat(a, st) {
+        const T = THREE, z = new T.Vector3(0, 0, 1), n = new T.Vector3(...this.ringNormal(a, st));
+        return new T.Quaternion().setFromUnitVectors(z, n);
+    }
+    updateGizmo() {
+        const g = this.giz; if (!g) return;
+        const fr = this.tool === "select" ? this.gizFrame() : null;
+        g.visible = !!fr; if (!fr) return;
+        g.position.copy(fr.piv);
+        for (const [m, grp] of Object.entries(this.gizModes)) grp.visible = m === this.gizmoMode;
+        const local = this.gizmoMode === "scale" || (this.gizmoMode === "translate" && this.gizmoLocal);
+        g.quaternion.identity();
+        for (const h of this.gizHandles) {
+            if (h.userData.ring) h.quaternion.copy(this.ringQuat(h.userData.giz.axis, fr.st));
+            else h.quaternion.copy(local ? fr.q : new THREE.Quaternion());
+        }
+        // constant size on screen
+        const dist = this.cam.position.distanceTo(fr.piv);
+        const s = Math.max(1e-3, dist * Math.tan(this.cam.fov * DEG / 2) * 0.26);
+        g.scale.setScalar(s); this.gizScale = s;
+    }
+    pickGizmo(e) {
+        this.updateGizmo(); this.giz.updateMatrixWorld(true);
+        this.ray.setFromCamera(this.ndc(e), this.cam);
+        const picks = this.gizHandles.filter((h) => this.gizModes[h.userData.giz.mode].visible).map((h) => h.userData.pick);
+        const hit = this.ray.intersectObjects(picks, false)[0];
+        return hit ? hit.object.userData.handle : null;
+    }
+    colorGizmo() {
+        const act = this.op?.kind === "gizmo" ? this.op.g : this.gizHover;
+        for (const h of this.gizHandles) {
+            const on = act && act === h.userData.giz;
+            h.traverse((o) => { if (o.material && o.material.visible !== false && o !== h.userData.pick) o.material.color.set(on ? 0xffd84a : h.userData.color); });
+        }
+    }
+    startGizmo(e, h) {
+        const fr = this.gizFrame(); if (!fr) return;
+        const d = h.userData.giz, ids = this.selIds();
+        const o = { kind: "gizmo", g: d, ids, st0: Object.fromEntries(ids.map((i) => [i, boxState(this.box(i), this.frame)])),
+                    pivot: fr.piv.clone(), before: JSON.stringify(this.s), copy: e.altKey && d.mode === "translate",
+                    delta: new THREE.Vector3(), sy: e.clientY, armLen: this.gizScale || 1 };
+        if (d.kind === "axis") { o.dir = this.axisDir(d, fr); o.t0 = this.lineParam(e, o.pivot, o.dir); }
+        else if (d.kind === "plane" || d.kind === "ring") { o.n = this.axisDir(d, fr); o.p0 = this.planePoint(e, o.n, o.pivot); }
+        else if (d.kind === "screen") { o.n = this.cam.getWorldDirection(new THREE.Vector3()); o.p0 = this.planePoint(e, o.n, o.pivot); }
+        if ((d.kind === "plane" || d.kind === "ring" || d.kind === "screen") && !o.p0) return;
+        this.op = o; this.colorGizmo();
+    }
+    dragGizmo(e) {
+        const o = this.op, d = o.g, T = THREE, g = this.grid;
+        if (d.mode === "translate") {
+            let delta;
+            if (d.kind === "axis") {
+                let t = this.lineParam(e, o.pivot, o.dir) - o.t0; if (this.snap) t = Math.round(t / g) * g;
+                delta = o.dir.clone().multiplyScalar(t);
+            } else {
+                const p = this.planePoint(e, o.n, o.pivot); if (!p) return;
+                delta = p.sub(o.p0);
+                if (this.snap && !this.gizmoLocal) delta.set(Math.round(delta.x / g) * g, Math.round(delta.y / g) * g, Math.round(delta.z / g) * g);
+                if (d.kind === "plane") delta.addScaledVector(o.n, -delta.dot(o.n));
+            }
+            this.applyMove(o, delta); return;
+        }
+        if (d.mode === "rotate") {
+            const p = this.planePoint(e, o.n, o.pivot); if (!p) return;
+            const v0 = o.p0.clone().sub(o.pivot), v1 = p.sub(o.pivot);
+            let a = Math.atan2(o.n.dot(v0.clone().cross(v1)), v0.dot(v1)) / DEG;
+            if (this.snap) a = Math.round(a / 15) * 15;
+            if (d.axis === 2) { this.applyRotate(o, a); return; }
+            this.s = parseScene(o.before);
+            const key = d.axis === 0 ? "pitch" : "roll";
+            for (const id of o.ids) this.editBox(this.box(id), (st) => { st[key] = (o.st0[id][key] || 0) + a; }, o.st0[id]);
+            o.angle = a; this.setVcb(d.axis === 0 ? "Pitch" : "Roll", a.toFixed(1)); this.syncMeshes(); return;
+        }
+        // scale about each box's centre
+        let f;
+        if (d.kind === "uniform") f = Math.exp(-(e.clientY - o.sy) / 150);
+        else f = 1 + (this.lineParam(e, o.pivot, o.dir) - o.t0) / Math.max(o.armLen, 1e-6);
+        f = Math.max(0.01, f);
+        this.s = parseScene(o.before);
+        for (const id of o.ids) {
+            this.editBox(this.box(id), (st) => {
+                st.size = o.st0[id].size.map((v, i) => {
+                    if (d.kind !== "uniform" && i !== d.axis) return v;
+                    let n = Math.abs(v) * f; if (this.snap) n = Math.round(n / g) * g;
+                    return Math.max(0.01, n);
+                });
+            }, o.st0[id]);
+        }
+        this.setVcb("Scale", f.toFixed(3)); this.syncMeshes();
+    }
+    dropToFloor() {
+        // Unreal's End key: rest each selected box on the ground (z = 0) by its lowest corner
+        const ids = this.selIds(); if (!ids.length) return;
+        this.push();
+        for (const id of ids) {
+            const b = this.box(id), st = boxState(b, this.frame);
+            const lo = Math.min(...corners(st).map((c) => c[2]));
+            this.editBox(b, (s) => { s.center = [s.center[0], s.center[1], s.center[2] - lo]; });
+        }
+        this.changed();
     }
 
     // ---------------------------------------------------------- point cloud

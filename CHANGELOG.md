@@ -2,6 +2,44 @@
 
 The pack's version is `version` in `pyproject.toml`. Each node also has its own version (shown under its README heading, with an **Update history** where it has changed); `docs/node_tags.json` holds both. Pack versions follow semver: a minor release adds nodes or new options that keep saved workflows working, a patch release only fixes things, and a major release would break saved workflows.
 
+## 1.5.0 (2026-12-24)
+
+19 new nodes (193 in total) and 6 updated nodes. Saved 1.4.0 workflows load unchanged: every new input is optional and its default keeps the 1.4.0 behaviour.
+
+### New nodes
+
+- **Speed:** Budget Cache (PRICE + Holt) (an exact number of full steps, planned while sampling), Hold Schedule Cache (DARTCache / Fresh-or-Hold) (a fixed skip schedule, with a shared budget for inversion edits), SPADE Sparse Attention (skipped blocks count through weighted summaries, with an optional check). The two caches calibrate themselves on their first run.
+- **MiniMax H3 drag control (DragAV):** Drag Paths, Box Plan Tracks, Load Tracks (.npz), Apply DragAV (MiniMax H3) (draw where things go; picture and sound follow).
+- **Editing:** Residue-Free Edit Guider (Dual-PAG), Reference Gain (FaceRoute), Image Key Steering, Donor View (Camsistency).
+- **Panoramas:** Panorama Guider (SphereSplint) and Panorama Decode (360 × 180 degree pictures and video from ordinary models).
+- **Long video:** Overlap Max-Renoise (MaxCD) (fresh coarse noise where context windows overlap), Workspace Loop (runs the planning blocks again in the first steps).
+- **Music:** Similarity-Guided Inpaint Sampler and Similarity Gap (fill a gap from similar places in the same recording).
+- **Box worlds:** Box World Write-Back Request and Box World Write-Back Apply (what a clip revealed is added to the plan).
+
+### Updated nodes
+
+- **CanvasDrift Sampler 1.2.0, LoopHR Sampler 1.1.0:** optional `overlap_renoise` (MaxCD) against flat or doubled structure at tile seams.
+- **Revisit Memory Bank 1.1.0:** selection `for the next shot (POT-RAG)`, optional `keep_first_frame`, `query_frames` and `exclude_recent`.
+- **History Attention Mask (SPAD) 1.1.0:** optional `keep_recent_frames`.
+- **Stereo Branch Sampler 1.0.1:** Dual-Path Latent Alignment (`dla_rho` above 0) mixed two different noise draws in its clean estimate; fixed.
+- **SoftPAG Guider (HeadHunter) 1.0.1:** the perturbation was silently skipped on Wan models; fixed.
+
+## 1.4.0 (2026-12-20)
+
+4 new nodes (174 in total) and 3 updated nodes. Saved 1.3.0 workflows load unchanged: every new field is optional, and plans without it behave as before.
+
+### New nodes
+
+- **Speed:** Masked Token Thinning (H3) (masked edits run the full token grid only around the mask; the far background is thinned in the middle blocks and keeps moving through delta reuse).
+- **Editing:** Box World Regions (per-box LoRAs) (the planner's boxes become regions with their own captions and LoRAs on MOSS-Image and Krea 2, on the vendored Stagehand engine; people boxes can follow body outlines).
+- **Video:** History Attention Profile (SPAD) and History Attention Mask (SPAD) (measure how much each MiniMax H3 block reads the earlier frames of a continuation, and hide them from the blocks that barely use them).
+
+### Updated nodes
+
+- **Box World Planner 1.2.0:** Unreal-style Move / Turn / Scale gizmo (W / E / R, world or local axes, Alt-drag copies, End drops to the floor), a 2D mode (V) that draws camera-facing cards on the shot, image backdrop cards placed in front of the shot camera, and per-box Kind and LoRAs. Rectangle is now B and Eraser X. The toolbar wraps onto a second row on narrow screens.
+- **Box World Guide Render 1.2.0:** paints backdrop cards with their picture in the shaded coarse RGB style.
+- **JiT-World Conditioning (H3) 1.1.1:** unlabelled backdrop cards are left out of the label regions.
+
 ## 1.3.0 (2026-12-18)
 
 14 new nodes (170 in total) and 3 updated nodes. Saved 1.2.0 workflows load unchanged: every new input is optional, and its default reproduces the 1.2.0 behaviour.
