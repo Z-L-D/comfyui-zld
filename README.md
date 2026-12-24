@@ -4090,7 +4090,7 @@ What it is for: less copy-and-paste from the earlier frames in blocks that were 
 Draw where things should go on the first frame, and MiniMax H3 moves them there, with sound that follows the motion. [DragAV](https://arxiv.org/abs/2612.34078) ([code](https://github.com/guangzhaoli/DragAV), Apache-2.0) is a small trained adapter for H3. This is a port to ComfyUI's native H3, so quantised checkpoints, offloading, samplers and the other H3 nodes keep working.
 
 1. Put [DragAV.safetensors](https://huggingface.co/guangzhaoli/DragAV) in `models/loras`. The weights have their own terms of use.
-2. Make the H3 latent and conditioning with a first frame, at 704 × 384 and 124 frames, the size it was trained on.
+2. Make the H3 latent and conditioning with a first frame, at any size H3 accepts. The adapter was trained at 704 × 384 and 124 frames, so start there if the motion is weak at another size.
 3. Get tracks from **Drag Paths** (draw them), **Box Plan Tracks** (from a 3D box world), **Load Tracks (.npz)**, or ComfyUI's own track nodes.
 4. **Apply DragAV** patches the model.
 
@@ -4104,33 +4104,40 @@ Tested on tiny random models, not yet on real checkpoints.
 
 #### Drag Paths
 
-<!--zld-tags--><img alt="NEW" src="https://img.shields.io/badge/NEW-2ea043?style=flat-square"> <img alt="node v1.0.0" src="https://img.shields.io/badge/node%20version-1.0.0-57606a?style=flat-square"><!--/zld-tags-->
+<!--zld-tags--><img alt="NEW" src="https://img.shields.io/badge/NEW-2ea043?style=flat-square"> <img alt="node v1.1.0" src="https://img.shields.io/badge/node%20version-1.1.0-57606a?style=flat-square"><details><summary>Update history</summary><ul><li><b>1.1.0</b> (2026-12-24): Limbs with joints that pivot and bend, with poses over time; a turn slider for paths; still points now stay off the moving object (<code>free_zone</code>, and the whole <code>object_mask</code>). The board takes the size of the connected latent or the shape of the connected picture (<code>width</code> and <code>height</code> 0).</li></ul></details><!--/zld-tags-->
 
-`ZLD/conditioning`. A drawing board inside the node. Connect the first frame to see it behind the paths, then drag from the thing that should move. Shift + click pins a point. Each path has its own size, timing and growth. <!--zld-tags-->Added in pack 1.5.0.<!--/zld-tags-->
+`ZLD/conditioning`. A drawing board inside the node. Connect the first frame to see it behind the paths: the board takes the picture's shape, whatever its size, and Apply DragAV scales the tracks to the video. (If the node before it shows no picture, run once and it appears.) Shift + click pins a point that must stay still. <!--zld-tags-->Added in pack 1.5.0.<!--/zld-tags-->
+
+- **Path** slides a patch along the line you draw. Each path has its own size, timing, growth and turn (degrees around its centre).
+- **Limb** bends. Click the joints in order (hip, knee, foot) and press Enter. Then drag a joint: everything after it swings around the joint before it, and the parts keep their length. **pose time** chooses the moment you are posing, so a kick is one pose at 50% and one back at 100%. Hold Alt while dragging to change a part's length, for a leg that comes toward the camera. At pose time 0 you correct where the joints sit on the picture.
+
+**Play** previews the motion, and the `preview` output shows the exact dots the model gets. Make a limb wide enough to cover the whole leg or arm (the size slider), or connect an `object_mask`: still points that land on a moving part hold it in place. For a turn of more than 180 degrees, add a pose in between.
 
 **Example workflow:** [dragav.json](https://github.com/Z-L-D/comfyui-zld/blob/main/example_workflows/dragav.json)
 
 | Parameter | Range (default) | What it controls | Raising / lowering, on / off |
 |---|---|---|---|
-| drags | editor | Drag to draw a path. Click a start dot to select a path and change its size, timing or growth. Shift + click pins a point that must stay still. | — |
-| width | 32–4096 (704) | Picture width. Use the same size as the H3 latent (DragAV was trained at 704 x 384). | — |
-| height | 32–4096 (384) | Picture height. | — |
-| frames | 5–1024 (124) | Number of frames. H3 clips have 17 n + 5 frames; other lengths are resampled to the latent's length by Apply DragAV. | — |
-| points_per_drag | 1–2000 (200) | Track points inside each moving patch. | — |
+| drags | editor | Path: drag to slide a patch along a line; the turn slider spins it on the way. Limb: click the joints (hip, knee, foot), press Enter, then drag a joint to pose it at the pose time; the parts pivot around their joints. Shift + click pins a point that must stay still. | — |
+| width | 0–4096 (0) | Width of the drawing board. | 0 = automatic: the latent's size, else the shape of the picture. |
+| height | 0–4096 (0) | Height of the drawing board. | 0 = automatic: the latent's size, else the shape of the picture. |
+| frames | 5–1024 (124) | Number of frames. Read from the latent when one is connected. H3 clips have 17 n + 5 frames; other lengths are resampled to the latent's length by Apply DragAV. | — |
+| points_per_drag | 1–2000 (200) | Track points inside each moving patch or limb for a 704 x 384 board; larger boards get more in proportion to their area. | — |
 | hold_background | on / off (on) | Pin a grid of still points over the rest of the picture, so the camera and the background stay put. | Off = everything you did not draw on is free to move. |
 | background_spacing | 8–256 (32) | Distance in pixels between the still points. | — |
 | timing | even speed / as drawn (even speed) | even speed: constant speed along the path. as drawn: repeats the speed of your hand, including pauses. | — |
 | seed | 0–2^64 (0) | Which points inside the patch are used. | — |
-| image | IMAGE, optional | Only for the editor: its picture is shown behind the paths. | — |
-| object_mask | MASK, optional | Limits the moving points to this mask; with several paths each masked pixel follows the path that starts nearest to it. | — |
+| image | IMAGE, optional | The first frame. It is shown behind the paths, and with width and height at 0 the board takes its shape. | — |
+| object_mask | MASK, optional | Limits the moving points to this mask; with several paths each masked pixel follows the path that starts nearest to it. A limb takes the masked pixels within its size. | — |
 | coordinates | STRING, optional | Pixel coordinates from a spline editor ([{"x": .., "y": ..}, ...], or a list of such lists). Replaces the drawn paths. | — |
+| free_zone | 1–10 (2) | Keeps the still background points away from the moving patch or limb, as a multiple of its size. Still points that land on the object hold it in place. Not used with object_mask. | Raise it when the object is much larger than the patch; 1 = still points go right up to it. |
+| latent | LATENT, optional | The MiniMax H3 latent you sample. With width and height at 0 the board takes its exact size, and always its number of frames. | — |
 | **outputs** | tracks, preview | Point tracks, and a picture of the paths. | — |
 
 ---------------------
 
 #### Box Plan Tracks
 
-<!--zld-tags--><img alt="NEW" src="https://img.shields.io/badge/NEW-2ea043?style=flat-square"> <img alt="ZLD original" src="https://img.shields.io/badge/ZLD-original-7b3fe4?style=flat-square"> <img alt="node v1.0.0" src="https://img.shields.io/badge/node%20version-1.0.0-57606a?style=flat-square"><!--/zld-tags-->
+<!--zld-tags--><img alt="NEW" src="https://img.shields.io/badge/NEW-2ea043?style=flat-square"> <img alt="ZLD original" src="https://img.shields.io/badge/ZLD-original-7b3fe4?style=flat-square"> <img alt="node v1.0.1" src="https://img.shields.io/badge/node%20version-1.0.1-57606a?style=flat-square"><details><summary>Update history</summary><ul><li><b>1.0.1</b> (2026-12-24): The tracks carry their picture size, so Apply DragAV can scale them.</li></ul></details><!--/zld-tags-->
 
 `ZLD/conditioning`. Turns a [Box World Planner](#box-world-planner) plan into tracks that are right in 3D: points on a box follow the box, all others follow the camera, and points are hidden while something passes in front of them. Make the first frame from the same plan, so that picture and boxes line up. <!--zld-tags-->Added in pack 1.5.0.<!--/zld-tags-->
 
@@ -4141,7 +4148,7 @@ Tested on tiny random models, not yet on real checkpoints.
 | Parameter | Range (default) | What it controls | Raising / lowering, on / off |
 |---|---|---|---|
 | plan | BOX_PLAN | From Box World Planner. Points on each box follow the box; the rest follows the camera. | — |
-| width | 32–4096 (704) | Picture width. Use the same size as the H3 latent (DragAV was trained at 704 x 384). | — |
+| width | 32–4096 (704) | Picture width. Match the shape of the H3 latent; Apply DragAV scales to its size (DragAV was trained at 704 x 384). | — |
 | height | 32–4096 (384) | Picture height. | — |
 | frames | 5–1024 (124) | Number of frames. H3 clips have 17 n + 5 frames; other lengths are resampled to the latent's length by Apply DragAV. | — |
 | spacing | 4–256 (16) | Distance in pixels between the points on the first frame. | — |
@@ -4152,7 +4159,7 @@ Tested on tiny random models, not yet on real checkpoints.
 
 #### Load Tracks (.npz)
 
-<!--zld-tags--><img alt="NEW" src="https://img.shields.io/badge/NEW-2ea043?style=flat-square"> <img alt="node v1.0.0" src="https://img.shields.io/badge/node%20version-1.0.0-57606a?style=flat-square"><!--/zld-tags-->
+<!--zld-tags--><img alt="NEW" src="https://img.shields.io/badge/NEW-2ea043?style=flat-square"> <img alt="node v1.0.1" src="https://img.shields.io/badge/node%20version-1.0.1-57606a?style=flat-square"><details><summary>Update history</summary><ul><li><b>1.0.1</b> (2026-12-24): The tracks carry their picture size, so Apply DragAV can scale them.</li></ul></details><!--/zld-tags-->
 
 `ZLD/conditioning`. Reads the track files of the DragAV project from ComfyUI's input folder. Files with pickled content are refused. <!--zld-tags-->Added in pack 1.5.0.<!--/zld-tags-->
 
@@ -4163,7 +4170,7 @@ Tested on tiny random models, not yet on real checkpoints.
 | Parameter | Range (default) | What it controls | Raising / lowering, on / off |
 |---|---|---|---|
 | file | file list | A .npz in ComfyUI's input folder with tracks_xy [frames, points, 2] in pixels and valid [frames, points] (the DragAV format). | — |
-| width | 32–4096 (704) | Picture width. Use the same size as the H3 latent (DragAV was trained at 704 x 384). | — |
+| width | 32–4096 (704) | Picture width. Match the shape of the H3 latent; Apply DragAV scales to its size (DragAV was trained at 704 x 384). | — |
 | height | 32–4096 (384) | Picture height. | — |
 | source_width | 1–8192 (704) | Width of the picture the file's pixel coordinates refer to. | — |
 | source_height | 1–8192 (384) | Height of the picture the file's pixel coordinates refer to. | — |
@@ -4173,7 +4180,7 @@ Tested on tiny random models, not yet on real checkpoints.
 
 #### Apply DragAV (MiniMax H3)
 
-<!--zld-tags--><img alt="NEW" src="https://img.shields.io/badge/NEW-2ea043?style=flat-square"> <img alt="node v1.0.0" src="https://img.shields.io/badge/node%20version-1.0.0-57606a?style=flat-square"><!--/zld-tags-->
+<!--zld-tags--><img alt="NEW" src="https://img.shields.io/badge/NEW-2ea043?style=flat-square"> <img alt="node v1.0.1" src="https://img.shields.io/badge/node%20version-1.0.1-57606a?style=flat-square"><details><summary>Update history</summary><ul><li><b>1.0.1</b> (2026-12-24): Tracks from Drag Paths, Box Plan Tracks and Load Tracks are scaled to the latent; the console says how many tracks move and how far.</li></ul></details><!--/zld-tags-->
 
 `ZLD/model_patches`. Loads the adapter, encodes the tracks as a video of coloured dots, and adds them to the model as extra clean rows. In five blocks, picture tokens under a track are pulled toward the first-frame token the track came from. Only the sound reads the motion's speed and direction changes. <!--zld-tags-->Added in pack 1.5.0.<!--/zld-tags-->
 
@@ -4184,7 +4191,7 @@ Tested on tiny random models, not yet on real checkpoints.
 | model | MODEL | MiniMax H3. Connect other H3 patches before or after this node. | — |
 | adapter | file list | DragAV.safetensors (guangzhaoli/DragAV on Hugging Face), placed in models/loras. The adapter weights have their own terms of use. | — |
 | vae | VAE | The MiniMax H3 video VAE; it encodes the dot video of the tracks. | — |
-| tracks | TRACKS | From Drag Paths, Box Plan Tracks, Load Tracks or ComfyUI's own track nodes, in pixels of the output size. | — |
+| tracks | TRACKS | From Drag Paths, Box Plan Tracks or Load Tracks, scaled to the latent by themselves; or ComfyUI's own track nodes, in pixels of the output size. | — |
 | latent | LATENT | The H3 latent you sample (size and length are read from it). | — |
 | strength | 0–2 (1) | Strength of the adapter's LoRA part. The motion modules always run at full strength. | 1.0 = as trained. |
 | audio_guidance | 0–10 (0) | Extra push of the sound toward the drawn motion. | 0 = off; any other value runs the model twice per call. |

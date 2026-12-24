@@ -8346,42 +8346,80 @@ def _track_preview(tracks, width, height, radius=3):
     return render_dots(torch.nan_to_num(xy), vis, identity_colors(torch.arange(xy.shape[1])), width, height, radius)
 
 
-_DRAG_W = ("INT", {"default": 704, "min": 32, "max": 4096, "step": 32, "tooltip": "Picture width. Use the same size as the H3 latent (DragAV was trained at 704 x 384)."})
+_DRAG_W = ("INT", {"default": 704, "min": 32, "max": 4096, "step": 32, "tooltip": "Picture width. Match the shape of the H3 latent; Apply DragAV scales to its size (DragAV was trained at 704 x 384)."})
 _DRAG_H = ("INT", {"default": 384, "min": 32, "max": 4096, "step": 32, "tooltip": "Picture height."})
 _DRAG_N = ("INT", {"default": 124, "min": 5, "max": 1024, "step": 1, "tooltip": "Number of frames. H3 clips have 17 n + 5 frames; other lengths are resampled to the latent's length by Apply DragAV."})
+
+
+def _drag_canvas(width, height, frames, image=None, latent=None):
+    """Drawing size and length: a side that is set wins, then the H3 latent's size, then the picture's own shape."""
+    w = h = 0
+    if latent is not None:
+        lat = latent["samples"]
+        lat = lat.tensors[0] if getattr(lat, "is_nested", False) else lat
+        if lat.ndim != 5 or lat.shape[1] != 24:
+            raise ValueError("Drag Paths: connect a MiniMax H3 latent (or leave latent empty)")
+        w, h, frames = lat.shape[4] * 16, lat.shape[3] * 16, 5 + 17 * ((lat.shape[2] - 2) // 5)
+    elif image is not None:
+        h, w = image.shape[1:3]
+        k = min(1.0, math.sqrt(1344 * 768 / (w * h)))      # Apply DragAV scales tracks, so a large photo gains nothing
+        w, h = max(32, round(w * k)), max(32, round(h * k))
+    else:
+        w, h = 704, 384
+    if width and height:
+        return width, height, frames
+    if width or height:                                     # one side set: the other keeps the shape
+        return (width, max(32, round(width * h / w)), frames) if width else (max(32, round(height * w / h)), height, frames)
+    return w, h, frames
 
 
 class DragPaths:
     @classmethod
     def INPUT_TYPES(cls):
         return {"required": {
-            "drags": ("ZLD_DRAGS", {"tooltip": "Drag to draw a path. Click a start dot to select a path and change its size, timing or growth. Shift + click pins a point that must stay still."}),
-            "width": _DRAG_W, "height": _DRAG_H, "frames": _DRAG_N,
-            "points_per_drag": ("INT", {"default": 200, "min": 1, "max": 2000, "tooltip": "Track points inside each moving patch."}),
+            "drags": ("ZLD_DRAGS", {"tooltip": "Path: drag to slide a patch along a line; the turn slider spins it on the way. Limb: click the joints (hip, knee, foot), press Enter, then drag a joint to pose it at the pose time; the parts pivot around their joints. Shift + click pins a point that must stay still."}),
+            "width": ("INT", {"default": 0, "min": 0, "max": 4096, "step": 1, "tooltip": "Width of the drawing board. 0 = automatic: the latent's size, else the shape of the picture."}),
+            "height": ("INT", {"default": 0, "min": 0, "max": 4096, "step": 1, "tooltip": "Height of the drawing board. 0 = automatic: the latent's size, else the shape of the picture."}),
+            "frames": ("INT", {"default": 124, "min": 5, "max": 1024, "step": 1, "tooltip": "Number of frames. Read from the latent when one is connected. H3 clips have 17 n + 5 frames; other lengths are resampled to the latent's length by Apply DragAV."}),
+            "points_per_drag": ("INT", {"default": 200, "min": 1, "max": 2000, "tooltip": "Track points inside each moving patch or limb for a 704 x 384 board; larger boards get more in proportion to their area."}),
             "hold_background": ("BOOLEAN", {"default": True, "tooltip": "Pin a grid of still points over the rest of the picture, so the camera and the background stay put. Off = everything you did not draw on is free to move."}),
             "background_spacing": ("INT", {"default": 32, "min": 8, "max": 256, "tooltip": "Distance in pixels between the still points."}),
             "timing": (["even speed", "as drawn"], {"default": "even speed", "tooltip": "even speed: constant speed along the path. as drawn: repeats the speed of your hand, including pauses."}),
             "seed": ("INT", {"default": 0, "min": 0, "max": 0xffffffffffffffff, "tooltip": "Which points inside the patch are used."}),
         }, "optional": {
-            "image": ("IMAGE", {"tooltip": "Only for the editor: its picture is shown behind the paths."}),
-            "object_mask": ("MASK", {"tooltip": "Limits the moving points to this mask; with several paths each masked pixel follows the path that starts nearest to it."}),
+            "image": ("IMAGE", {"tooltip": "The first frame. It is shown behind the paths, and with width and height at 0 the board takes its shape."}),
+            "object_mask": ("MASK", {"tooltip": "Limits the moving points to this mask; with several paths each masked pixel follows the path that starts nearest to it. A limb takes the masked pixels within its size."}),
             "coordinates": ("STRING", {"forceInput": True, "tooltip": "Pixel coordinates from a spline editor ([{\"x\": .., \"y\": ..}, ...], or a list of such lists). Replaces the drawn paths."}),
+            "free_zone": ("FLOAT", {"default": 2.0, "min": 1.0, "max": 10.0, "step": 0.1, "tooltip": "Keeps the still background points away from the moving patch or limb, as a multiple of its size. Still points that land on the object hold it in place, so raise this when the object is much larger than the patch. Not used with object_mask."}),
+            "latent": ("LATENT", {"tooltip": "The MiniMax H3 latent you sample. With width and height at 0 the board takes its exact size, and always its number of frames."}),
         }}
 
     RETURN_TYPES = ("TRACKS", "IMAGE")
     RETURN_NAMES = ("tracks", "preview")
     FUNCTION = "make"
     CATEGORY = "ZLD/conditioning"
-    DESCRIPTION = "Draw motion paths on the first frame and get point tracks. Output fits Apply DragAV and ComfyUI's own track nodes (WanMove)."
+    DESCRIPTION = "Draw motion paths on the first frame, or pose limbs that pivot at their joints, and get point tracks. Output fits Apply DragAV and ComfyUI's own track nodes (WanMove)."
 
     def make(self, drags, width, height, frames, points_per_drag, hold_background, background_spacing, timing, seed,
-             image=None, object_mask=None, coordinates=None):
+             image=None, object_mask=None, coordinates=None, free_zone=2.0, latent=None):
         from .dragav import paths_to_tracks
+        width, height, frames = _drag_canvas(width, height, frames, image, latent)
+        points_per_drag = min(max(1, round(points_per_drag * max(1.0, width * height / (704 * 384)))), 5000)
         if coordinates:
             c = json.loads(coordinates)
             drags = json.dumps(c if c and isinstance(c[0], list) else [c])
-        t = paths_to_tracks(drags, width, height, frames, points_per_drag, hold_background, background_spacing, object_mask, timing, seed)
-        return (t, _track_preview(t, width, height))
+        t = paths_to_tracks(drags, width, height, frames, points_per_drag, hold_background, background_spacing, object_mask, timing, seed, free_zone)
+        ui = {"zld_drag_size": [width, height]}             # the editor shows this size, and this picture if the source node has none
+        if image is not None:
+            import os, uuid, folder_paths
+            from PIL import Image
+            im = Image.fromarray((image[0, ..., :3].clamp(0, 1) * 255).round().byte().cpu().numpy())
+            im.thumbnail((1024, 1024))
+            name = f"zld_drag_{uuid.uuid4().hex[:12]}.jpg"
+            os.makedirs(folder_paths.get_temp_directory(), exist_ok=True)
+            im.save(os.path.join(folder_paths.get_temp_directory(), name), quality=88)
+            ui["zld_drag_picture"] = [name]
+        return {"ui": ui, "result": (t, _track_preview(t, width, height))}
 
 
 class BoxPlanTracks:
@@ -8451,7 +8489,7 @@ class ApplyDragAV:
             "model": ("MODEL", {"tooltip": "MiniMax H3. Connect other H3 patches before or after this node."}),
             "adapter": (folder_paths.get_filename_list("loras"), {"tooltip": "DragAV.safetensors (guangzhaoli/DragAV on Hugging Face), placed in models/loras. The adapter weights have their own terms of use."}),
             "vae": ("VAE", {"tooltip": "The MiniMax H3 video VAE; it encodes the dot video of the tracks."}),
-            "tracks": ("TRACKS", {"tooltip": "From Drag Paths, Box Plan Tracks, Load Tracks or ComfyUI's own track nodes, in pixels of the output size."}),
+            "tracks": ("TRACKS", {"tooltip": "From Drag Paths, Box Plan Tracks or Load Tracks, scaled to the latent by themselves; or ComfyUI's own track nodes, in pixels of the output size."}),
             "latent": ("LATENT", {"tooltip": "The H3 latent you sample (size and length are read from it)."}),
             "strength": ("FLOAT", {"default": 1.0, "min": 0.0, "max": 2.0, "step": 0.05, "tooltip": "Strength of the adapter's LoRA part. The motion modules always run at full strength. 1.0 = as trained."}),
             "audio_guidance": ("FLOAT", {"default": 0.0, "min": 0.0, "max": 10.0, "step": 0.1, "tooltip": "Extra push of the sound toward the drawn motion. 0 = off; any other value runs the model twice per call."}),
@@ -8464,7 +8502,7 @@ class ApplyDragAV:
     FUNCTION = "apply"
     CATEGORY = "ZLD/model_patches"
     DESCRIPTION = ("DragAV (arXiv 2612.34078) on native MiniMax H3: objects follow your point tracks and the sound follows the motion. Needs a "
-                   "first frame (MiniMax H3 Image to Video). Trained at 704 x 384, 124 frames, 24 fps, 30 steps.")
+                   "first frame (MiniMax H3 Image to Video). Runs at any size H3 accepts; trained at 704 x 384, 124 frames, 24 fps, 30 steps.")
 
     def apply(self, model, adapter, vae, tracks, latent, strength, audio_guidance, max_points, seed):
         import folder_paths, comfy.utils

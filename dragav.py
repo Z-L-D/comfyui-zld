@@ -42,8 +42,12 @@ COLOR_IDS = 16384
 
 # ----------------------------------------------------------------------------------------------- tracks
 
-def make_tracks(xy, vis):
-    return {"track_path": torch.as_tensor(xy, dtype=torch.float32), "track_visibility": torch.as_tensor(vis, dtype=torch.bool)}
+def make_tracks(xy, vis, size=None):
+    """ComfyUI's TRACKS dict. size (width, height) is the picture the pixels refer to; Apply DragAV rescales by it."""
+    out = {"track_path": torch.as_tensor(xy, dtype=torch.float32), "track_visibility": torch.as_tensor(vis, dtype=torch.bool)}
+    if size is not None:
+        out["picture_size"] = (int(size[0]), int(size[1]))
+    return out
 
 
 def read_tracks(tracks):
@@ -88,11 +92,95 @@ def _along(points, u, timed):
     return np.stack([np.interp(u, s, p[:, 0]), np.interp(u, s, p[:, 1])], 1)
 
 
+def limb_pose(rest, keys, t):
+    """Joints [J, 2] of a chain at clip time t. Every bone's angle and length move between the keys (the drawn chain is
+    the key at 0), so a bone swings around its joint and keeps its length instead of sliding in a straight line."""
+    times = [0.0] + [k[0] for k in keys]
+    poses = [rest] + [k[1] for k in keys]
+    i = max(j for j, a in enumerate(times) if a <= t)
+    if i == len(times) - 1:
+        return poses[i]
+    w = (t - times[i]) / (times[i + 1] - times[i])
+    A, B = poses[i], poses[i + 1]
+    da, db = np.diff(A, axis=0), np.diff(B, axis=0)
+    a0 = np.arctan2(da[:, 1], da[:, 0])
+    turn = (np.arctan2(db[:, 1], db[:, 0]) - a0 + np.pi) % (2 * np.pi) - np.pi
+    ang = a0 + w * turn
+    ln = (1 - w) * np.linalg.norm(da, axis=1) + w * np.linalg.norm(db, axis=1)
+    root = (1 - w) * A[:1] + w * B[:1]
+    return np.concatenate([root, root + np.cumsum(np.stack([np.cos(ang), np.sin(ang)], 1) * ln[:, None], 0)])
+
+
+def _bone_distance(p, J):
+    """Points [N, 2] to bones [J - 1]: distance, and the position along each bone in pixels (not clamped)."""
+    d = np.diff(J, axis=0)
+    ln = np.maximum(np.linalg.norm(d, axis=1), 1e-6)
+    e = d / ln[:, None]
+    rel = p[:, None] - J[None, :-1]
+    along = (rel * e[None]).sum(-1)
+    near = np.clip(along, 0, ln[None])[..., None] * e[None]
+    return np.linalg.norm(rel - near, axis=-1), along
+
+
+def _on_limb(p, J, radius):
+    """Within radius of the chain, and not behind the first joint (that is the body the limb hangs on)."""
+    d, along = _bone_distance(p, J)
+    b = d.argmin(1)
+    return (d.min(1) <= radius) & ~((b == 0) & (along[:, 0] < 0))
+
+
+def _skin(p, poses, radius):
+    """Carry points [N, 2] with the chain: poses [T, J, 2], poses[0] is where the points were taken. Near a joint the two
+    bones share a point, so the bend stays closed."""
+    J = poses[0]
+    dist, along = _bone_distance(p, J)
+    w = np.clip(1.0 - (dist - dist.min(1, keepdims=True)) / (0.5 * radius), 0, 1)
+    w = w / w.sum(1, keepdims=True)
+    def frame(P):
+        d = np.diff(P, axis=1)
+        ln = np.maximum(np.linalg.norm(d, axis=-1), 1e-6)
+        return d / ln[..., None], ln
+    e, ln = frame(poses)
+    n = np.stack([-e[..., 1], e[..., 0]], -1)
+    side = ((p[:, None] - J[None, :-1]) * n[0][None]).sum(-1)
+    stretch = ln / ln[:1]
+    q = poses[:, None, :-1] + (along[None] * stretch[:, None])[..., None] * e[:, None] + side[None, ..., None] * n[:, None]
+    return (q * w[None, ..., None]).sum(2)
+
+
+def _read_limbs(data, size):
+    limbs = data.get("limbs") or []
+    ok = isinstance(limbs, list) and len(limbs) <= 64
+    out = []
+    for l in limbs if ok else []:
+        ok = ok and isinstance(l, dict) and isinstance(l.get("joints"), list) and 2 <= len(l["joints"]) <= 32 and len(l.get("keys") or []) <= 256
+        if not ok:
+            break
+        try:
+            J = np.array([q[:2] for q in l["joints"]], dtype=np.float64)
+            keys = {round(float(k["t"]), 6): np.array([q[:2] for q in k["joints"]], dtype=np.float64) for k in l.get("keys") or []}
+            r = float(l.get("radius", 0.05))
+        except (TypeError, ValueError, KeyError, IndexError):
+            ok = False
+            break
+        ok = J.shape == (len(J), 2) and np.isfinite(J).all() and math.isfinite(r) and r > 0 and all(
+            math.isfinite(t) and 0 < t <= 1 and k.shape == J.shape and np.isfinite(k).all() for t, k in keys.items())
+        out.append((J * size, [(t, keys[t] * size) for t in sorted(keys)], r * size[0]))
+        if not ok:
+            break
+    if not ok:
+        raise ValueError(f"{LOG} each limb needs 2 to 32 joints as [x, y] numbers, and poses with the same joints at times above 0, up to 1")
+    return out
+
+
 def paths_to_tracks(text, width, height, frames, points_per_drag=200, hold_background=True, spacing=32, mask=None,
-                    timing="even speed", seed=0):
+                    timing="even speed", seed=0, free_zone=2.0):
     """Drags as JSON -> TRACKS. {"drags": [{"points": [[x, y(, t)], ...] in 0..1, "radius": 0.08, "start": 0, "end": 1,
-    "scale": 1}], "hold": [[x, y], ...]}. Each drag moves a disc of points (or the mask pixels nearest to its start)
-    along its path; the rest of the picture can be held still by a lattice of fixed points."""
+    "scale": 1, "turn": 0}], "limbs": [{"joints": [[x, y], ...], "radius": 0.05, "keys": [{"t": 1, "joints": [...]}]}],
+    "hold": [[x, y], ...]}. Each drag moves a disc of points (or the mask pixels nearest to its start)
+    along its path, turning by "turn" degrees on the way; a limb is a chain of joints whose bones pivot; the rest of the picture can be held still by a lattice of fixed points. Those fixed points stay out of
+    free_zone x the disc's radius around the moving disc: one that sits on an uncovered part of the object pins it down.
+    With a mask the object's outline is known, and only the mask itself is kept clear."""
     data = json.loads(text) if (text or "").strip() else {}
     if isinstance(data, list):
         data = {"drags": data}
@@ -106,14 +194,18 @@ def paths_to_tracks(text, width, height, frames, points_per_drag=200, hold_backg
     rng = np.random.default_rng(int(seed))
     size = np.array([width, height], dtype=np.float64)
     tt = np.linspace(0.0, 1.0, frames)
+    limbs = _read_limbs(data, size)
     starts = np.array([np.asarray(d["points"][0][:2]) * size for d in drags]).reshape(-1, 2)
     inside = None
-    if mask is not None and drags:
+    if mask is not None and (drags or limbs):
         m = mask.reshape(-1, *mask.shape[-2:])[:1].float()[None]
         m = F.interpolate(m, size=(height, width), mode="bilinear", align_corners=False)[0, 0].numpy() > 0.5
         ys, xs = np.nonzero(m)
         inside = np.stack([xs, ys], 1).astype(np.float64)
-        owner = ((inside[:, None] - starts[None]) ** 2).sum(-1).argmin(1) if len(inside) else np.zeros(0, int)
+        on_limb = [_on_limb(inside, J, r) for J, _, r in limbs] if len(inside) else []
+        free = ~np.any(on_limb, 0) if on_limb else np.ones(len(inside), bool)
+        owner = ((inside[:, None] - starts[None]) ** 2).sum(-1).argmin(1) if len(inside) and drags else np.zeros(len(inside), int)
+        owner = np.where(free, owner, -1)
     xy, vis, blockers = [], [], []
     for i, d in enumerate(drags):
         r = float(d.get("radius", 0.08)) * width
@@ -130,15 +222,37 @@ def paths_to_tracks(text, width, height, frames, points_per_drag=200, hold_backg
         u = np.clip((tt - s0) / max(s1 - s0, 1e-6), 0.0, 1.0)
         c = _along(d["points"], u, timing != "even speed") * size
         k = 1.0 + (float(d.get("scale", 1.0)) - 1.0) * u
-        path = c[:, None] + off[None] * k[:, None, None]
+        turn = np.deg2rad(float(d.get("turn", 0.0))) * u
+        co, si = np.cos(turn)[:, None], np.sin(turn)[:, None]
+        spun = np.stack([off[None, :, 0] * co - off[None, :, 1] * si, off[None, :, 0] * si + off[None, :, 1] * co], -1)
+        path = c[:, None] + spun * k[:, None, None]
         first = ((path[0] >= 0) & (path[0] < size)).all(-1)
         if not first.any():
             continue
         path = path[:, first]
-        off = off[first]
         xy.append(path)
         vis.append(np.ones(path.shape[:2], bool))
-        blockers.append((c, off, k, np.sqrt((off ** 2).sum(-1).max()) + 1.0))
+        reach = np.sqrt((off[first] ** 2).sum(-1).max()) + 1.0
+        near = min(reach, 1.5 * float(np.sqrt(np.pi * reach * reach / max(int(first.sum()), 1))) + 2.0)
+        blockers.append((path, near * k, lambda p, f, c=c, z=free_zone * reach * k: ((p - c[f]) ** 2).sum(-1) <= z[f] ** 2))
+    for i, (J, keys, r) in enumerate(limbs):
+        poses = np.stack([limb_pose(J, keys, t) for t in tt])
+        if inside is not None and len(inside) and on_limb[i].any():
+            mine = inside[on_limb[i]]
+            p, area = mine[rng.choice(len(mine), min(points_per_drag, len(mine)), replace=False)], float(len(mine))
+        else:
+            lo, hi = J.min(0) - r, J.max(0) + r
+            p = rng.uniform(lo, hi, (max(20000, 20 * points_per_drag), 2))
+            hit = _on_limb(p, J, r)
+            p, area = p[hit][:points_per_drag], float(hit.mean() * np.prod(hi - lo))
+        p = p[((p >= 0) & (p < size)).all(-1)]
+        if not len(p):
+            continue
+        path = _skin(p, poses, r)
+        xy.append(path)
+        vis.append(np.ones(path.shape[:2], bool))
+        near = min(r, 1.5 * math.sqrt(area / len(p)) + 2.0)
+        blockers.append((path, np.full(frames, near), lambda p, f, P=poses, z=free_zone * r: _bone_distance(p, P[f])[0].min(1) <= z))
     still = []
     if hold_background:
         gx = np.arange(spacing / 2, width, spacing)
@@ -149,20 +263,24 @@ def paths_to_tracks(text, width, height, frames, points_per_drag=200, hold_backg
     if still:
         g = np.concatenate(still)
         cover = np.zeros((frames, len(g)), bool)
-        for c, off, k, r in blockers:      # a moving object hides the fixed points it passes over
-            near = min(r, 1.5 * float(np.sqrt(np.pi * r * r / max(len(off), 1))) + 2.0)
+        n_lattice = len(still[0]) if hold_background else 0          # points pinned by hand are never cleared by the zone
+        if inside is not None and len(inside) and n_lattice:
+            grown = F.max_pool2d(torch.from_numpy(m.astype(np.float32))[None, None], 17, 1, 8)[0, 0].numpy() > 0
+            cover[0, :n_lattice] = grown[g[:n_lattice, 1].astype(int), g[:n_lattice, 0].astype(int)]
+        for path, near, zone in blockers:      # a moving object hides the fixed points it passes over
             for f in range(frames):
-                rel = (g - c[f]) / max(k[f], 1e-3)
-                box = (np.abs(rel) <= r).all(-1)
+                if free_zone > 1 and inside is None and n_lattice:
+                    cover[f, :n_lattice] |= zone(g[:n_lattice], f)
+                box = ((g >= path[f].min(0) - near[f]) & (g <= path[f].max(0) + near[f])).all(-1)
                 if box.any():
-                    dd = ((rel[box][:, None] - off[None]) ** 2).sum(-1).min(1)
-                    cover[f, np.nonzero(box)[0][dd <= near * near]] = True
+                    dd = ((g[box][:, None] - path[f][None]) ** 2).sum(-1).min(1)
+                    cover[f, np.nonzero(box)[0][dd <= near[f] ** 2]] = True
         keep = ~cover[0]
         xy.append(np.repeat(g[None][:, keep], frames, 0))
         vis.append(~cover[:, keep])
     if not xy:
         raise ValueError(f"{LOG} no tracks: draw at least one path (or hold the background)")
-    return make_tracks(np.concatenate(xy, 1), np.concatenate(vis, 1))
+    return make_tracks(np.concatenate(xy, 1), np.concatenate(vis, 1), (width, height))
 
 
 def load_npz(path, width, height, frames=0, source=(0, 0)):
@@ -183,7 +301,7 @@ def load_npz(path, width, height, frames=0, source=(0, 0)):
     vis &= torch.isfinite(xy).all(-1)
     if frames:
         xy, vis = fit_length(xy, vis, frames)
-    return make_tracks(xy, vis)
+    return make_tracks(xy, vis, (width, height))
 
 
 def _ray_boxes(o, d, states):
@@ -255,7 +373,7 @@ def plan_to_tracks(plan, width, height, frames, spacing=16, far=100.0):
         hit, _ = _ray_boxes(o, w - o, states)
         vis[i] = ok & (hit > 0.99)
     keep = vis[0]
-    return make_tracks(xy[:, keep], vis[:, keep])
+    return make_tracks(xy[:, keep], vis[:, keep], (width, height))
 
 
 # ----------------------------------------------------------------------------------------------- controls (official maths)
@@ -697,6 +815,10 @@ def prepare(vae, tracks, latent, radius=3, max_points=1500, seed=0):
     frames = 5 + 17 * ((lt - 2) // 5)
     W, H = lw * 16, lh * 16
     xy, vis = fit_length(*read_tracks(tracks), frames)
+    size = tracks.get("picture_size")
+    if size and tuple(size) != (W, H):
+        print(f"{LOG} tracks drawn at {size[0]}x{size[1]}, scaled to the latent's {W}x{H}")
+        xy = (xy + 0.5) * torch.tensor([W / size[0], H / size[1]]) - 0.5
     ok = torch.nonzero(vis[0]).flatten()          # training tracks start visible
     if not len(ok):
         raise ValueError(f"{LOG} no track is visible in the first frame")
@@ -704,6 +826,10 @@ def prepare(vae, tracks, latent, radius=3, max_points=1500, seed=0):
     if len(ok) > max_points:
         ok = ok[torch.randperm(len(ok), generator=gen)[:max_points]].sort().values
     xy, vis = torch.nan_to_num(xy[:, ok]), vis[:, ok]
+    far = torch.where(vis, (xy - xy[:1]).norm(dim=-1), torch.zeros(vis.shape)).amax(0)
+    moving = far > 0.02 * W
+    print(f"{LOG} {int(moving.sum())} of {len(ok)} tracks move"
+          + (f", typically {float(far[moving].median()):.0f} px" if moving.any() else ". Nothing will be dragged: check the paths or the plan's keys"))
     ids = torch.randperm(COLOR_IDS, generator=gen)[:len(ok)]
     dots = render_dots(xy, vis, identity_colors(ids), W, H, radius)
     enc = vae.encode(dots)

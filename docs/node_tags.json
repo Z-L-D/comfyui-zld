@@ -1295,25 +1295,57 @@
       "section": "Drag Paths",
       "original": false,
       "added": "1.5.0",
-      "version": "1.0.0"
+      "version": "1.1.0",
+      "history": [
+        {
+          "version": "1.1.0",
+          "date": "2026-12-24",
+          "change": "Limbs with joints that pivot and bend, with poses over time; a turn slider for paths; still points now stay off the moving object (`free_zone`, and the whole `object_mask`). The board takes the size of the connected latent or the shape of the connected picture (`width` and `height` 0).",
+          "pack": "1.5.0"
+        }
+      ]
     },
     "BoxPlanTracks": {
       "section": "Box Plan Tracks",
       "original": true,
       "added": "1.5.0",
-      "version": "1.0.0"
+      "version": "1.0.1",
+      "history": [
+        {
+          "version": "1.0.1",
+          "date": "2026-12-24",
+          "change": "The tracks carry their picture size, so Apply DragAV can scale them.",
+          "pack": "1.5.0"
+        }
+      ]
     },
     "LoadTracksNPZ": {
       "section": "Load Tracks (.npz)",
       "original": false,
       "added": "1.5.0",
-      "version": "1.0.0"
+      "version": "1.0.1",
+      "history": [
+        {
+          "version": "1.0.1",
+          "date": "2026-12-24",
+          "change": "The tracks carry their picture size, so Apply DragAV can scale them.",
+          "pack": "1.5.0"
+        }
+      ]
     },
     "ApplyDragAV": {
       "section": "Apply DragAV (MiniMax H3)",
       "original": false,
       "added": "1.5.0",
-      "version": "1.0.0"
+      "version": "1.0.1",
+      "history": [
+        {
+          "version": "1.0.1",
+          "date": "2026-12-24",
+          "change": "Tracks from Drag Paths, Box Plan Tracks and Load Tracks are scaled to the latent; the console says how many tracks move and how far.",
+          "pack": "1.5.0"
+        }
+      ]
     },
     "WorkspaceLoop": {
       "section": "Workspace Loop",
