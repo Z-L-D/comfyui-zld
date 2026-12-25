@@ -173,12 +173,37 @@ def _read_limbs(data, size):
     return out
 
 
+def _path_keys(d, tt):
+    """Keys of a path on the clip's timeline -> turn [T] in degrees and offset [T, 2] in shares of the picture. Each channel
+    ("turn", "move") runs in a straight line between its own keys, from 0 in the first frame, and holds after the last one."""
+    keys = d.get("keys") or []
+    if not isinstance(keys, list) or len(keys) > 1024:
+        raise ValueError(f"{LOG} a path's keys must be a list of at most 1024")
+    turn, move = {0.0: 0.0}, {0.0: (0.0, 0.0)}
+    try:
+        for k in keys:
+            t = float(k["t"])
+            v = [t] + ([float(k["turn"])] if k.get("turn") is not None else []) + ([float(a) for a in k["move"]] if k.get("move") is not None else [])
+            if not all(math.isfinite(a) for a in v) or not 0 < t <= 1:
+                raise ValueError
+            if k.get("turn") is not None:
+                turn[t] = float(k["turn"])
+            if k.get("move") is not None:
+                x, y = k["move"]
+                move[t] = (float(x), float(y))
+    except (TypeError, ValueError, KeyError, AttributeError):
+        raise ValueError(f"{LOG} each key of a path needs a time above 0, up to 1, with turn (degrees) and / or move [x, y]") from None
+    a, b = sorted(turn), sorted(move)
+    m = np.array([move[t] for t in b])
+    return np.interp(tt, a, [turn[t] for t in a]), np.stack([np.interp(tt, b, m[:, 0]), np.interp(tt, b, m[:, 1])], 1)
+
+
 def paths_to_tracks(text, width, height, frames, points_per_drag=200, hold_background=True, spacing=32, mask=None,
                     timing="even speed", seed=0, free_zone=2.0):
     """Drags as JSON -> TRACKS. {"drags": [{"points": [[x, y(, t)], ...] in 0..1, "radius": 0.08, "start": 0, "end": 1,
-    "scale": 1, "turn": 0}], "limbs": [{"joints": [[x, y], ...], "radius": 0.05, "keys": [{"t": 1, "joints": [...]}]}],
+    "scale": 1, "keys": [{"t": 1, "turn": 90, "move": [dx, dy]}]}], "limbs": [{"joints": [[x, y], ...], "radius": 0.05, "keys": [{"t": 1, "joints": [...]}]}],
     "hold": [[x, y], ...]}. Each drag moves a disc of points (or the mask pixels nearest to its start)
-    along its path, turning by "turn" degrees on the way; a limb is a chain of joints whose bones pivot; the rest of the picture can be held still by a lattice of fixed points. Those fixed points stay out of
+    along its path; its keys turn it around its centre (degrees) and push it off the path (shares of the picture); a limb is a chain of joints whose bones pivot; the rest of the picture can be held still by a lattice of fixed points. Those fixed points stay out of
     free_zone x the disc's radius around the moving disc: one that sits on an uncovered part of the object pins it down.
     With a mask the object's outline is known, and only the mask itself is kept clear."""
     data = json.loads(text) if (text or "").strip() else {}
@@ -222,7 +247,9 @@ def paths_to_tracks(text, width, height, frames, points_per_drag=200, hold_backg
         u = np.clip((tt - s0) / max(s1 - s0, 1e-6), 0.0, 1.0)
         c = _along(d["points"], u, timing != "even speed") * size
         k = 1.0 + (float(d.get("scale", 1.0)) - 1.0) * u
-        turn = np.deg2rad(float(d.get("turn", 0.0))) * u
+        spin, push = _path_keys(d, tt)
+        c = c + push * size
+        turn = np.deg2rad(spin + float(d.get("turn", 0.0)) * u)      # "turn": saved before paths had keys
         co, si = np.cos(turn)[:, None], np.sin(turn)[:, None]
         spun = np.stack([off[None, :, 0] * co - off[None, :, 1] * si, off[None, :, 0] * si + off[None, :, 1] * co], -1)
         path = c[:, None] + spun * k[:, None, None]

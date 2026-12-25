@@ -9,7 +9,7 @@ The pack's version is `version` in `pyproject.toml`. Each node also has its own 
 ### New nodes
 
 - **Speed:** Budget Cache (PRICE + Holt) (an exact number of full steps, planned while sampling), Hold Schedule Cache (DARTCache / Fresh-or-Hold) (a fixed skip schedule, with a shared budget for inversion edits), SPADE Sparse Attention (skipped blocks count through weighted summaries, with an optional check). The two caches calibrate themselves on their first run.
-- **MiniMax H3 drag control (DragAV):** Drag Paths, Box Plan Tracks, Load Tracks (.npz), Apply DragAV (MiniMax H3) (draw where things go, or pose limbs that pivot at their joints; picture and sound follow).
+- **MiniMax H3 drag control (DragAV):** Drag Paths, Box Plan Tracks, Load Tracks (.npz), Apply DragAV (MiniMax H3) (draw where things go, turn them with a ring, or pose limbs that pivot at their joints, with keyframes on a timeline; picture and sound follow).
 - **Editing:** Residue-Free Edit Guider (Dual-PAG), Reference Gain (FaceRoute), Image Key Steering, Donor View (Camsistency).
 - **Panoramas:** Panorama Guider (SphereSplint) and Panorama Decode (360 × 180 degree pictures and video from ordinary models).
 - **Long video:** Overlap Max-Renoise (MaxCD) (fresh coarse noise where context windows overlap), Workspace Loop (runs the planning blocks again in the first steps).

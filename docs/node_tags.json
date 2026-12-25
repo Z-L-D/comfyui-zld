@@ -1295,12 +1295,18 @@
       "section": "Drag Paths",
       "original": false,
       "added": "1.5.0",
-      "version": "1.1.0",
+      "version": "1.2.0",
       "history": [
         {
           "version": "1.1.0",
           "date": "2026-12-24",
           "change": "Limbs with joints that pivot and bend, with poses over time; a turn slider for paths; still points now stay off the moving object (`free_zone`, and the whole `object_mask`). The board takes the size of the connected latent or the shape of the connected picture (`width` and `height` 0).",
+          "pack": "1.5.0"
+        },
+        {
+          "version": "1.2.0",
+          "date": "2026-12-24",
+          "change": "A timeline with one track per path and limb, a playhead and keyframes you can drag; a ring that rotates a patch; undo and redo. The turn slider became keyframes; saved ones are converted.",
           "pack": "1.5.0"
         }
       ]

@@ -8377,7 +8377,7 @@ class DragPaths:
     @classmethod
     def INPUT_TYPES(cls):
         return {"required": {
-            "drags": ("ZLD_DRAGS", {"tooltip": "Path: drag to slide a patch along a line; the turn slider spins it on the way. Limb: click the joints (hip, knee, foot), press Enter, then drag a joint to pose it at the pose time; the parts pivot around their joints. Shift + click pins a point that must stay still."}),
+            "drags": ("ZLD_DRAGS", {"tooltip": "Path: drag to slide a patch along a line; turn the ring around the patch to rotate it. Limb: click the joints (hip, knee, foot), press Enter, then drag a joint to pose it; the parts pivot around their joints. Both set a keyframe at the playhead of the timeline, which has one track per path or limb. Shift + click pins a point that must stay still."}),
             "width": ("INT", {"default": 0, "min": 0, "max": 4096, "step": 1, "tooltip": "Width of the drawing board. 0 = automatic: the latent's size, else the shape of the picture."}),
             "height": ("INT", {"default": 0, "min": 0, "max": 4096, "step": 1, "tooltip": "Height of the drawing board. 0 = automatic: the latent's size, else the shape of the picture."}),
             "frames": ("INT", {"default": 124, "min": 5, "max": 1024, "step": 1, "tooltip": "Number of frames. Read from the latent when one is connected. H3 clips have 17 n + 5 frames; other lengths are resampled to the latent's length by Apply DragAV."}),
@@ -8398,7 +8398,7 @@ class DragPaths:
     RETURN_NAMES = ("tracks", "preview")
     FUNCTION = "make"
     CATEGORY = "ZLD/conditioning"
-    DESCRIPTION = "Draw motion paths on the first frame, or pose limbs that pivot at their joints, and get point tracks. Output fits Apply DragAV and ComfyUI's own track nodes (WanMove)."
+    DESCRIPTION = "Draw motion paths on the first frame, or pose limbs that pivot at their joints, with keyframes on a timeline, and get point tracks. Output fits Apply DragAV and ComfyUI's own track nodes (WanMove)."
 
     def make(self, drags, width, height, frames, points_per_drag, hold_background, background_spacing, timing, seed,
              image=None, object_mask=None, coordinates=None, free_zone=2.0, latent=None):
@@ -8409,7 +8409,7 @@ class DragPaths:
             c = json.loads(coordinates)
             drags = json.dumps(c if c and isinstance(c[0], list) else [c])
         t = paths_to_tracks(drags, width, height, frames, points_per_drag, hold_background, background_spacing, object_mask, timing, seed, free_zone)
-        ui = {"zld_drag_size": [width, height]}             # the editor shows this size, and this picture if the source node has none
+        ui = {"zld_drag_size": [width, height], "zld_drag_frames": [frames]}             # the editor shows this size, and this picture if the source node has none
         if image is not None:
             import os, uuid, folder_paths
             from PIL import Image
