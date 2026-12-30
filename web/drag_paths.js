@@ -12,7 +12,7 @@
 import { app } from "../../scripts/app.js";
 import { api } from "../../scripts/api.js";
 
-const NODE = "DragPaths";
+const NODES = ["DragPaths", "DragEdges"];
 const BAR_H = 84;
 const RULER = 18, ROW = 20, ROWS = 8, LABEL = 62;      // timeline
 
@@ -777,7 +777,7 @@ app.registerExtension({
         };
     },
     async nodeCreated(node) {
-        if (node.comfyClass !== NODE || !node._zldDrags) return;
+        if (!NODES.includes(node.comfyClass) || !node._zldDrags) return;
         const ed = node._zldDrags;
         const conn = node.onConnectionsChange;
         node.onConnectionsChange = function () { const r = conn?.apply(this, arguments); ed.ran = ed.sent = null; setTimeout(() => ed.draw(), 50); return r; };

@@ -431,7 +431,8 @@ class Outputs:
 
 class PlanState:
     def __init__(self, planner, full_steps, reuse, profile_name, kind, calibration_runs, recalibrate, log_tag="",
-                 node="BudgetCache", quantile=0.5, max_hold=3, split_inversion=True):
+                 node="BudgetCache", quantile=0.5, max_hold=3, split_inversion=True, max_consecutive=0):
+        self.cap = max(0, int(max_consecutive))
         self.planner, self.full_steps, self.reuse = planner, int(full_steps), reuse
         self.name, self.kind = str(profile_name or "auto"), kind
         self.need = max(1, int(calibration_runs))
@@ -494,7 +495,15 @@ class PlanState:
     def decide(self, i, parts):
         if i not in self.decision:
             kind, p = self.plan
-            self.decision[i] = p.step(i, _strided(parts)) if kind == "price" else i in p
+            run = 0
+            while self.decision.get(i - 1 - run) is False:
+                run += 1
+            if self.cap and run >= self.cap:        # the skip cap; the planner keeps the skip for a later step
+                if kind == "price":
+                    p.x_q = _strided(parts)
+                self.decision[i] = True
+            else:
+                self.decision[i] = p.step(i, _strided(parts)) if kind == "price" else i in p
         return self.decision[i]
 
     def record(self, key, i, parts, d, den):
@@ -521,6 +530,9 @@ class PlanState:
             else:
                 self.note += "; not saved (the run did not cover every step)"
         steps = sorted(self.decision)
+        extra = sum(self.decision.values()) - clamp_budget(self.T, self.full_steps) if self.cap and self.rec is None and self.T >= 5 else 0
+        if extra > 0:
+            self.note = (self.note + "; " if self.note else "") + f"the skip cap of {self.cap} added {extra} full steps to the budget"
         pat = "".join("#" if self.decision[k] else "." for k in steps)
         msg = (f"{LOG} {self.node}: {sum(self.decision.values())} of {len(steps)} steps ran in full [{pat}]"
                + (f"; {st['sub']} in-between calls ran in full" if st["sub"] else "") + (f"; {self.note}" if self.note else ""))
@@ -590,10 +602,11 @@ def make_wrapper(st, prev=None):
 
 
 def apply_plan_cache(model, planner, full_steps, reuse="output forecast (Holt)", profile="auto", calibration_runs=1,
-                     recalibrate=False, log_tag="", node="BudgetCache", quantile=0.5, max_hold=3, split_inversion=True):
+                     recalibrate=False, log_tag="", node="BudgetCache", quantile=0.5, max_hold=3, split_inversion=True,
+                     max_consecutive=0):
     kind = type(model.model).__name__
     st = PlanState(planner, full_steps, reuse, profile, kind, calibration_runs, recalibrate, log_tag, node, quantile,
-                   max_hold, split_inversion)
+                   max_hold, split_inversion, max_consecutive)
     if reuse == "block residual (PRICE)":
         from .feature_cache import CacheState, apply_cache
 

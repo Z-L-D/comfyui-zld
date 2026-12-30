@@ -69,9 +69,16 @@ class QuasarState:
     label = LOG
     node = "QUASARSparseAttention"
 
-    # spade.py replaces these two
+    # spade.py, tes_attn.py and astra_attn.py replace these
     def token_order(self, to, n, h3):
         return None
+
+    def wants_dense_output(self, to, layer):
+        """True when `observe` should see this full call (request-time calibration on the last full step)."""
+        return False
+
+    def observe(self, q, k, v, out, scale, extra_k, extra_v):
+        pass
 
     def run(self, attend, q, k, v, scale, extra_k, extra_v, gen):
         info = select_blocks(q, k, self, scale)
@@ -166,7 +173,8 @@ class QuasarState:
             p = s["probe"]
             msg += (f"; probe n={p['n']} rel_err {p['rel_err']:.4f}"
                     + (f" (no recovery {p['rel_err_no_recovery']:.4f})" if p["rel_err_no_recovery"] is not None else "")
-                    + f", kept mass {p['kept_mass']:.3f}, jensen {p['jensen_ratio']:.3f}")
+                    + (f", kept mass {p['kept_mass']:.3f}" if p["kept_mass"] is not None else "")
+                    + (f", jensen {p['jensen_ratio']:.3f}" if p["jensen_ratio"] is not None else ""))
         if self.timing:
             msg += f"; attention time sparse {st['sparse_s']:.2f}s, dense {st['dense_s']:.2f}s"
         print(msg)
@@ -261,7 +269,8 @@ def quasar_reference(q, k, v, st, scale, extra_k=None, extra_v=None, sel_info=No
     kvalid_b = info["kvalid"].view(nK, bk)
     logn = info["kcnt"].float().clamp_min(1).log()                           # [nK]
     E = 0 if extra_k is None else extra_k.shape[2]
-    rec = st.recovery and nK > K
+    knum = info.get("knum")                      # [B,H,nQ] kept blocks per row, when it varies (astra_attn.py)
+    rec = st.recovery and (nK > K or knum is not None)
     Lk = K * bk + E + (nK if rec else 0)
     per_qblock = B * H * (Lk * d * 2 + bq * d + Lk) * (4 if cdt == torch.float32 else 2)
     cq = max(1, min(nQ, st.chunk_bytes // max(1, per_qblock)))
@@ -277,6 +286,8 @@ def quasar_reference(q, k, v, st, scale, extra_k=None, extra_v=None, sel_info=No
         ks = torch.gather(kb, 2, g).view(B, H, c, K * bk, d).to(cdt)
         vs = torch.gather(vb, 2, g).view(B, H, c, K * bk, d).to(cdt)
         tok_ok = kvalid_b[ix]                                                # [B,H,c,K,bk]
+        if knum is not None:                                                 # rows that keep fewer than K blocks
+            tok_ok = tok_ok & (torch.arange(K, device=q.device) < knum[:, :, r0:r1, None])[..., None]
         bias = torch.zeros(B, H, c, K * bk, device=q.device, dtype=cdt)
         bias.masked_fill_(~tok_ok.view(B, H, c, K * bk), neg)
         keys, vals, biases = [ks], [vs], [bias]
@@ -337,7 +348,8 @@ def quasar_flex(q, k, v, st, scale, extra_k=None, extra_v=None, sel_info=None):
     vd = vb.reshape(B, H, nK * bk, d)
     E = 0 if extra_k is None else extra_k.shape[2]
     nE = (E + bk - 1) // bk
-    rec = st.recovery and nK > K
+    knum = info.get("knum")
+    rec = st.recovery and (nK > K or knum is not None)
     nS = (nK + bk - 1) // bk if rec else 0
     parts_k, parts_v = [kd], [vd]
     if nE:
@@ -357,6 +369,10 @@ def quasar_flex(q, k, v, st, scale, extra_k=None, extra_v=None, sel_info=None):
     kv_idx[..., :K] = idx.to(torch.int32)
     kv_idx[..., K:K + nE + nS] = extra_ids.view(1, 1, 1, -1)
     kv_num = torch.full((B, H, nQ), K + nE + nS, device=dev, dtype=torch.int32)
+    if knum is not None:                                                  # every row lists its own blocks first, then the shared ones
+        used = torch.cat([sel, sel.new_ones(B, H, nQ, nE + nS)], -1)
+        kv_idx = (~used).to(torch.uint8).argsort(dim=-1, stable=True).to(torch.int32)
+        kv_num = (knum + nE + nS).to(torch.int32)
     kvalid = info["kvalid"]
     logn = torch.zeros(B, H, nS * bk, device=dev, dtype=torch.float32)
     if nS:
@@ -499,7 +515,22 @@ def make_override(st, prev=None):
         layer = st.layer_of(to)
         st.fwd_calls += 1
         if st.dense_call(to, layer):
-            return dense(func, args, kwargs)
+            if not st.wants_dense_output(to, layer):
+                return dense(func, args, kwargs)
+            qh, kh, vh = (_to_heads(t, heads, skip_reshape) for t in (q, k, v))
+            if kh.shape[1] != qh.shape[1]:
+                return dense(func, args, kwargs)
+            qh, kh, vh = qh.clone(), kh.clone(), vh.clone()      # a backend may consume its inputs
+            r = dense(func, args, kwargs)
+            a, b = dom
+            ref = _to_heads(r, heads, skip_out)[:, :, a:b]
+            ek = torch.cat([kh[:, :, :a], kh[:, :, b:]], 2) if h3 is not None and (a > 0 or b < Lq) else None
+            ev = torch.cat([vh[:, :, :a], vh[:, :, b:]], 2) if ek is not None else None
+            order = st.token_order(to, b - a, h3)
+            pick = (lambda t: t) if order is None else (lambda t: t[:, :, order.to(t.device)])
+            st.observe(pick(qh[:, :, a:b]), pick(kh[:, :, a:b]), pick(vh[:, :, a:b]), pick(ref),
+                       kwargs.get("scale") or 1.0 / math.sqrt(qh.shape[-1]), ek, ev)
+            return r
         qh, kh, vh = (_to_heads(t, heads, skip_reshape) for t in (q, k, v))
         if kh.shape[1] != qh.shape[1]:
             return dense(func, args, kwargs)
@@ -549,7 +580,8 @@ def make_override(st, prev=None):
         st.stats["sparse_s"] += time.perf_counter() - t0
         if st.probe_every > 0 and st.stats["sparse"] % st.probe_every == 0:
             try:
-                pr = probe(qd, kd, vd, od, st, scale, info, ek, ev, gen)
+                pr = (st.check(qd, kd, vd, od, scale, ek, ev, gen) if hasattr(st, "check") and callable(st.check)
+                      else probe(qd, kd, vd, od, st, scale, info, ek, ev, gen))
                 pr["frac"], pr["layer"], pr["step"] = frac, layer, step
                 st.stats["probes"].append(pr)
             except Exception as e:

@@ -1,0 +1,149 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 2170 440" width="2170" height="440" role="img" aria-label="From pictures to splats without training wiring">
+<title>From pictures to splats without training wiring</title>
+<style>
+svg{--bg:#eef0f4;--grid:#d6dae2;--node:#ffffff;--hdr:#dfe3ea;--line:#c3c9d4;--fg:#1d2230;--muted:#5b6274;--zld:#2f6f5e;--zldhdr:#2f6f5e;--zldfg:#ffffff;--opt:#8a91a2;--wbg:#f2f4f7;--MODEL:#7e57c2;--CLIP:#b58900;--COND:#d9772b;--LATENT:#d6457a;--VAE:#c62828;--IMAGE:#1e78c8;--MASK:#2e8b3e;--NOISE:#6b7a86;--GUIDER:#00897b;--SAMPLER:#9c4fb0;--SIGMAS:#55708a;--AUDIO:#0097a7;--STRING:#8d6e63;--INT:#6d7f3a;--ZLDPROBE:#c2185b}
+@media (prefers-color-scheme: dark){svg{--bg:#1d2027;--grid:#2c3039;--node:#2a2d35;--hdr:#353943;--line:#454a56;--fg:#e6e8ee;--muted:#9aa1b2;--zld:#4fb393;--zldhdr:#24584a;--zldfg:#eafff8;--opt:#7d8494;--wbg:#22252c;--MODEL:#b39ddb;--CLIP:#ffd166;--COND:#f4a261;--LATENT:#ff8fab;--VAE:#ef6b6b;--IMAGE:#64b5f6;--MASK:#81c784;--NOISE:#b0bec5;--GUIDER:#4db6ac;--SAMPLER:#ce93d8;--SIGMAS:#90a4ae;--AUDIO:#4dd0e1;--STRING:#bcaaa4;--INT:#c5d68a;--ZLDPROBE:#f48fb1}}
+text{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif}
+.bg{fill:var(--bg)}.gd{fill:var(--grid)}
+.w{fill:none;stroke-width:2.4;opacity:.92}
+.b{fill:var(--node);stroke:var(--line)}.h{fill:var(--hdr)}
+.tt{font-size:13px;font-weight:600;fill:var(--fg)}
+.p{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:11.5px;fill:var(--fg)}
+.p.o{fill:var(--opt);font-style:italic}
+.nt{font-size:11px;fill:var(--muted)}.cap{font-size:12px;fill:var(--muted)}
+.wb{fill:var(--wbg);stroke:var(--line)}.wn{font-size:10.5px;fill:var(--muted)}.wv{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:10.5px;fill:var(--fg)}
+.k-zld .b{stroke:var(--zld);stroke-width:2}.k-zld .h{fill:var(--zldhdr)}.k-zld .tt{fill:var(--zldfg)}
+.k-opt .b{stroke-dasharray:5 4}
+.d{stroke:var(--node);stroke-width:1.5}
+.w.t-MODEL{stroke:var(--MODEL)}.d.t-MODEL{fill:var(--MODEL)}
+.w.t-CLIP{stroke:var(--CLIP)}.d.t-CLIP{fill:var(--CLIP)}
+.w.t-COND{stroke:var(--COND)}.d.t-COND{fill:var(--COND)}
+.w.t-LATENT{stroke:var(--LATENT)}.d.t-LATENT{fill:var(--LATENT)}
+.w.t-VAE{stroke:var(--VAE)}.d.t-VAE{fill:var(--VAE)}
+.w.t-IMAGE{stroke:var(--IMAGE)}.d.t-IMAGE{fill:var(--IMAGE)}
+.w.t-MASK{stroke:var(--MASK)}.d.t-MASK{fill:var(--MASK)}
+.w.t-NOISE{stroke:var(--NOISE)}.d.t-NOISE{fill:var(--NOISE)}
+.w.t-GUIDER{stroke:var(--GUIDER)}.d.t-GUIDER{fill:var(--GUIDER)}
+.w.t-SAMPLER{stroke:var(--SAMPLER)}.d.t-SAMPLER{fill:var(--SAMPLER)}
+.w.t-SIGMAS{stroke:var(--SIGMAS)}.d.t-SIGMAS{fill:var(--SIGMAS)}
+.w.t-AUDIO{stroke:var(--AUDIO)}.d.t-AUDIO{fill:var(--AUDIO)}
+.w.t-STRING{stroke:var(--STRING)}.d.t-STRING{fill:var(--STRING)}
+.w.t-INT{stroke:var(--INT)}.d.t-INT{fill:var(--INT)}
+.w.t-ZLDPROBE{stroke:var(--ZLDPROBE)}.d.t-ZLDPROBE{fill:var(--ZLDPROBE)}
+</style>
+<defs><pattern id="g" width="20" height="20" patternUnits="userSpaceOnUse"><circle cx="1" cy="1" r="1" class="gd"/></pattern></defs>
+<rect class="bg" x="0" y="0" width="2170" height="440" rx="10"/><rect x="0" y="0" width="2170" height="440" rx="10" fill="url(#g)"/>
+<path class="w t-IMAGE" d="M220,61 C275,61 275,61 330,61"/>
+<path class="w t-ZLDPROBE" d="M540,61 C580,61 570,61 610,61"/>
+<path class="w t-ZLDPROBE" d="M870,61 C910,61 570,269 610,269"/>
+<path class="w t-IMAGE" d="M220,61 C415,61 415,247 610,247"/>
+<path class="w t-ZLDPROBE" d="M870,247 C910,247 900,61 940,61"/>
+<path class="w t-IMAGE" d="M220,61 C580,61 580,83 940,83"/>
+<path class="w t-ZLDPROBE" d="M870,61 C910,61 900,105 940,105"/>
+<path class="w t-ZLDPROBE" d="M1200,61 C1240,61 900,289 940,289"/>
+<path class="w t-IMAGE" d="M220,61 C580,61 580,311 940,311"/>
+<path class="w t-ZLDPROBE" d="M870,61 C910,61 900,333 940,333"/>
+<path class="w t-ZLDPROBE" d="M1200,61 C1240,61 1230,61 1270,61"/>
+<path class="w t-ZLDPROBE" d="M1200,289 C1240,289 1230,105 1270,105" stroke-dasharray="6 5"/>
+<path class="w t-ZLDPROBE" d="M870,61 C1070,61 1070,83 1270,83"/>
+<path class="w t-ZLDPROBE" d="M260,177 C765,177 765,127 1270,127" stroke-dasharray="6 5"/>
+<path class="w t-ZLDPROBE" d="M1540,127 C1580,127 1570,61 1610,61"/>
+<path class="w t-IMAGE" d="M220,61 C915,61 915,83 1610,83"/>
+<path class="w t-ZLDPROBE" d="M870,61 C1240,61 1240,105 1610,105"/>
+<path class="w t-IMAGE" d="M1540,61 C1580,61 1570,287 1610,287"/>
+<path class="w t-IMAGE" d="M1880,61 C1920,61 1910,61 1950,61"/>
+<g class="n k-core"><rect class="b" x="20" y="20" width="200" height="80" rx="6"/><path class="h" d="M20,46 v-20 a6,6 0 0 1 6,-6 h188 a6,6 0 0 1 6,6 v20 z"/><text class="tt" x="30" y="38">Load Image Batch</text>
+<circle class="d t-IMAGE" cx="220" cy="61.0" r="5"/><text class="p" x="208" y="65.0" text-anchor="end">IMAGE</text>
+<text class="nt" x="30" y="90">views of one place</text>
+</g>
+<g class="n k-zld"><rect class="b" x="20" y="136" width="240" height="266" rx="6"/><path class="h" d="M20,162 v-20 a6,6 0 0 1 6,-6 h228 a6,6 0 0 1 6,6 v20 z"/><text class="tt" x="30" y="154">SurfShot Camera Path</text>
+<circle class="d t-ZLDPROBE" cx="260" cy="177.0" r="5"/><text class="p" x="248" y="181.0" text-anchor="end">path</text>
+<rect class="wb" x="28" y="190" width="224" height="17" rx="8"/><text class="wn" x="36" y="202.5">yaw</text><text class="wv" x="244" y="202.5" text-anchor="end">15.0</text>
+<rect class="wb" x="28" y="210" width="224" height="17" rx="8"/><text class="wn" x="36" y="222.5">pitch</text><text class="wv" x="244" y="222.5" text-anchor="end">0.0</text>
+<rect class="wb" x="28" y="230" width="224" height="17" rx="8"/><text class="wn" x="36" y="242.5">roll</text><text class="wv" x="244" y="242.5" text-anchor="end">0.0</text>
+<rect class="wb" x="28" y="250" width="224" height="17" rx="8"/><text class="wn" x="36" y="262.5">dolly</text><text class="wv" x="244" y="262.5" text-anchor="end">0.0</text>
+<rect class="wb" x="28" y="270" width="224" height="17" rx="8"/><text class="wn" x="36" y="282.5">truck</text><text class="wv" x="244" y="282.5" text-anchor="end">0.0</text>
+<rect class="wb" x="28" y="290" width="224" height="17" rx="8"/><text class="wn" x="36" y="302.5">pedestal</text><text class="wv" x="244" y="302.5" text-anchor="end">0.0</text>
+<rect class="wb" x="28" y="310" width="224" height="17" rx="8"/><text class="wn" x="36" y="322.5">zoom</text><text class="wv" x="244" y="322.5" text-anchor="end">1.0</text>
+<rect class="wb" x="28" y="330" width="224" height="17" rx="8"/><text class="wn" x="36" y="342.5">pivot</text><text class="wv" x="244" y="342.5" text-anchor="end">1.0</text>
+<rect class="wb" x="28" y="350" width="224" height="17" rx="8"/><text class="wn" x="36" y="362.5">ramp</text><text class="wv" x="244" y="362.5" text-anchor="end">ease</text>
+<rect class="wb" x="28" y="370" width="224" height="17" rx="8"/><text class="wn" x="36" y="382.5">anchor</text><text class="wv" x="244" y="382.5" text-anchor="end">follow source</text>
+</g>
+<g class="n k-core"><rect class="b" x="330" y="20" width="210" height="80" rx="6"/><path class="h" d="M330,46 v-20 a6,6 0 0 1 6,-6 h198 a6,6 0 0 1 6,6 v20 z"/><text class="tt" x="340" y="38">Depth Anything 3</text>
+<circle class="d t-IMAGE" cx="330" cy="61.0" r="5"/><text class="p" x="342" y="65.0">image</text>
+<circle class="d t-ZLDPROBE" cx="540" cy="61.0" r="5"/><text class="p" x="528" y="65.0" text-anchor="end">DA3_GEOMETRY</text>
+<text class="nt" x="340" y="90">depth and cameras</text>
+</g>
+<g class="n k-zld"><rect class="b" x="610" y="20" width="260" height="150" rx="6"/><path class="h" d="M610,46 v-20 a6,6 0 0 1 6,-6 h248 a6,6 0 0 1 6,6 v20 z"/><text class="tt" x="620" y="38">Geometry Fence</text>
+<circle class="d t-ZLDPROBE" cx="610" cy="61.0" r="5"/><text class="p" x="622" y="65.0">da3_geometry</text>
+<circle class="d t-IMAGE" cx="610" cy="83.0" r="5"/><text class="p o" x="622" y="87.0">normals</text>
+<circle class="d t-IMAGE" cx="610" cy="105.0" r="5"/><text class="p o" x="622" y="109.0">images</text>
+<circle class="d t-ZLDPROBE" cx="870" cy="61.0" r="5"/><text class="p" x="858" y="65.0" text-anchor="end">da3_geometry</text>
+<circle class="d t-MASK" cx="870" cy="83.0" r="5"/><text class="p" x="858" y="87.0" text-anchor="end">keep</text>
+<circle class="d t-STRING" cx="870" cy="105.0" r="5"/><text class="p" x="858" y="109.0" text-anchor="end">report</text>
+<rect class="wb" x="618" y="118" width="244" height="17" rx="8"/><text class="wn" x="626" y="130.5">deviations</text><text class="wv" x="854" y="130.5" text-anchor="end">2.0</text>
+<rect class="wb" x="618" y="138" width="244" height="17" rx="8"/><text class="wn" x="626" y="150.5">fallback_angle</text><text class="wv" x="854" y="150.5" text-anchor="end">80.0</text>
+</g>
+<g class="n k-zld"><rect class="b" x="610" y="206" width="260" height="150" rx="6"/><path class="h" d="M610,232 v-20 a6,6 0 0 1 6,-6 h248 a6,6 0 0 1 6,6 v20 z"/><text class="tt" x="620" y="224">Geometry to Splat</text>
+<circle class="d t-IMAGE" cx="610" cy="247.0" r="5"/><text class="p" x="622" y="251.0">images</text>
+<circle class="d t-ZLDPROBE" cx="610" cy="269.0" r="5"/><text class="p" x="622" y="273.0">da3_geometry</text>
+<circle class="d t-MASK" cx="610" cy="291.0" r="5"/><text class="p o" x="622" y="295.0">mask</text>
+<circle class="d t-ZLDPROBE" cx="870" cy="247.0" r="5"/><text class="p" x="858" y="251.0" text-anchor="end">splat</text>
+<circle class="d t-STRING" cx="870" cy="269.0" r="5"/><text class="p" x="858" y="273.0" text-anchor="end">report</text>
+<rect class="wb" x="618" y="304" width="244" height="17" rx="8"/><text class="wn" x="626" y="316.5">stride</text><text class="wv" x="854" y="316.5" text-anchor="end">2</text>
+<rect class="wb" x="618" y="324" width="244" height="17" rx="8"/><text class="wn" x="626" y="336.5">merge</text><text class="wv" x="854" y="336.5" text-anchor="end">1.0</text>
+</g>
+<g class="n k-zld"><rect class="b" x="940" y="20" width="260" height="192" rx="6"/><path class="h" d="M940,46 v-20 a6,6 0 0 1 6,-6 h248 a6,6 0 0 1 6,6 v20 z"/><text class="tt" x="950" y="38">Splat Color Solve</text>
+<circle class="d t-ZLDPROBE" cx="940" cy="61.0" r="5"/><text class="p" x="952" y="65.0">splat</text>
+<circle class="d t-IMAGE" cx="940" cy="83.0" r="5"/><text class="p" x="952" y="87.0">images</text>
+<circle class="d t-ZLDPROBE" cx="940" cy="105.0" r="5"/><text class="p" x="952" y="109.0">da3_geometry</text>
+<circle class="d t-MASK" cx="940" cy="127.0" r="5"/><text class="p o" x="952" y="131.0">mask</text>
+<circle class="d t-ZLDPROBE" cx="1200" cy="61.0" r="5"/><text class="p" x="1188" y="65.0" text-anchor="end">splat</text>
+<circle class="d t-STRING" cx="1200" cy="83.0" r="5"/><text class="p" x="1188" y="87.0" text-anchor="end">report</text>
+<rect class="wb" x="948" y="140" width="244" height="17" rx="8"/><text class="wn" x="956" y="152.5">keep_old_colors</text><text class="wv" x="1184" y="152.5" text-anchor="end">0.1</text>
+<rect class="wb" x="948" y="160" width="244" height="17" rx="8"/><text class="wn" x="956" y="172.5">view_dependence</text><text class="wv" x="1184" y="172.5" text-anchor="end">0</text>
+<rect class="wb" x="948" y="180" width="244" height="17" rx="8"/><text class="wn" x="956" y="192.5">steps</text><text class="wv" x="1184" y="192.5" text-anchor="end">16</text>
+</g>
+<g class="n k-zld"><rect class="b" x="940" y="248" width="260" height="172" rx="6"/><path class="h" d="M940,274 v-20 a6,6 0 0 1 6,-6 h248 a6,6 0 0 1 6,6 v20 z"/><text class="tt" x="950" y="266">Splat Detail Layer</text>
+<circle class="d t-ZLDPROBE" cx="940" cy="289.0" r="5"/><text class="p" x="952" y="293.0">splat</text>
+<circle class="d t-IMAGE" cx="940" cy="311.0" r="5"/><text class="p" x="952" y="315.0">images</text>
+<circle class="d t-ZLDPROBE" cx="940" cy="333.0" r="5"/><text class="p" x="952" y="337.0">da3_geometry</text>
+<circle class="d t-MASK" cx="940" cy="355.0" r="5"/><text class="p o" x="952" y="359.0">mask</text>
+<circle class="d t-ZLDPROBE" cx="1200" cy="289.0" r="5"/><text class="p" x="1188" y="293.0" text-anchor="end">detail_layer</text>
+<circle class="d t-STRING" cx="1200" cy="311.0" r="5"/><text class="p" x="1188" y="315.0" text-anchor="end">report</text>
+<rect class="wb" x="948" y="368" width="244" height="17" rx="8"/><text class="wn" x="956" y="380.5">count</text><text class="wv" x="1184" y="380.5" text-anchor="end">40000</text>
+<rect class="wb" x="948" y="388" width="244" height="17" rx="8"/><text class="wn" x="956" y="400.5">edges</text><text class="wv" x="1184" y="400.5" text-anchor="end">0.0</text>
+</g>
+<g class="n k-zld"><rect class="b" x="1270" y="20" width="270" height="192" rx="6"/><path class="h" d="M1270,46 v-20 a6,6 0 0 1 6,-6 h258 a6,6 0 0 1 6,6 v20 z"/><text class="tt" x="1280" y="38">Splat Render</text>
+<circle class="d t-ZLDPROBE" cx="1270" cy="61.0" r="5"/><text class="p" x="1282" y="65.0">splat</text>
+<circle class="d t-ZLDPROBE" cx="1270" cy="83.0" r="5"/><text class="p" x="1282" y="87.0">da3_geometry</text>
+<circle class="d t-ZLDPROBE" cx="1270" cy="105.0" r="5"/><text class="p o" x="1282" y="109.0">detail_layer</text>
+<circle class="d t-ZLDPROBE" cx="1270" cy="127.0" r="5"/><text class="p o" x="1282" y="131.0">path</text>
+<circle class="d t-IMAGE" cx="1540" cy="61.0" r="5"/><text class="p" x="1528" y="65.0" text-anchor="end">images</text>
+<circle class="d t-MASK" cx="1540" cy="83.0" r="5"/><text class="p" x="1528" y="87.0" text-anchor="end">coverage</text>
+<circle class="d t-IMAGE" cx="1540" cy="105.0" r="5"/><text class="p" x="1528" y="109.0" text-anchor="end">depth</text>
+<circle class="d t-ZLDPROBE" cx="1540" cy="127.0" r="5"/><text class="p" x="1528" y="131.0" text-anchor="end">views</text>
+<rect class="wb" x="1278" y="140" width="254" height="17" rx="8"/><text class="wn" x="1286" y="152.5">width</text><text class="wv" x="1524" y="152.5" text-anchor="end">832</text>
+<rect class="wb" x="1278" y="160" width="254" height="17" rx="8"/><text class="wn" x="1286" y="172.5">height</text><text class="wv" x="1524" y="172.5" text-anchor="end">480</text>
+<rect class="wb" x="1278" y="180" width="254" height="17" rx="8"/><text class="wn" x="1286" y="192.5">background</text><text class="wv" x="1524" y="192.5" text-anchor="end">0.0</text>
+</g>
+<g class="n k-zld"><rect class="b" x="1610" y="20" width="270" height="190" rx="6"/><path class="h" d="M1610,46 v-20 a6,6 0 0 1 6,-6 h258 a6,6 0 0 1 6,6 v20 z"/><text class="tt" x="1620" y="38">Splat Photo Detail</text>
+<circle class="d t-ZLDPROBE" cx="1610" cy="61.0" r="5"/><text class="p" x="1622" y="65.0">views</text>
+<circle class="d t-IMAGE" cx="1610" cy="83.0" r="5"/><text class="p" x="1622" y="87.0">photos</text>
+<circle class="d t-ZLDPROBE" cx="1610" cy="105.0" r="5"/><text class="p" x="1622" y="109.0">da3_geometry</text>
+<circle class="d t-IMAGE" cx="1880" cy="61.0" r="5"/><text class="p" x="1868" y="65.0" text-anchor="end">images</text>
+<circle class="d t-MASK" cx="1880" cy="83.0" r="5"/><text class="p" x="1868" y="87.0" text-anchor="end">from_photos</text>
+<rect class="wb" x="1618" y="118" width="254" height="17" rx="8"/><text class="wn" x="1626" y="130.5">nearest</text><text class="wv" x="1864" y="130.5" text-anchor="end">2</text>
+<rect class="wb" x="1618" y="138" width="254" height="17" rx="8"/><text class="wn" x="1626" y="150.5">color_tolerance</text><text class="wv" x="1864" y="150.5" text-anchor="end">0.1</text>
+<rect class="wb" x="1618" y="158" width="254" height="17" rx="8"/><text class="wn" x="1626" y="170.5">depth_tolerance</text><text class="wv" x="1864" y="170.5" text-anchor="end">0.05</text>
+<rect class="wb" x="1618" y="178" width="254" height="17" rx="8"/><text class="wn" x="1626" y="190.5">strength</text><text class="wv" x="1864" y="190.5" text-anchor="end">1.0</text>
+</g>
+<g class="n k-core"><rect class="b" x="1610" y="246" width="200" height="80" rx="6"/><path class="h" d="M1610,272 v-20 a6,6 0 0 1 6,-6 h188 a6,6 0 0 1 6,6 v20 z"/><text class="tt" x="1620" y="264">Preview Image</text>
+<circle class="d t-IMAGE" cx="1610" cy="287.0" r="5"/><text class="p" x="1622" y="291.0">images</text>
+<text class="nt" x="1620" y="316">plain render</text>
+</g>
+<g class="n k-core"><rect class="b" x="1950" y="20" width="200" height="80" rx="6"/><path class="h" d="M1950,46 v-20 a6,6 0 0 1 6,-6 h188 a6,6 0 0 1 6,6 v20 z"/><text class="tt" x="1960" y="38">Preview Image</text>
+<circle class="d t-IMAGE" cx="1950" cy="61.0" r="5"/><text class="p" x="1962" y="65.0">images</text>
+<text class="nt" x="1960" y="90">with photo detail</text>
+</g>
+</svg>

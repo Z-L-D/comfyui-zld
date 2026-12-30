@@ -7,7 +7,9 @@ Badges:
   version       the node's own version (docs/node_tags.json `version`),
                 with a collapsible update history when the node has one.
   NEW           the node first shipped in the current pack version
-                (pyproject.toml `version` == the node's `added`).
+                (pyproject.toml `version` == the node's `added`), or after
+                `new_since` in docs/node_tags.json, when that is set (use it
+                when several pack versions go out in one release).
   ZLD original  the node is a ZLD method, designed here rather than
                 ported from a paper or another repo. Permanent.
 
@@ -42,6 +44,11 @@ def version_badge(v):
 
 def _vkey(v):
     return tuple(int(x) if x.isdigit() else 0 for x in re.split(r"[.\-]", v))
+
+
+def is_new(added, version, since=None):
+    """New in this release; with `new_since` in node_tags.json, everything added after that release."""
+    return added == version if not since else added != "0.x" and _vkey(since) < _vkey(added) <= _vkey(version)
 
 
 def _html(s):
@@ -123,7 +130,7 @@ def build(text, tags, version, names=None):
     for key, t in tags["nodes"].items():
         s = sections.setdefault(t["section"], {"new": False, "original": False, "keys": [], "version": "1.0.0",
                                                "hist": {}})
-        s["new"] |= t.get("added") == version
+        s["new"] |= is_new(t.get("added", "0.x"), version, tags.get("new_since"))
         s.setdefault("added", set()).add(t.get("added", "0.x"))
         s["original"] |= bool(t.get("original"))
         s["keys"].append(key)
@@ -232,7 +239,7 @@ def main():
         print("tag_readme: README.md up to date")
         return
     open(README, "w", encoding="utf-8").write(new)
-    n_new = sum(t.get("added") == version for t in tags["nodes"].values())
+    n_new = sum(is_new(t.get("added", "0.x"), version, tags.get("new_since")) for t in tags["nodes"].values())
     n_orig = sum(bool(t.get("original")) for t in tags["nodes"].values())
     print(f"tag_readme: version {version}, {n_new} new nodes, {n_orig} ZLD originals")
 

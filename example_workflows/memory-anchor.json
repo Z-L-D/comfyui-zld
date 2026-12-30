@@ -1,0 +1,1117 @@
+{
+  "id": "4e98e0b7-4760-4f79-bd85-d945ee125e65",
+  "revision": 0,
+  "last_node_id": 20,
+  "last_link_id": 22,
+  "nodes": [
+    {
+      "id": 1,
+      "type": "LoadImage",
+      "pos": [
+        0,
+        30
+      ],
+      "size": [
+        320,
+        360
+      ],
+      "flags": {},
+      "order": 0,
+      "mode": 0,
+      "properties": {
+        "Node name for S&R": "LoadImage"
+      },
+      "inputs": [],
+      "outputs": [
+        {
+          "name": "IMAGE",
+          "type": "IMAGE",
+          "links": [
+            6
+          ]
+        },
+        {
+          "name": "MASK",
+          "type": "MASK",
+          "links": null
+        }
+      ],
+      "title": "Load Video",
+      "widgets_values": [
+        "example.png",
+        "image"
+      ],
+      "widgets_values_named": {
+        "image": "example.png",
+        "upload": "image"
+      }
+    },
+    {
+      "id": 2,
+      "type": "BoxWorldPlanner",
+      "pos": [
+        0,
+        460
+      ],
+      "size": [
+        380,
+        444
+      ],
+      "flags": {},
+      "order": 1,
+      "mode": 0,
+      "properties": {
+        "Node name for S&R": "BoxWorldPlanner"
+      },
+      "inputs": [
+        {
+          "name": "da3_geometry",
+          "shape": 7,
+          "type": "DA3_GEOMETRY",
+          "link": null
+        },
+        {
+          "name": "images",
+          "shape": 7,
+          "type": "IMAGE",
+          "link": null
+        }
+      ],
+      "outputs": [
+        {
+          "name": "plan",
+          "type": "BOX_PLAN",
+          "links": [
+            7
+          ]
+        },
+        {
+          "name": "box_video",
+          "type": "IMAGE",
+          "links": null
+        },
+        {
+          "name": "surfshot_path",
+          "type": "SURFSHOT_PATH",
+          "links": null
+        },
+        {
+          "name": "annotation",
+          "type": "STRING",
+          "links": null
+        }
+      ],
+      "widgets_values": [
+        "{\"schema\":\"zld-boxworld-v1\",\"fps\":24,\"frames\":85,\"boxes\":[{\"id\":\"bench\",\"label\":\"white stone bench\",\"center\":[0.8,4,0.25],\"size\":[1.6,0.5,0.5],\"yaw\":0,\"color\":\"#e0d7c6\",\"keys\":[]},{\"id\":\"person\",\"label\":\"a man in a navy shirt and light trousers\",\"center\":[-0.6,4.6,0.9],\"size\":[0.5,0.35,1.8],\"yaw\":0,\"color\":\"#3a5a9a\",\"keys\":[{\"f\":0,\"center\":[-0.6,4.6,0.9]},{\"f\":84,\"center\":[0.4,3.4,0.9]}]},{\"id\":\"pavilion\",\"label\":\"stone pavilion with a pitched slate roof\",\"center\":[0,10,2],\"size\":[5,4,4],\"yaw\":0,\"color\":\"#a19c92\",\"keys\":[]}],\"camera\":{\"keys\":[{\"f\":0,\"position\":[0,0,1.6],\"yaw\":-8,\"pitch\":-4,\"fov\":75},{\"f\":84,\"position\":[0.6,0.8,1.6],\"yaw\":6,\"pitch\":-4,\"fov\":75}]}}",
+        832,
+        480,
+        true,
+        "metres"
+      ],
+      "widgets_values_named": {
+        "scene": "{\"schema\":\"zld-boxworld-v1\",\"fps\":24,\"frames\":85,\"boxes\":[{\"id\":\"bench\",\"label\":\"white stone bench\",\"center\":[0.8,4,0.25],\"size\":[1.6,0.5,0.5],\"yaw\":0,\"color\":\"#e0d7c6\",\"keys\":[]},{\"id\":\"person\",\"label\":\"a man in a navy shirt and light trousers\",\"center\":[-0.6,4.6,0.9],\"size\":[0.5,0.35,1.8],\"yaw\":0,\"color\":\"#3a5a9a\",\"keys\":[{\"f\":0,\"center\":[-0.6,4.6,0.9]},{\"f\":84,\"center\":[0.4,3.4,0.9]}]},{\"id\":\"pavilion\",\"label\":\"stone pavilion with a pitched slate roof\",\"center\":[0,10,2],\"size\":[5,4,4],\"yaw\":0,\"color\":\"#a19c92\",\"keys\":[]}],\"camera\":{\"keys\":[{\"f\":0,\"position\":[0,0,1.6],\"yaw\":-8,\"pitch\":-4,\"fov\":75},{\"f\":84,\"position\":[0.6,0.8,1.6],\"yaw\":6,\"pitch\":-4,\"fov\":75}]}}",
+        "width": 832,
+        "height": 480,
+        "occlusion": true,
+        "surfshot_units": "metres"
+      }
+    },
+    {
+      "id": 3,
+      "type": "BoxWorldPlanner",
+      "pos": [
+        0,
+        1302
+      ],
+      "size": [
+        380,
+        444
+      ],
+      "flags": {},
+      "order": 2,
+      "mode": 0,
+      "properties": {
+        "Node name for S&R": "BoxWorldPlanner"
+      },
+      "inputs": [
+        {
+          "name": "da3_geometry",
+          "shape": 7,
+          "type": "DA3_GEOMETRY",
+          "link": null
+        },
+        {
+          "name": "images",
+          "shape": 7,
+          "type": "IMAGE",
+          "link": null
+        }
+      ],
+      "outputs": [
+        {
+          "name": "plan",
+          "type": "BOX_PLAN",
+          "links": [
+            8
+          ]
+        },
+        {
+          "name": "box_video",
+          "type": "IMAGE",
+          "links": null
+        },
+        {
+          "name": "surfshot_path",
+          "type": "SURFSHOT_PATH",
+          "links": null
+        },
+        {
+          "name": "annotation",
+          "type": "STRING",
+          "links": null
+        }
+      ],
+      "widgets_values": [
+        "{\"schema\":\"zld-boxworld-v1\",\"fps\":24,\"frames\":85,\"boxes\":[{\"id\":\"bench\",\"label\":\"white stone bench\",\"center\":[0.8,4,0.25],\"size\":[1.6,0.5,0.5],\"yaw\":0,\"color\":\"#e0d7c6\",\"keys\":[]},{\"id\":\"person\",\"label\":\"a man in a navy shirt and light trousers\",\"center\":[-0.6,4.6,0.9],\"size\":[0.5,0.35,1.8],\"yaw\":0,\"color\":\"#3a5a9a\",\"keys\":[{\"f\":0,\"center\":[-0.6,4.6,0.9]},{\"f\":84,\"center\":[0.4,3.4,0.9]}]},{\"id\":\"pavilion\",\"label\":\"stone pavilion with a pitched slate roof\",\"center\":[0,10,2],\"size\":[5,4,4],\"yaw\":0,\"color\":\"#a19c92\",\"keys\":[]}],\"camera\":{\"keys\":[{\"f\":0,\"position\":[2.6,2.2,1.6],\"yaw\":-32,\"pitch\":-4,\"fov\":75},{\"f\":84,\"position\":[-0.4,0.3,1.6],\"yaw\":2,\"pitch\":-4,\"fov\":75}]}}",
+        832,
+        480,
+        true,
+        "metres"
+      ],
+      "widgets_values_named": {
+        "scene": "{\"schema\":\"zld-boxworld-v1\",\"fps\":24,\"frames\":85,\"boxes\":[{\"id\":\"bench\",\"label\":\"white stone bench\",\"center\":[0.8,4,0.25],\"size\":[1.6,0.5,0.5],\"yaw\":0,\"color\":\"#e0d7c6\",\"keys\":[]},{\"id\":\"person\",\"label\":\"a man in a navy shirt and light trousers\",\"center\":[-0.6,4.6,0.9],\"size\":[0.5,0.35,1.8],\"yaw\":0,\"color\":\"#3a5a9a\",\"keys\":[{\"f\":0,\"center\":[-0.6,4.6,0.9]},{\"f\":84,\"center\":[0.4,3.4,0.9]}]},{\"id\":\"pavilion\",\"label\":\"stone pavilion with a pitched slate roof\",\"center\":[0,10,2],\"size\":[5,4,4],\"yaw\":0,\"color\":\"#a19c92\",\"keys\":[]}],\"camera\":{\"keys\":[{\"f\":0,\"position\":[2.6,2.2,1.6],\"yaw\":-32,\"pitch\":-4,\"fov\":75},{\"f\":84,\"position\":[-0.4,0.3,1.6],\"yaw\":2,\"pitch\":-4,\"fov\":75}]}}",
+        "width": 832,
+        "height": 480,
+        "occlusion": true,
+        "surfshot_units": "metres"
+      }
+    },
+    {
+      "id": 4,
+      "type": "BoxWorldSurfaceMemory",
+      "pos": [
+        450,
+        30
+      ],
+      "size": [
+        282.0845703125,
+        258
+      ],
+      "flags": {},
+      "order": 10,
+      "mode": 0,
+      "properties": {
+        "Node name for S&R": "BoxWorldSurfaceMemory"
+      },
+      "inputs": [
+        {
+          "name": "images",
+          "type": "IMAGE",
+          "link": 6
+        },
+        {
+          "name": "history_plan",
+          "type": "BOX_PLAN",
+          "link": 7
+        },
+        {
+          "name": "next_plan",
+          "type": "BOX_PLAN",
+          "link": 8
+        },
+        {
+          "name": "earlier_canvas",
+          "shape": 7,
+          "type": "IMAGE",
+          "link": null
+        },
+        {
+          "name": "earlier_coverage",
+          "shape": 7,
+          "type": "MASK",
+          "link": null
+        }
+      ],
+      "outputs": [
+        {
+          "name": "canvas",
+          "type": "IMAGE",
+          "links": [
+            9
+          ]
+        },
+        {
+          "name": "coverage",
+          "type": "MASK",
+          "links": [
+            12
+          ]
+        },
+        {
+          "name": "report",
+          "type": "STRING",
+          "links": null
+        }
+      ],
+      "widgets_values": [
+        "earliest (paper)",
+        "box render",
+        0.02,
+        80,
+        24,
+        true
+      ],
+      "widgets_values_named": {
+        "pick": "earliest (paper)",
+        "fill": "box render",
+        "depth_tolerance": 0.02,
+        "max_angle": 80,
+        "max_views": 24,
+        "ground": true
+      }
+    },
+    {
+      "id": 5,
+      "type": "VAELoader",
+      "pos": [
+        450,
+        358
+      ],
+      "size": [
+        270,
+        58
+      ],
+      "flags": {},
+      "order": 3,
+      "mode": 0,
+      "properties": {
+        "Node name for S&R": "VAELoader"
+      },
+      "inputs": [],
+      "outputs": [
+        {
+          "name": "VAE",
+          "type": "VAE",
+          "links": [
+            4,
+            10
+          ]
+        }
+      ],
+      "widgets_values": [
+        "vae.safetensors"
+      ],
+      "widgets_values_named": {
+        "vae_name": "vae.safetensors"
+      }
+    },
+    {
+      "id": 6,
+      "type": "UNETLoader",
+      "pos": [
+        0,
+        974
+      ],
+      "size": [
+        270,
+        82
+      ],
+      "flags": {},
+      "order": 4,
+      "mode": 0,
+      "properties": {
+        "Node name for S&R": "UNETLoader"
+      },
+      "inputs": [],
+      "outputs": [
+        {
+          "name": "MODEL",
+          "type": "MODEL",
+          "links": [
+            5,
+            15
+          ]
+        }
+      ],
+      "title": "Load model",
+      "widgets_values": [
+        "diffusion_model.safetensors",
+        "default"
+      ],
+      "widgets_values_named": {
+        "unet_name": "diffusion_model.safetensors",
+        "weight_dtype": "default"
+      }
+    },
+    {
+      "id": 7,
+      "type": "VAEEncode",
+      "pos": [
+        920,
+        30
+      ],
+      "size": [
+        140,
+        46
+      ],
+      "flags": {},
+      "order": 14,
+      "mode": 0,
+      "properties": {
+        "Node name for S&R": "VAEEncode"
+      },
+      "inputs": [
+        {
+          "name": "pixels",
+          "type": "IMAGE",
+          "link": 9
+        },
+        {
+          "name": "vae",
+          "type": "VAE",
+          "link": 10
+        }
+      ],
+      "outputs": [
+        {
+          "name": "LATENT",
+          "type": "LATENT",
+          "links": [
+            11
+          ]
+        }
+      ]
+    },
+    {
+      "id": 8,
+      "type": "KSamplerSelect",
+      "pos": [
+        920,
+        146
+      ],
+      "size": [
+        270,
+        58
+      ],
+      "flags": {},
+      "order": 5,
+      "mode": 0,
+      "properties": {
+        "Node name for S&R": "KSamplerSelect"
+      },
+      "inputs": [],
+      "outputs": [
+        {
+          "name": "SAMPLER",
+          "type": "SAMPLER",
+          "links": [
+            13
+          ]
+        }
+      ],
+      "widgets_values": [
+        "euler"
+      ],
+      "widgets_values_named": {
+        "sampler_name": "euler"
+      }
+    },
+    {
+      "id": 9,
+      "type": "CFGGuider",
+      "pos": [
+        920,
+        274
+      ],
+      "size": [
+        270,
+        98
+      ],
+      "flags": {},
+      "order": 15,
+      "mode": 0,
+      "properties": {
+        "Node name for S&R": "CFGGuider"
+      },
+      "inputs": [
+        {
+          "name": "model",
+          "type": "MODEL",
+          "link": 5
+        },
+        {
+          "name": "positive",
+          "type": "CONDITIONING",
+          "link": 18
+        },
+        {
+          "name": "negative",
+          "type": "CONDITIONING",
+          "link": 19
+        }
+      ],
+      "outputs": [
+        {
+          "name": "GUIDER",
+          "type": "GUIDER",
+          "links": [
+            2
+          ]
+        }
+      ],
+      "widgets_values": [
+        1
+      ],
+      "widgets_values_named": {
+        "cfg": 1
+      }
+    },
+    {
+      "id": 10,
+      "type": "BasicScheduler",
+      "pos": [
+        450,
+        946
+      ],
+      "size": [
+        270,
+        106
+      ],
+      "flags": {},
+      "order": 11,
+      "mode": 0,
+      "properties": {
+        "Node name for S&R": "BasicScheduler"
+      },
+      "inputs": [
+        {
+          "name": "model",
+          "type": "MODEL",
+          "link": 15
+        }
+      ],
+      "outputs": [
+        {
+          "name": "SIGMAS",
+          "type": "SIGMAS",
+          "links": [
+            16
+          ]
+        }
+      ],
+      "widgets_values": [
+        "simple",
+        20,
+        1
+      ],
+      "widgets_values_named": {
+        "scheduler": "simple",
+        "steps": 20,
+        "denoise": 1
+      }
+    },
+    {
+      "id": 11,
+      "type": "MemoryAnchorCanvas",
+      "pos": [
+        1260,
+        30
+      ],
+      "size": [
+        270,
+        194
+      ],
+      "flags": {},
+      "order": 16,
+      "mode": 0,
+      "properties": {
+        "Node name for S&R": "MemoryAnchorCanvas"
+      },
+      "inputs": [
+        {
+          "name": "sampler",
+          "type": "SAMPLER",
+          "link": 13
+        },
+        {
+          "name": "canvas",
+          "type": "LATENT",
+          "link": 11
+        },
+        {
+          "name": "coverage",
+          "shape": 7,
+          "type": "MASK",
+          "link": 12
+        }
+      ],
+      "outputs": [
+        {
+          "name": "SAMPLER",
+          "type": "SAMPLER",
+          "links": [
+            14
+          ]
+        }
+      ],
+      "widgets_values": [
+        1,
+        0.952,
+        0.95,
+        1,
+        "fresh"
+      ],
+      "widgets_values_named": {
+        "strength": 1,
+        "until_sigma": 0.952,
+        "min_cover": 0.95,
+        "fade": 1,
+        "canvas_noise": "fresh"
+      }
+    },
+    {
+      "id": 12,
+      "type": "RandomNoise",
+      "pos": [
+        1260,
+        294
+      ],
+      "size": [
+        270,
+        82
+      ],
+      "flags": {},
+      "order": 6,
+      "mode": 0,
+      "properties": {
+        "Node name for S&R": "RandomNoise"
+      },
+      "inputs": [],
+      "outputs": [
+        {
+          "name": "NOISE",
+          "type": "NOISE",
+          "links": [
+            1
+          ]
+        }
+      ],
+      "widgets_values": [
+        0,
+        "randomize"
+      ],
+      "widgets_values_named": {
+        "noise_seed": 0,
+        "control_after_generate": "randomize"
+      }
+    },
+    {
+      "id": 13,
+      "type": "EmptyHunyuanLatentVideo",
+      "pos": [
+        1260,
+        446
+      ],
+      "size": [
+        314.2681640625,
+        130
+      ],
+      "flags": {},
+      "order": 7,
+      "mode": 0,
+      "properties": {
+        "Node name for S&R": "EmptyHunyuanLatentVideo"
+      },
+      "inputs": [],
+      "outputs": [
+        {
+          "name": "LATENT",
+          "type": "LATENT",
+          "links": [
+            17
+          ]
+        }
+      ],
+      "title": "Empty video latent",
+      "widgets_values": [
+        848,
+        480,
+        25,
+        1
+      ],
+      "widgets_values_named": {
+        "width": 848,
+        "height": 480,
+        "length": 25,
+        "batch_size": 1
+      }
+    },
+    {
+      "id": 14,
+      "type": "SamplerCustomAdvanced",
+      "pos": [
+        1644.2681640625,
+        30
+      ],
+      "size": [
+        212.3638671875,
+        106
+      ],
+      "flags": {},
+      "order": 17,
+      "mode": 0,
+      "properties": {
+        "Node name for S&R": "SamplerCustomAdvanced"
+      },
+      "inputs": [
+        {
+          "name": "noise",
+          "type": "NOISE",
+          "link": 1
+        },
+        {
+          "name": "guider",
+          "type": "GUIDER",
+          "link": 2
+        },
+        {
+          "name": "sampler",
+          "type": "SAMPLER",
+          "link": 14
+        },
+        {
+          "name": "sigmas",
+          "type": "SIGMAS",
+          "link": 16
+        },
+        {
+          "name": "latent_image",
+          "type": "LATENT",
+          "link": 17
+        }
+      ],
+      "outputs": [
+        {
+          "name": "output",
+          "type": "LATENT",
+          "links": [
+            3
+          ]
+        },
+        {
+          "name": "denoised_output",
+          "type": "LATENT",
+          "links": null
+        }
+      ]
+    },
+    {
+      "id": 15,
+      "type": "VAEDecode",
+      "pos": [
+        1926.6320312500002,
+        30
+      ],
+      "size": [
+        140,
+        46
+      ],
+      "flags": {},
+      "order": 18,
+      "mode": 0,
+      "properties": {
+        "Node name for S&R": "VAEDecode"
+      },
+      "inputs": [
+        {
+          "name": "samples",
+          "type": "LATENT",
+          "link": 3
+        },
+        {
+          "name": "vae",
+          "type": "VAE",
+          "link": 4
+        }
+      ],
+      "outputs": [
+        {
+          "name": "IMAGE",
+          "type": "IMAGE",
+          "links": [
+            22
+          ]
+        }
+      ]
+    },
+    {
+      "id": 16,
+      "type": "CLIPTextEncode",
+      "pos": [
+        450,
+        486
+      ],
+      "size": [
+        400,
+        160
+      ],
+      "flags": {},
+      "order": 12,
+      "mode": 0,
+      "properties": {
+        "Node name for S&R": "CLIPTextEncode"
+      },
+      "inputs": [
+        {
+          "name": "clip",
+          "type": "CLIP",
+          "link": 20
+        }
+      ],
+      "outputs": [
+        {
+          "name": "CONDITIONING",
+          "type": "CONDITIONING",
+          "links": [
+            18
+          ]
+        }
+      ],
+      "widgets_values": [
+        "a red fox standing in fresh snow at sunrise, detailed fur, soft golden light"
+      ],
+      "widgets_values_named": {
+        "text": "a red fox standing in fresh snow at sunrise, detailed fur, soft golden light"
+      }
+    },
+    {
+      "id": 17,
+      "type": "CLIPTextEncode",
+      "pos": [
+        450,
+        716
+      ],
+      "size": [
+        400,
+        160
+      ],
+      "flags": {},
+      "order": 13,
+      "mode": 0,
+      "properties": {
+        "Node name for S&R": "CLIPTextEncode"
+      },
+      "inputs": [
+        {
+          "name": "clip",
+          "type": "CLIP",
+          "link": 21
+        }
+      ],
+      "outputs": [
+        {
+          "name": "CONDITIONING",
+          "type": "CONDITIONING",
+          "links": [
+            19
+          ]
+        }
+      ],
+      "widgets_values": [
+        "blurry, low quality, distorted, watermark"
+      ],
+      "widgets_values_named": {
+        "text": "blurry, low quality, distorted, watermark"
+      }
+    },
+    {
+      "id": 18,
+      "type": "CLIPLoader",
+      "pos": [
+        0,
+        1126
+      ],
+      "size": [
+        270,
+        106
+      ],
+      "flags": {},
+      "order": 8,
+      "mode": 0,
+      "properties": {
+        "Node name for S&R": "CLIPLoader"
+      },
+      "inputs": [],
+      "outputs": [
+        {
+          "name": "CLIP",
+          "type": "CLIP",
+          "links": [
+            20,
+            21
+          ]
+        }
+      ],
+      "widgets_values": [
+        "text_encoder.safetensors",
+        "stable_diffusion",
+        "default"
+      ],
+      "widgets_values_named": {
+        "clip_name": "text_encoder.safetensors",
+        "type": "stable_diffusion",
+        "device": "default"
+      }
+    },
+    {
+      "id": 19,
+      "type": "PreviewImage",
+      "pos": [
+        2136.63203125,
+        30
+      ],
+      "size": [
+        140,
+        26
+      ],
+      "flags": {},
+      "order": 19,
+      "mode": 0,
+      "properties": {
+        "Node name for S&R": "PreviewImage"
+      },
+      "inputs": [
+        {
+          "name": "images",
+          "type": "IMAGE",
+          "link": 22
+        }
+      ],
+      "outputs": [
+        {
+          "name": "images",
+          "type": "IMAGE",
+          "links": null
+        }
+      ]
+    },
+    {
+      "id": 20,
+      "type": "MarkdownNote",
+      "pos": [
+        -500,
+        30
+      ],
+      "size": [
+        440,
+        300
+      ],
+      "flags": {},
+      "order": 9,
+      "mode": 0,
+      "properties": {},
+      "inputs": [],
+      "outputs": [],
+      "title": "About this workflow",
+      "widgets_values": [
+        "### Memory Anchor Canvas\n*A place that looks the same when the camera returns*\n\nExample workflow from **ZLD Nodes** (comfyui-zld).\n\nThe loader nodes hold placeholder file names. Pick your own model, text encoder and VAE files before you run it, and swap the empty latent for the one your model uses.\n\nEvery control is explained in the README: [Memory Anchor Canvas](https://github.com/Z-L-D/comfyui-zld#memory-anchor-canvas)"
+      ],
+      "widgets_values_named": {
+        "text": "### Memory Anchor Canvas\n*A place that looks the same when the camera returns*\n\nExample workflow from **ZLD Nodes** (comfyui-zld).\n\nThe loader nodes hold placeholder file names. Pick your own model, text encoder and VAE files before you run it, and swap the empty latent for the one your model uses.\n\nEvery control is explained in the README: [Memory Anchor Canvas](https://github.com/Z-L-D/comfyui-zld#memory-anchor-canvas)"
+      },
+      "color": "#432",
+      "bgcolor": "#653"
+    }
+  ],
+  "links": [
+    [
+      1,
+      12,
+      0,
+      14,
+      0,
+      "NOISE"
+    ],
+    [
+      2,
+      9,
+      0,
+      14,
+      1,
+      "GUIDER"
+    ],
+    [
+      3,
+      14,
+      0,
+      15,
+      0,
+      "LATENT"
+    ],
+    [
+      4,
+      5,
+      0,
+      15,
+      1,
+      "VAE"
+    ],
+    [
+      5,
+      6,
+      0,
+      9,
+      0,
+      "MODEL"
+    ],
+    [
+      6,
+      1,
+      0,
+      4,
+      0,
+      "IMAGE"
+    ],
+    [
+      7,
+      2,
+      0,
+      4,
+      1,
+      "BOX_PLAN"
+    ],
+    [
+      8,
+      3,
+      0,
+      4,
+      2,
+      "BOX_PLAN"
+    ],
+    [
+      9,
+      4,
+      0,
+      7,
+      0,
+      "IMAGE"
+    ],
+    [
+      10,
+      5,
+      0,
+      7,
+      1,
+      "VAE"
+    ],
+    [
+      11,
+      7,
+      0,
+      11,
+      1,
+      "LATENT"
+    ],
+    [
+      12,
+      4,
+      1,
+      11,
+      2,
+      "MASK"
+    ],
+    [
+      13,
+      8,
+      0,
+      11,
+      0,
+      "SAMPLER"
+    ],
+    [
+      14,
+      11,
+      0,
+      14,
+      2,
+      "SAMPLER"
+    ],
+    [
+      15,
+      6,
+      0,
+      10,
+      0,
+      "MODEL"
+    ],
+    [
+      16,
+      10,
+      0,
+      14,
+      3,
+      "SIGMAS"
+    ],
+    [
+      17,
+      13,
+      0,
+      14,
+      4,
+      "LATENT"
+    ],
+    [
+      18,
+      16,
+      0,
+      9,
+      1,
+      "CONDITIONING"
+    ],
+    [
+      19,
+      17,
+      0,
+      9,
+      2,
+      "CONDITIONING"
+    ],
+    [
+      20,
+      18,
+      0,
+      16,
+      0,
+      "CLIP"
+    ],
+    [
+      21,
+      18,
+      0,
+      17,
+      0,
+      "CLIP"
+    ],
+    [
+      22,
+      15,
+      0,
+      19,
+      0,
+      "IMAGE"
+    ]
+  ],
+  "groups": [],
+  "config": {},
+  "extra": {
+    "ds": {
+      "scale": 0.9,
+      "offset": [
+        416,
+        110
+      ]
+    },
+    "frontendVersion": "1.62.4"
+  },
+  "version": 0.4
+}

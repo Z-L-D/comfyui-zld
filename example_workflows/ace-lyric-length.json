@@ -1,0 +1,481 @@
+{
+  "id": "b61cd4ba-cfd2-434f-b9ed-3662ce995c80",
+  "revision": 0,
+  "last_node_id": 6,
+  "last_link_id": 9,
+  "nodes": [
+    {
+      "id": 1,
+      "type": "CLIPLoader",
+      "pos": [
+        0,
+        30
+      ],
+      "size": [
+        270,
+        106
+      ],
+      "flags": {},
+      "order": 0,
+      "mode": 0,
+      "properties": {
+        "Node name for S&R": "CLIPLoader"
+      },
+      "inputs": [],
+      "outputs": [
+        {
+          "name": "CLIP",
+          "type": "CLIP",
+          "links": [
+            1
+          ]
+        }
+      ],
+      "title": "Load text encoder",
+      "widgets_values": [
+        "text_encoder.safetensors",
+        "stable_diffusion",
+        "default"
+      ],
+      "widgets_values_named": {
+        "clip_name": "text_encoder.safetensors",
+        "type": "stable_diffusion",
+        "device": "default"
+      }
+    },
+    {
+      "id": 2,
+      "type": "ACELyricLength",
+      "pos": [
+        340,
+        30
+      ],
+      "size": [
+        400,
+        270
+      ],
+      "flags": {},
+      "order": 2,
+      "mode": 0,
+      "properties": {
+        "Node name for S&R": "ACELyricLength"
+      },
+      "inputs": [
+        {
+          "name": "clip",
+          "shape": 7,
+          "type": "CLIP",
+          "link": 1
+        }
+      ],
+      "outputs": [
+        {
+          "name": "clip",
+          "type": "CLIP",
+          "links": [
+            2,
+            5
+          ]
+        },
+        {
+          "name": "report",
+          "type": "STRING",
+          "links": [
+            9
+          ]
+        },
+        {
+          "name": "fits",
+          "type": "BOOLEAN",
+          "links": null
+        },
+        {
+          "name": "caption",
+          "type": "STRING",
+          "links": [
+            3,
+            6
+          ]
+        },
+        {
+          "name": "lyrics",
+          "type": "STRING",
+          "links": [
+            4,
+            7
+          ]
+        }
+      ],
+      "widgets_values": [
+        "",
+        "",
+        180,
+        8192
+      ],
+      "widgets_values_named": {
+        "caption": "",
+        "lyrics": "",
+        "seconds": 180,
+        "max_characters": 8192
+      }
+    },
+    {
+      "id": 3,
+      "type": "AceMusicFlashGenerateABC",
+      "pos": [
+        810,
+        30
+      ],
+      "size": [
+        400,
+        546
+      ],
+      "flags": {},
+      "order": 4,
+      "mode": 0,
+      "properties": {
+        "Node name for S&R": "AceMusicFlashGenerateABC"
+      },
+      "inputs": [
+        {
+          "name": "clip",
+          "type": "CLIP",
+          "link": 2
+        },
+        {
+          "name": "caption",
+          "type": "STRING",
+          "widget": {
+            "name": "caption"
+          },
+          "link": 3
+        },
+        {
+          "name": "lyrics",
+          "type": "STRING",
+          "widget": {
+            "name": "lyrics"
+          },
+          "link": 4
+        }
+      ],
+      "outputs": [
+        {
+          "name": "abc",
+          "type": "STRING",
+          "links": [
+            8
+          ]
+        },
+        {
+          "name": "plan",
+          "type": "STRING",
+          "links": null
+        }
+      ],
+      "widgets_values": [
+        "",
+        "",
+        30,
+        0,
+        "randomize",
+        8192,
+        "generate",
+        1,
+        30,
+        0.9,
+        1,
+        0,
+        0.7,
+        30,
+        0.9,
+        1.005,
+        100,
+        2
+      ],
+      "widgets_values_named": {
+        "caption": "",
+        "lyrics": "",
+        "duration": 30,
+        "seed": 0,
+        "control_after_generate": "randomize",
+        "max_abc_tokens": 8192,
+        "plan_mode": "generate",
+        "plan_mode.plan_temperature": 1,
+        "plan_mode.plan_top_k": 30,
+        "plan_mode.plan_top_p": 0.9,
+        "plan_mode.plan_repetition_penalty": 1,
+        "plan_mode.plan_penalty_window": 0,
+        "abc_temperature": 0.7,
+        "abc_top_k": 30,
+        "abc_top_p": 0.9,
+        "abc_repetition_penalty": 1.005,
+        "abc_penalty_window": 100,
+        "loop_depth": 2
+      }
+    },
+    {
+      "id": 4,
+      "type": "PreviewAny",
+      "pos": [
+        810,
+        646
+      ],
+      "size": [
+        210,
+        122
+      ],
+      "flags": {},
+      "order": 3,
+      "mode": 0,
+      "properties": {
+        "Node name for S&R": "PreviewAny"
+      },
+      "inputs": [
+        {
+          "name": "source",
+          "type": "*",
+          "link": 9
+        }
+      ],
+      "outputs": [
+        {
+          "name": "STRING",
+          "type": "STRING",
+          "links": null
+        }
+      ],
+      "title": "Preview Any",
+      "widgets_values": [],
+      "widgets_values_named": {}
+    },
+    {
+      "id": 5,
+      "type": "TextEncodeAceMusicFlash",
+      "pos": [
+        1280,
+        30
+      ],
+      "size": [
+        400,
+        720
+      ],
+      "flags": {},
+      "order": 5,
+      "mode": 0,
+      "properties": {
+        "Node name for S&R": "TextEncodeAceMusicFlash"
+      },
+      "inputs": [
+        {
+          "name": "clip",
+          "type": "CLIP",
+          "link": 5
+        },
+        {
+          "name": "caption",
+          "type": "STRING",
+          "widget": {
+            "name": "caption"
+          },
+          "link": 6
+        },
+        {
+          "name": "lyrics",
+          "type": "STRING",
+          "widget": {
+            "name": "lyrics"
+          },
+          "link": 7
+        },
+        {
+          "name": "abc",
+          "shape": 7,
+          "type": "STRING",
+          "widget": {
+            "name": "abc"
+          },
+          "link": 8
+        }
+      ],
+      "outputs": [
+        {
+          "name": "CONDITIONING",
+          "type": "CONDITIONING",
+          "links": null
+        },
+        {
+          "name": "seconds",
+          "type": "FLOAT",
+          "links": null
+        }
+      ],
+      "widgets_values": [
+        "",
+        "",
+        30,
+        0,
+        "randomize",
+        false,
+        "generate",
+        1,
+        30,
+        0.9,
+        1,
+        0,
+        "",
+        1,
+        100,
+        0.95,
+        1.2,
+        50,
+        0.7,
+        30,
+        0.9,
+        1.005,
+        100,
+        2
+      ],
+      "widgets_values_named": {
+        "caption": "",
+        "lyrics": "",
+        "duration": 30,
+        "seed": 0,
+        "control_after_generate": "randomize",
+        "use_abc": false,
+        "plan_mode": "generate",
+        "plan_mode.plan_temperature": 1,
+        "plan_mode.plan_top_k": 30,
+        "plan_mode.plan_top_p": 0.9,
+        "plan_mode.plan_repetition_penalty": 1,
+        "plan_mode.plan_penalty_window": 0,
+        "abc": "",
+        "music_temperature": 1,
+        "music_top_k": 100,
+        "music_top_p": 0.95,
+        "music_repetition_penalty": 1.2,
+        "music_penalty_window": 50,
+        "abc_temperature": 0.7,
+        "abc_top_k": 30,
+        "abc_top_p": 0.9,
+        "abc_repetition_penalty": 1.005,
+        "abc_penalty_window": 100,
+        "loop_depth": 2
+      }
+    },
+    {
+      "id": 6,
+      "type": "MarkdownNote",
+      "pos": [
+        -500,
+        30
+      ],
+      "size": [
+        440,
+        300
+      ],
+      "flags": {},
+      "order": 1,
+      "mode": 0,
+      "properties": {},
+      "inputs": [],
+      "outputs": [],
+      "title": "About this workflow",
+      "widgets_values": [
+        "### ACE Lyric Length\n*ACE Lyric Length: let the planner read the whole song*\n\nExample workflow from **ZLD Nodes** (comfyui-zld).\n\nThe loader nodes hold placeholder file names. Pick your own model, text encoder and VAE files before you run it, and swap the empty latent for the one your model uses.\n\nEvery control is explained in the README: [ACE Lyric Length](https://github.com/Z-L-D/comfyui-zld#ace-lyric-length)"
+      ],
+      "widgets_values_named": {
+        "text": "### ACE Lyric Length\n*ACE Lyric Length: let the planner read the whole song*\n\nExample workflow from **ZLD Nodes** (comfyui-zld).\n\nThe loader nodes hold placeholder file names. Pick your own model, text encoder and VAE files before you run it, and swap the empty latent for the one your model uses.\n\nEvery control is explained in the README: [ACE Lyric Length](https://github.com/Z-L-D/comfyui-zld#ace-lyric-length)"
+      },
+      "color": "#432",
+      "bgcolor": "#653"
+    }
+  ],
+  "links": [
+    [
+      1,
+      1,
+      0,
+      2,
+      0,
+      "CLIP"
+    ],
+    [
+      2,
+      2,
+      0,
+      3,
+      0,
+      "CLIP"
+    ],
+    [
+      3,
+      2,
+      3,
+      3,
+      1,
+      "STRING"
+    ],
+    [
+      4,
+      2,
+      4,
+      3,
+      2,
+      "STRING"
+    ],
+    [
+      5,
+      2,
+      0,
+      5,
+      0,
+      "CLIP"
+    ],
+    [
+      6,
+      2,
+      3,
+      5,
+      1,
+      "STRING"
+    ],
+    [
+      7,
+      2,
+      4,
+      5,
+      2,
+      "STRING"
+    ],
+    [
+      8,
+      3,
+      0,
+      5,
+      3,
+      "STRING"
+    ],
+    [
+      9,
+      2,
+      1,
+      4,
+      0,
+      "STRING"
+    ]
+  ],
+  "groups": [],
+  "config": {},
+  "extra": {
+    "ds": {
+      "scale": 0.9,
+      "offset": [
+        416,
+        110
+      ]
+    },
+    "frontendVersion": "1.62.4"
+  },
+  "version": 0.4
+}

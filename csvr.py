@@ -160,12 +160,24 @@ def _paint_backdrops(img, own, cards, pos, R, K):
         img[py, px] = smp[0, :, 0].t()
 
 
+def _shadow_device():
+    try:
+        import comfy.model_management as mm
+        d = mm.get_torch_device()
+        return d if d.type == "cuda" else torch.device("cpu")
+    except Exception:  # noqa: BLE001
+        return torch.device("cpu")
+
+
 def render_guides(plan, W, H, style="shaded coarse RGB", ground="checker", light_azimuth=-150.0, light_elevation=50.0,
                   ambient=0.35, ground_color="#8c8a84", sky_color="#b9c7d6", ground_extent=80.0, near=0.08, far=200.0,
-                  progress=None):
+                  progress=None, use_sun=False, shadow_samples=8):
     """Box plan -> guide video. Returns frames float32 [T,H,W,3] in 0..1, depth float32 [T,H,W] (camera z in metres,
-    inf = sky) and a box mask [T,H,W] (1 where a box is the nearest surface)."""
+    inf = sky) and a box mask [T,H,W] (1 where a box is the nearest surface). use_sun: light the scene with the plan's
+    own keyframed sun and its shadows (planner_light.py) when it has one, instead of light_azimuth / light_elevation."""
+    from . import planner_light as PL
     plan = parse_plan(plan)
+    use_sun = use_sun and PL.has_sun(plan) and style in ("shaded coarse RGB", "white mesh")
     if style not in STYLES:
         raise ValueError(f"{LOG} unknown style {style}")
     boxes = [b for b in plan["boxes"] if not b.get("hidden")]
@@ -191,8 +203,11 @@ def render_guides(plan, W, H, style="shaded coarse RGB", ground="checker", light
         right, up, fwd = camera_basis(cam["yaw"], cam["pitch"])
         R = np.stack([right, up, fwd])
         pos = np.asarray(cam["position"], dtype=np.float64)
-        tris, owners, shade, sem = [], [], [], []
+        tris, owners, shade, sem, nrm = [], [], [], [], []
         cards = {}
+        sun = PL.sun_at(plan, f) if use_sun else None
+        if sun:
+            L = PL.direction(sun["azimuth"], sun["elevation"])
         for j, b in enumerate(boxes):
             corners = box_corners(box_state(b, f))
             normals = _face_normals(corners)
@@ -202,7 +217,9 @@ def render_guides(plan, W, H, style="shaded coarse RGB", ground="checker", light
                 if len(poly) < 3:
                     continue
                 poly = _clip_depth(poly, far, False)
-                lam = ambient + (1.0 - ambient) * max(0.0, float(np.dot(normals[fi], L)))
+                # with a sun, faces keep their plain colour here and are lit pixel by pixel below
+                lam = 1.0 if sun else ambient + (1.0 - ambient) * max(0.0, float(np.dot(normals[fi], L)))
+                nrm.append(normals[fi])
                 col = np.clip(np.array(base[j]) * lam, 0, 1)
                 for i in range(1, len(poly) - 1):
                     tris.append(poly[[0, i, i + 1]])
@@ -225,7 +242,8 @@ def render_guides(plan, W, H, style="shaded coarse RGB", ground="checker", light
             if len(poly) >= 3:
                 poly = _clip_depth(poly, far, False)
                 gidx = len(shade)
-                shade.append(gcol * (ambient + (1.0 - ambient) * max(0.0, L[2])))
+                shade.append(gcol * (1.0 if sun else ambient + (1.0 - ambient) * max(0.0, L[2])))
+                nrm.append(np.array([0.0, 0.0, 1.0]))
                 sem.append(DUVF_STRUCTURE)
                 for i in range(1, len(poly) - 1):
                     tris.append(poly[[0, i, i + 1]])
@@ -249,6 +267,9 @@ def render_guides(plan, W, H, style="shaded coarse RGB", ground="checker", light
             # sky: vertical gradient, lighter toward the horizon
             v = torch.linspace(0, 1, H).view(H, 1, 1)
             sky = torch.tensor(scol, dtype=torch.float32).view(1, 1, 3) * (0.85 + 0.15 * v)
+            if sun:   # the sky dims as the sun sets
+                dim = 0.2 + 0.8 * min(1.0, max(0.0, (sun["elevation"] + 6.0) / 20.0))
+                sky = sky * dim
             img = sky.expand(H, W, 3).clone()
             cols = torch.tensor(np.array(shade) if shade else np.zeros((1, 3)), dtype=torch.float32)
             hit = own >= 0
@@ -267,10 +288,23 @@ def render_guides(plan, W, H, style="shaded coarse RGB", ground="checker", light
                     chk = ((torch.floor(wx) + torch.floor(wy)) % 2 == 0).float()
                     fade = torch.exp(-(tt / 40.0))   # checker fades with distance, avoids moire
                     img[py, px] = img[py, px] * (1.0 - 0.12 * (chk * fade)).float().unsqueeze(-1)
+            if sun and bool(hit.any()):
+                py, px = torch.nonzero(hit, as_tuple=True)
+                dev = _shadow_device()
+                z = dep[py, px].double()
+                cam_pts = torch.stack([(px + 0.5 - K["cx"]) / K["fx"] * z, -(py + 0.5 - K["cy"]) / K["fy"] * z, z], -1)
+                world = (cam_pts @ torch.from_numpy(R) + torch.from_numpy(pos)).to(dev, torch.float32)
+                n = torch.tensor(np.array(nrm), dtype=torch.float32)[own[py, px]].to(dev)
+                lam = (n @ torch.tensor(L, dtype=torch.float32, device=dev)).clamp(min=0) * sun["strength"]
+                if sun["strength"] > 0:
+                    lam = lam * PL.lit(world, n, L, PL.casters(plan, f), sun["softness"], shadow_samples)
+                # light adds up in linear space; the shade differs a little by direction, so corners stay readable
+                shade_l = sun["ambient"] * PL.shade(n)
+                img[py, px] = img[py, px] * (shade_l + (1.0 - sun["ambient"]) * lam).clamp(min=0).pow(1 / 2.2).cpu().unsqueeze(-1)
             if gidx >= 0:
                 g = own == gidx
                 fog = (1.0 - torch.exp(-dep[g] / 60.0)).unsqueeze(-1)
-                img[g] = img[g] * (1 - fog) + torch.tensor(scol, dtype=torch.float32) * fog
+                img[g] = img[g] * (1 - fog) + torch.tensor(scol, dtype=torch.float32) * (dim if sun else 1.0) * fog
         frames.append(img.clamp(0, 1))
         depths.append(dep)
         masks.append(((own >= 0) & (own != gidx)).float())

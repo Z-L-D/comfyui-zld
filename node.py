@@ -6997,28 +6997,39 @@ class BoxWorldGuideRender:
             "ambient": ("FLOAT", {"default": 0.35, "min": 0.0, "max": 1.0, "step": 0.01, "tooltip": "Light on faces turned away from the sun. Lower = stronger shape cues."}),
             "ground_color": ("STRING", {"default": "#8c8a84"}),
             "sky_color": ("STRING", {"default": "#b9c7d6"}),
+        }, "optional": {
+            "planner_sun": ("BOOLEAN", {"default": True, "tooltip": "Light the scene with the sun set in Box World Planner, with shadows that follow its keyframes. It then replaces light_azimuth, light_elevation and ambient. Nothing changes if the plan has no sun. Works in the shaded coarse RGB and white mesh styles."}),
+            "shadow_samples": ("INT", {"default": 8, "min": 1, "max": 64, "tooltip": "Rays per pixel toward the sun. More = smoother shadow edges and slower. 1 = hard edges."}),
+            "video_number": ("INT", {"default": 1, "min": 1, "max": 9, "tooltip": "Which reference video this guide is in your workflow. Used in light_prompt as <Video N>."}),
+            "picture_number": ("INT", {"default": 0, "min": 0, "max": 9, "tooltip": "Which reference picture shows the room or place. Adds a light_prompt line that takes its layout and materials but not its lighting. 0 = leave the line out."}),
         }}
 
-    RETURN_TYPES = ("IMAGE", "IMAGE", "MASK")
-    RETURN_NAMES = ("guide_video", "depth", "boxes_mask")
+    RETURN_TYPES = ("IMAGE", "IMAGE", "MASK", "STRING")
+    RETURN_NAMES = ("guide_video", "depth", "boxes_mask", "light_prompt")
     FUNCTION = "run"
     CATEGORY = "ZLD/conditioning"
     DESCRIPTION = ("Renders the box world as a CSVR-style guide video: each box in its planner colour with Lambert shading "
                    "on a ground plane, seen from the planned camera. Feed it to an LTX guide (LTXV Add Guide / IC-LoRA "
-                   "workflows) or any video-to-video model; use CSVR Guide Priority to weight it per step.")
+                   "workflows) or any video-to-video model; use CSVR Guide Priority to weight it per step. With a "
+                   "sun in the planner it also renders moving sunlight and shadows, and writes the prompt lines that ask "
+                   "MiniMax H3 reference-to-video to follow that light.")
 
-    def run(self, plan, style, ground, light_azimuth, light_elevation, ambient, ground_color, sky_color):
+    def run(self, plan, style, ground, light_azimuth, light_elevation, ambient, ground_color, sky_color,
+            planner_sun=True, shadow_samples=8, video_number=1, picture_number=0):
         import comfy.utils
         from .csvr import render_guides
+        from .planner_light import has_sun, prompt
         W, H = int(plan.get("width", 832)), int(plan.get("height", 480))
         pbar = comfy.utils.ProgressBar(int(plan.get("frames", 85)))
         frames, depth, mask = render_guides(plan, W, H, style, ground, light_azimuth, light_elevation, ambient,
-                                            ground_color, sky_color, progress=lambda i, n: pbar.update_absolute(i, n))
+                                            ground_color, sky_color, progress=lambda i, n: pbar.update_absolute(i, n),
+                                            use_sun=planner_sun, shadow_samples=shadow_samples)
         fin = torch.isfinite(depth)
         inv = torch.where(fin, 1.0 / depth.clamp(min=1e-3), torch.zeros_like(depth))
         inv = inv / inv.amax(dim=(1, 2), keepdim=True).clamp(min=1e-6)
         print(f"[CSVR] guide {style}: {frames.shape[0]} frames {W}x{H}")
-        return (frames, inv.unsqueeze(-1).expand(-1, -1, -1, 3).contiguous(), mask)
+        return (frames, inv.unsqueeze(-1).expand(-1, -1, -1, 3).contiguous(), mask,
+                prompt(plan, video_number, picture_number) if planner_sun and has_sun(plan) else "")
 
 
 class CSVRGuidePriority:
@@ -8281,6 +8292,7 @@ class BudgetCache:
             "calibration_runs": ("INT", {"default": 1, "min": 1, "max": 16, "tooltip": "Uncached runs to record before caching starts. 1 is enough to begin; more prompts give a steadier plan."}),
             "calibrate_again": ("BOOLEAN", {"default": False, "tooltip": "Ignore the saved profile and record a new one in the next run. Turn it off again afterwards."}),
             "log_tag": _log_tag_input(),
+            "max_consecutive": ("INT", {"default": 0, "min": 0, "max": 20, "tooltip": "Skip cap: the most steps in a row that may be skipped. When the planner wants more, one full step is run in between, which can add steps to the budget (the console says how many). Lower = steadier, slower. 0 = no cap."}),
         }}
 
     RETURN_TYPES = ("MODEL",)
@@ -8288,11 +8300,12 @@ class BudgetCache:
     CATEGORY = "ZLD/model_patches"
     DESCRIPTION = ("Skips sampling steps on an exact budget. PRICE (arXiv 2612.33015) decides which steps to skip while sampling, and HoltSeer "
                    "(arXiv 2612.34558) forecasts their output. The first run on a new schedule is uncached and doubles as the calibration; "
-                   "every later run uses exactly full_steps model steps.")
+                   "every later run uses exactly full_steps model steps, plus any that max_consecutive adds.")
 
-    def patch(self, model, full_steps, planner, reuse, profile="auto", calibration_runs=1, calibrate_again=False, log_tag=""):
+    def patch(self, model, full_steps, planner, reuse, profile="auto", calibration_runs=1, calibrate_again=False, log_tag="", max_consecutive=0):
         from .plan_cache import apply_plan_cache
-        return (apply_plan_cache(model, planner, full_steps, reuse, profile, calibration_runs, calibrate_again, log_tag, "BudgetCache"),)
+        return (apply_plan_cache(model, planner, full_steps, reuse, profile, calibration_runs, calibrate_again, log_tag, "BudgetCache",
+                                 max_consecutive=max_consecutive),)
 
 
 NODE_CLASS_MAPPINGS["BudgetCache"] = BudgetCache
@@ -8949,3 +8962,2005 @@ class SPADESparseAttention:
 
 NODE_CLASS_MAPPINGS["SPADESparseAttention"] = SPADESparseAttention
 NODE_DISPLAY_NAME_MAPPINGS["SPADESparseAttention"] = "SPADE Sparse Attention"
+
+
+# :: Sparse attention, round three: spatial cells with paired stand-ins (TES), a measured budget per head (Astra) ::::::
+def _sparse_common(log=True):
+    return {
+        "probe_every": ("INT", {"default": 0, "min": 0, "max": 100000, "tooltip": "Every n-th sparse call, measure the error on 256 tokens and print it at the end of the run. 0 = off."}),
+        "log_tag": _log_tag_input(),
+        "timing": ("BOOLEAN", {"default": False, "tooltip": "Measure the time spent in attention."}),
+        "chunk_mb": ("INT", {"default": 1024, "min": 16, "max": 65536, "tooltip": "Memory per chunk of queries. Larger is faster until the card is full."}),
+    }
+
+
+class TESSparseAttention:
+    @classmethod
+    def INPUT_TYPES(cls):
+        return {"required": {
+            "model": ("MODEL", {"tooltip": "Video models with long token sequences: Wan, MiniMax H3, LTX-2, large images."}),
+            "density": ("FLOAT", {"default": 0.2, "min": 0.01, "max": 1.0, "step": 0.01, "tooltip": "Share of the video tokens every group of queries reads exactly. The rest is read through two stand-ins per cell. Paper: 0.2 on Wan 2.1 and MiniMax H3. Lower is faster and less faithful."}),
+            "dense_first_percent": ("FLOAT", {"default": 0.18, "min": 0.0, "max": 1.0, "step": 0.01, "tooltip": "Steps at the start that run in full. Paper: the first 9 of 50."}),
+            "dense_layers": ("STRING", {"default": "0", "tooltip": "Layers that always run in full, e.g. 0 or 0,1,38-39. Paper: the first one."}),
+            "refresh_every": ("INT", {"default": 0, "min": 0, "max": 1000, "tooltip": "Steps the chosen tokens are kept before they are picked again. 0 = 40% of the sparse steps, close to the paper. 1 = pick on every step: slower, closer to full attention."}),
+            "head_budget": ("BOOLEAN", {"default": False, "tooltip": "Measure on the last full step how much each head gains from exact tokens and spread the same total accordingly (the Astra-Attn idea). Needs dense_first_percent above 0. Not in the TES paper."}),
+            "min_tokens": ("INT", {"default": 4096, "min": 16, "max": 1 << 22, "tooltip": "Shorter sequences run in full."}),
+        }, "optional": {
+            "stand_ins": (["pairs", "means"], {"default": "pairs", "tooltip": "pairs = two tokens per cell that follow what the query prefers (the paper). means = one average per cell, for comparison."}),
+            "candidates": ("FLOAT", {"default": 3.0, "min": 1.0, "max": 16.0, "step": 0.5, "tooltip": "How many times more tokens are looked at one by one than are kept. Paper: 3. 1 = no second look, faster and clearly worse in the paper."}),
+            "group": ("INT", {"default": 128, "min": 16, "max": 1024, "step": 16, "tooltip": "Queries that share one choice of tokens. Paper: 128."}),
+            "cell": ("STRING", {"default": "auto", "tooltip": "Size of a cell as frames x height x width in tokens. auto = 2x4x8, and 1x8x8 on MiniMax H3 and images."}),
+            "index_gb": ("FLOAT", {"default": 8.0, "min": 0.0, "max": 512.0, "step": 0.5, "tooltip": "System memory for remembered choices. Layers that don't fit pick again on every step."}),
+            **_sparse_common(),
+        }}
+
+    RETURN_TYPES = ("MODEL",)
+    FUNCTION = "patch"
+    CATEGORY = "ZLD/model_patches"
+    DESCRIPTION = ("TES sparse attention (arXiv 2612.39026): groups of neighbouring queries read the most useful fifth of the video tokens exactly and everything else "
+                   "through two stand-in tokens per small space-time cell. The choice is kept for several steps. No training.")
+
+    def patch(self, model, density, dense_first_percent, dense_layers, refresh_every, head_budget, min_tokens, stand_ins="pairs",
+              candidates=3.0, group=128, cell="auto", index_gb=8.0, probe_every=0, log_tag="", timing=False, chunk_mb=1024):
+        from .tes_attn import patch_tes
+        return (patch_tes(model, density=density, dense_first=dense_first_percent, dense_layers=dense_layers, refresh_every=refresh_every,
+                          head_budget=head_budget, min_tokens=min_tokens, stand_ins=stand_ins, candidates=candidates, group=group, cell=cell,
+                          index_gb=index_gb, probe_every=probe_every, log_tag=log_tag, timing=timing, chunk_mb=chunk_mb)[0],)
+
+
+class AstraSparseAttention:
+    @classmethod
+    def INPUT_TYPES(cls):
+        return {"required": {
+            "model": ("MODEL", {"tooltip": "Video models with long token sequences: Wan, MiniMax H3, LTX-2, large images."}),
+            "sparsity": ("FLOAT", {"default": 0.85, "min": 0.0, "max": 0.99, "step": 0.01, "tooltip": "Share of the video's token pairs that are not computed exactly, averaged over all heads. Paper: 0.85 to 0.9."}),
+            "dense_first_percent": ("FLOAT", {"default": 0.2, "min": 0.0, "max": 1.0, "step": 0.01, "tooltip": "Steps at the start that run in full. The last of them is also the step the heads are measured on; at 0 nothing is measured and every head gets the same share. Paper: 0.2."}),
+            "dense_layers": ("STRING", {"default": "0", "tooltip": "Layers that always run in full, e.g. 0 or 0,1,38-39. Paper: the first one."}),
+            "tiles": ("BOOLEAN", {"default": True, "tooltip": "Cut blocks from 4 x 4 x 4 space-time tiles instead of runs along a row, as the paper's analysis does."}),
+            "backend": (["auto", "reference", "flex"], {"default": "auto", "tooltip": "flex = torch FlexAttention, the path that can be faster. reference = correct everywhere but usually slower than full attention. auto = flex on CUDA, reference elsewhere."}),
+            "min_tokens": ("INT", {"default": 4096, "min": 16, "max": 1 << 22, "tooltip": "Shorter sequences run in full."}),
+        }, "optional": {
+            "routing": ("BOOLEAN", {"default": True, "tooltip": "Prefer blocks whose average would be wrong (their keys spread along the query), not only blocks with much attention. Off = attention only."}),
+            "block": ("INT", {"default": 64, "min": 16, "max": 1024, "step": 16, "tooltip": "Tokens per block. Paper: 64."}),
+            **_sparse_common(),
+        }}
+
+    RETURN_TYPES = ("MODEL",)
+    FUNCTION = "patch"
+    CATEGORY = "ZLD/model_patches"
+    DESCRIPTION = ("Astra sparse attention (arXiv 2612.40216): measures on this very run how many exact blocks each attention head needs, then spends one budget "
+                   "where it removes the most error. No training and no saved calibration.")
+
+    def patch(self, model, sparsity, dense_first_percent, dense_layers, tiles, backend, min_tokens, routing=True, block=64,
+              probe_every=0, log_tag="", timing=False, chunk_mb=1024):
+        from .astra_attn import patch_astra
+        return (patch_astra(model, sparsity=sparsity, dense_first=dense_first_percent, dense_layers=dense_layers, tiles=tiles, backend=backend,
+                            min_tokens=min_tokens, routing=routing, block=block, probe_every=probe_every, log_tag=log_tag, timing=timing,
+                            chunk_mb=chunk_mb)[0],)
+
+
+NODE_CLASS_MAPPINGS.update({"TESSparseAttention": TESSparseAttention, "AstraSparseAttention": AstraSparseAttention})
+NODE_DISPLAY_NAME_MAPPINGS.update({"TESSparseAttention": "TES Sparse Attention", "AstraSparseAttention": "Astra Sparse Attention (Head Budget)"})
+
+
+# :: Few-step sampling: structured kicks, driver swap, velocity-variation steps, ENCORE, memory anchor :::::::::::::::::::
+class FastDriverSampler:
+    @classmethod
+    def INPUT_TYPES(cls):
+        from .fast_driver import BACKBONES, DRIVERS, MODES
+        return {"required": {
+            "mode": (list(MODES), {"default": MODES[0], "tooltip": "kick (FDS): a deterministic sampler with small structured kicks in the middle of the run. SDE: noise on every step, for flow models. SDE + pair correction: the same, with one extra model call at the start that fixes the washed-out look of SDE steps on distilled or rectified flow models."}),
+            "backbone": (list(BACKBONES), {"default": BACKBONES[0], "tooltip": "The deterministic step under the kicks. Not used by the SDE modes."}),
+            "driver": (list(DRIVERS), {"default": DRIVERS[0], "tooltip": "Where the kicks come from. The paper shuffles draws from the Lorenz attractor, which never throws outliers. Gaussian is the usual noise, for comparison."}),
+            "cap": ("FLOAT", {"default": 0.06, "min": 0.0, "max": 0.5, "step": 0.005, "tooltip": "Largest kick as a share of the latent's own size; falls to half of this over the window. Paper: 0.02 to 0.09. 0 = plain backbone."}),
+            "window_start": ("FLOAT", {"default": 0.3, "min": 0.0, "max": 1.0, "step": 0.01, "tooltip": "Share of the steps after which kicks begin. Paper: 0.3."}),
+            "window_end": ("FLOAT", {"default": 0.7, "min": 0.0, "max": 1.0, "step": 0.01, "tooltip": "Share of the steps after which kicks stop. Paper: 0.7."}),
+        }, "optional": {
+            "strength": ("FLOAT", {"default": 0.3, "min": 0.0, "max": 5.0, "step": 0.01, "tooltip": "Size of the kick before the cap (tau in the paper, 0.3). It also shrinks with the noise level."}),
+            "eta": ("FLOAT", {"default": 1.0, "min": 0.0, "max": 2.0, "step": 0.05, "tooltip": "SDE modes: how much noise is put back per step. 0 = deterministic."}),
+            "driver_seed": ("INT", {"default": 0, "min": 0, "max": 0xffffffffffffffff, "tooltip": "0 = follow the seed of the run."}),
+            "log_tag": _log_tag_input(),
+        }}
+
+    RETURN_TYPES = ("SAMPLER",)
+    FUNCTION = "get"
+    CATEGORY = "ZLD/sampling/solvers"
+    DESCRIPTION = ("Fast-Driver Sampling (arXiv 2612.41046): small bounded kicks in the middle of a short run bring back detail that few-step deterministic "
+                   "sampling loses. No extra model calls. Also has SDE steps with the pair correction for distilled flow models (PAIRADD, arXiv 2612.40989).")
+
+    def get(self, mode, backbone, driver, cap, window_start, window_end, strength=0.3, eta=1.0, driver_seed=0, log_tag=""):
+        from .fast_driver import make_sampler
+        return (make_sampler(mode, backbone, driver, cap, strength, window_start, window_end, eta, driver_seed, log_tag),)
+
+
+class StructuredNoiseDriver:
+    @classmethod
+    def INPUT_TYPES(cls):
+        from .fast_driver import DRIVERS
+        return {"required": {
+            "sampler": ("SAMPLER", {"tooltip": "A sampler that adds noise while it runs: euler_ancestral, dpmpp_2s_ancestral, dpmpp_sde, dpmpp_2m_sde, dpmpp_3m_sde, lcm, ..."}),
+            "driver": (list(DRIVERS), {"default": DRIVERS[0], "tooltip": "What the sampler draws its noise from. Lorenz draws are bounded: no outliers. Gaussian leaves the statistics as they were."}),
+        }, "optional": {
+            "driver_seed": ("INT", {"default": 0, "min": 0, "max": 0xffffffffffffffff, "tooltip": "0 = follow the seed of the run."}),
+        }}
+
+    RETURN_TYPES = ("SAMPLER",)
+    FUNCTION = "get"
+    CATEGORY = "ZLD/sampling/samplers"
+    DESCRIPTION = ("Swaps the noise that an ancestral or SDE sampler adds on each step for bounded, structured draws from the Lorenz attractor (the driver of "
+                   "Fast-Driver Sampling, arXiv 2612.41046). Deterministic samplers add no noise and stay as they are.")
+
+    def get(self, sampler, driver, driver_seed=0):
+        from .fast_driver import drive
+        return (drive(sampler, driver, driver_seed),)
+
+
+class VelocityVariationProbe:
+    @classmethod
+    def INPUT_TYPES(cls):
+        return {"required": {
+            "profile": ("STRING", {"default": "my_model", "tooltip": "Name to save under (output/zld_velocity). Use one name per model and resolution."}),
+            "start_over": ("BOOLEAN", {"default": False, "tooltip": "Off: this run is averaged with the ones already saved. On: earlier runs are dropped."}),
+        }}
+
+    RETURN_TYPES = ("SAMPLER",)
+    FUNCTION = "get"
+    CATEGORY = "ZLD/sampling/solvers"
+    DESCRIPTION = ("An Euler sampler that records how fast the model's velocity changes along the run. Do one run with 30 to 100 steps, then let Velocity "
+                   "Variation Scheduler place the steps of your short runs. The picture it makes is a normal Euler result.")
+
+    def get(self, profile, start_over):
+        from .velocity_variation import make_probe
+        return (make_probe(profile, start_over),)
+
+
+class VelocityVariationScheduler:
+    @classmethod
+    def INPUT_TYPES(cls):
+        return {"required": {
+            "profile": ("STRING", {"default": "my_model", "tooltip": "The name given to Velocity Variation Probe."}),
+            "steps": ("INT", {"tooltip": "Number of steps in the short run.", "default": 8, "min": 1, "max": 1000}),
+            "alpha": ("FLOAT", {"default": 0.5, "min": 0.0, "max": 2.0, "step": 0.05, "tooltip": "How strongly steps gather where the velocity changes fast. 0.5 = the value that balances Euler's error. 0 = evenly spaced sigmas."}),
+        }, "optional": {
+            "start_sigma": ("FLOAT", {"default": 0.0, "min": 0.0, "max": 1000.0, "step": 0.01, "tooltip": "0 = where the recorded run started. Lower it for image to image."}),
+            "end_sigma": ("FLOAT", {"default": 0.0, "min": 0.0, "max": 1000.0, "step": 0.01, "tooltip": "0 = finish the picture."}),
+            "after": ("*", {"tooltip": "Optional: connect anything from the probe's run (its latent, say) so that it runs first."}),
+        }}
+
+    RETURN_TYPES = ("SIGMAS", "IMAGE")
+    RETURN_NAMES = ("sigmas", "plot")
+    FUNCTION = "get"
+    CATEGORY = "ZLD/sampling"
+    DESCRIPTION = ("Places the steps of a short run where the model's velocity changes fastest, from a profile saved by Velocity Variation Probe. "
+                   "For flow-matching models with first-order samplers.")
+
+    @classmethod
+    def VALIDATE_INPUTS(cls, input_types):
+        return True
+
+    @classmethod
+    def IS_CHANGED(cls, profile, **kw):
+        import os
+        from .velocity_variation import _safe, folder
+        p = os.path.join(folder(), _safe(profile) + ".json")
+        return os.path.getmtime(p) if os.path.exists(p) else 0.0
+
+    def get(self, profile, steps, alpha, start_sigma=0.0, end_sigma=0.0, after=None):
+        from .velocity_variation import load, plot, schedule
+        p = load(profile)
+        s = schedule(p, steps, alpha, start_sigma or None, end_sigma)
+        return (s, plot(p, s))
+
+
+class ENCORECalibrate:
+    @classmethod
+    def INPUT_TYPES(cls):
+        return {"required": {
+            "guider": ("GUIDER", {"tooltip": "The guider of your normal run."}),
+            "sampler": ("SAMPLER", {"tooltip": "The sampler of your normal run. The correction only fits the sampler and step count it was measured with."}),
+            "sigmas": ("SIGMAS", {"tooltip": "The short schedule you want to improve."}),
+            "target_sigmas": ("SIGMAS", {"tooltip": "The same schedule type with many steps. The paper uses 64."}),
+            "latent": ("LATENT", {"tooltip": "Empty latent of the size you use."}),
+            "name": ("STRING", {"default": "my_model_8_steps", "tooltip": "Name to save under (output/zld_encore)."}),
+            "pairs": ("INT", {"default": 2, "min": 1, "max": 256, "tooltip": "How many seeds to run, each once short and once long. More is steadier. Run it with several prompts and start_over off to cover more ground."}),
+            "seed": ("INT", {"default": 0, "min": 0, "max": 0xffffffffffffffff, "control_after_generate": True}),
+            "start_over": ("BOOLEAN", {"default": True, "tooltip": "On: forget earlier pairs with this name. Off: add to them."}),
+        }, "optional": {
+            "vae": ("VAE", {"tooltip": "With clip_vision: compare decoded pictures instead of latent statistics, closer to the paper."}),
+            "clip_vision": ("CLIP_VISION", {"tooltip": "With a VAE: compare the runs by CLIP vision features of the decoded frames, closer to the paper, instead of latent statistics."}),
+        }}
+
+    RETURN_TYPES = ("STRING", "STRING")
+    RETURN_NAMES = ("name", "report")
+    FUNCTION = "run"
+    OUTPUT_NODE = True
+    CATEGORY = "ZLD/sampling"
+    DESCRIPTION = ("Measures what a short run is missing compared with a long one from the same noise, for ENCORE Sampler. Done once per model, sampler and step "
+                   "count; costs a few full runs.")
+
+    def run(self, guider, sampler, sigmas, target_sigmas, latent, name, pairs, seed, start_over, vae=None, clip_vision=None):
+        from .encore import calibrate
+        rep = calibrate(guider, sampler, sigmas, target_sigmas, latent, name, pairs, seed, start_over, vae, clip_vision)
+        return {"ui": {"text": [rep]}, "result": (name, rep)}
+
+
+class ENCORESampler:
+    @classmethod
+    def INPUT_TYPES(cls):
+        return {"required": {
+            "sampler": ("SAMPLER", {"tooltip": "The same sampler that was calibrated."}),
+            "name": ("STRING", {"default": "my_model_8_steps", "tooltip": "The calibration to use. Connect ENCORE Calibrate's name output, or type a saved name."}),
+            "strength": ("FLOAT", {"default": 1.0, "min": 0.0, "max": 2.0, "step": 0.05, "tooltip": "1 = the full correction, 0 = off."}),
+        }}
+
+    RETURN_TYPES = ("SAMPLER",)
+    FUNCTION = "get"
+    CATEGORY = "ZLD/sampling/samplers"
+    DESCRIPTION = ("ENCORE: corrects the last latent of a few-step run toward what a many-step run would give, from the run's own clean estimates. No extra model "
+                   "calls. Needs one ENCORE Calibrate run per model, sampler and step count.")
+
+    @classmethod
+    def IS_CHANGED(cls, name="", **kw):
+        import os
+        from .encore import folder
+        p = os.path.join(folder(name), "encore.json") if name else ""
+        return os.path.getmtime(p) if p and os.path.exists(p) else 0.0
+
+    def get(self, sampler, name, strength):
+        from .encore import Encore, load
+        r = load(name)
+        return (Encore(sampler, r["gamma"], r["a"], strength, r["steps"], name),)
+
+
+class MemoryAnchorCanvas:
+    @classmethod
+    def INPUT_TYPES(cls):
+        return {"required": {
+            "sampler": ("SAMPLER",),
+            "canvas": ("LATENT", {"tooltip": "Earlier pictures of the place, moved into the new camera view and encoded with this model's VAE. From Box World Surface Memory, SurfShot Reproject or World Memory Panorama."}),
+            "strength": ("FLOAT", {"default": 1.0, "min": 0.0, "max": 1.0, "step": 0.05, "tooltip": "How much of the canvas replaces the latent on the first step. The paper does not state its value."}),
+            "until_sigma": ("FLOAT", {"default": 0.952, "min": 0.0, "max": 0.999, "step": 0.001, "tooltip": "The canvas fades out down to this noise level and is gone below it. Paper: 0.952. Few-step schedules may have only one step above it; lower it for a firmer hold, at the risk of copying the canvas's mistakes."}),
+        }, "optional": {
+            "coverage": ("MASK", {"tooltip": "Which pixels of the canvas are real (white). Without it the whole canvas is used."}),
+            "min_cover": ("FLOAT", {"default": 0.95, "min": 0.0, "max": 1.0, "step": 0.01, "tooltip": "A latent cell takes part when at least this share of its pixels is covered."}),
+            "fade": ("FLOAT", {"default": 1.0, "min": 0.1, "max": 8.0, "step": 0.1, "tooltip": "Shape of the fade: 1 = straight, higher = drops faster."}),
+            "canvas_noise": (["fresh", "same as run"], {"default": "fresh", "tooltip": "Noise put on the canvas at each step. fresh = new noise (the paper). same as run = the run's own starting noise, steadier with deterministic samplers."}),
+        }}
+
+    RETURN_TYPES = ("SAMPLER",)
+    FUNCTION = "get"
+    CATEGORY = "ZLD/sampling/samplers"
+    DESCRIPTION = ("Memory anchor (MemAnchor, arXiv 2612.40151): on the first, noisiest steps the latent is pulled toward earlier pictures of the same place, so a "
+                   "revisited spot looks like it did before. No training, no extra model calls.")
+
+    def get(self, sampler, canvas, strength, until_sigma, coverage=None, min_cover=0.95, fade=1.0, canvas_noise="fresh"):
+        from .memory_anchor import MemoryAnchor
+        return (MemoryAnchor(sampler, canvas, coverage, strength, until_sigma, fade, min_cover, canvas_noise),)
+
+
+NODE_CLASS_MAPPINGS.update({"FastDriverSampler": FastDriverSampler, "StructuredNoiseDriver": StructuredNoiseDriver,
+                            "VelocityVariationProbe": VelocityVariationProbe, "VelocityVariationScheduler": VelocityVariationScheduler,
+                            "ENCORECalibrate": ENCORECalibrate, "ENCORESampler": ENCORESampler, "MemoryAnchorCanvas": MemoryAnchorCanvas})
+NODE_DISPLAY_NAME_MAPPINGS.update({"FastDriverSampler": "Fast-Driver Sampler", "StructuredNoiseDriver": "Structured Noise Driver",
+                                   "VelocityVariationProbe": "Velocity Variation Probe", "VelocityVariationScheduler": "Velocity Variation Scheduler",
+                                   "ENCORECalibrate": "ENCORE Calibrate", "ENCORESampler": "ENCORE Sampler", "MemoryAnchorCanvas": "Memory Anchor Canvas"})
+
+
+# :: Box world memory and camera positions: surface memory (WorldGPT), WorldVerse scene export, pose ranks ::::::::::::::::
+class BoxWorldSurfaceMemory:
+    @classmethod
+    def INPUT_TYPES(cls):
+        from .surface_memory import PICK
+        return {"required": {
+            "images": ("IMAGE", {"tooltip": "The clip you already have, all frames."}),
+            "history_plan": ("BOX_PLAN", {"tooltip": "The box world and camera path that clip was made from."}),
+            "next_plan": ("BOX_PLAN", {"tooltip": "The same box world with the next camera path. Boxes are matched by their name, so moved boxes keep their look."}),
+            "pick": (list(PICK), {"default": PICK[0], "tooltip": "earliest = the first frame that showed a surface decides its look for good, so errors don't pile up. best view = the frame that showed it largest and most head-on."}),
+            "fill": (["box render", "smooth", "grey"], {"default": "box render", "tooltip": "What goes where nothing is remembered. box render = plain white boxes (the paper). smooth = a soft continuation, kinder to the VAE at the edges. grey = flat."}),
+        }, "optional": {
+            "earlier_canvas": ("IMAGE", {"tooltip": "Canvas of another Surface Memory node, made from an even earlier clip for the same next plan. It wins where it covers."}),
+            "earlier_coverage": ("MASK", {"tooltip": "The coverage that belongs to earlier_canvas."}),
+            "depth_tolerance": ("FLOAT", {"default": 0.02, "min": 0.0, "max": 0.5, "step": 0.005, "tooltip": "How far apart the two views may place a point and still call it the same one, as a share of its distance."}),
+            "max_angle": ("FLOAT", {"default": 80.0, "min": 10.0, "max": 90.0, "step": 1.0, "tooltip": "Surfaces seen more sideways than this are not remembered: there is too little picture on them."}),
+            "max_views": ("INT", {"default": 24, "min": 1, "max": 1000, "tooltip": "Frames of the clip that are searched, evenly spaced. More is slower and covers more."}),
+            "ground": ("BOOLEAN", {"default": True, "tooltip": "Remember the ground too."}),
+        }}
+
+    RETURN_TYPES = ("IMAGE", "MASK", "STRING")
+    RETURN_NAMES = ("canvas", "coverage", "report")
+    FUNCTION = "run"
+    CATEGORY = "ZLD/retrieval"
+    DESCRIPTION = ("Appearance memory for box worlds (WorldGPT, arXiv 2612.41293): moves what an earlier clip showed onto the next camera path, surface by "
+                   "surface. Encode the canvas with your video VAE and give it to Memory Anchor Canvas together with the coverage.")
+
+    def run(self, images, history_plan, next_plan, pick, fill, earlier_canvas=None, earlier_coverage=None, depth_tolerance=0.02,
+            max_angle=80.0, max_views=24, ground=True):
+        import comfy.model_management as mm
+        import comfy.utils
+        from .surface_memory import recall
+        W, H = int(next_plan.get("width", 832)), int(next_plan.get("height", 480))
+        bar = comfy.utils.ProgressBar(int(next_plan.get("frames", 85)))
+        c, m, src = recall(images, history_plan, next_plan, W, H, pick, depth_tolerance, max_angle, max_views, ground, fill,
+                           earlier_canvas, earlier_coverage, mm.get_torch_device(), lambda i, n: bar.update_absolute(i, n))
+        per = m.mean((1, 2))
+        used = torch.unique(src[src >= 0]).tolist()
+        rep = (f"{c.shape[0]} frames {W}x{H}: {100 * float(per.mean()):.0f}% remembered on average (first frame {100 * float(per[0]):.0f}%, last "
+               f"{100 * float(per[-1]):.0f}%), taken from {len(used)} frame(s) of the clip")
+        print(f"[ZLD][SurfaceMemory] {rep}")
+        return (c, m, rep)
+
+
+class BoxWorldToWorldVerse:
+    @classmethod
+    def INPUT_TYPES(cls):
+        return {"required": {
+            "plan": ("BOX_PLAN", {"tooltip": "The box world and its camera path. The first camera must be the view of first_frame."}),
+            "first_frame": ("IMAGE", {"tooltip": "A picture of the scene from the plan's first camera, at the plan's size."}),
+            "prompt": ("STRING", {"tooltip": "The scene description, saved with the scene.", "multiline": True, "default": ""}),
+            "name": ("STRING", {"default": "box_world", "tooltip": "Folder name under output/worldverse_scenes. A number is added if it exists."}),
+            "guide": ("BOOLEAN", {"default": True, "tooltip": "Also write the boxes as the 3D guide (colour, depth, opacity). Off = cameras and pictures only."}),
+        }, "optional": {
+            "colors": ("IMAGE", {"tooltip": "Real colours for the guide, one picture per plan frame: the canvas of Box World Surface Memory. Without it the guide shows the plain box colours, which WorldVerse was not trained on."}),
+            "coverage": ("MASK", {"tooltip": "Coverage that belongs to colors. Uncovered pixels are left out of the guide."}),
+            "keep_colors": ("BOOLEAN", {"default": False, "tooltip": "Mark covered pixels as must-keep. WorldVerse's own default is off: imperfect colours are then repaired instead of copied."}),
+            "references": ("IMAGE", {"tooltip": "More pictures of the scene at the plan's size, taken from the plan's camera at reference_frames."}),
+            "reference_frames": ("STRING", {"default": "", "tooltip": "Plan frame of each reference picture, e.g. 40, 80."}),
+            "scale": ("FLOAT", {"default": 5.0, "min": 0.001, "max": 10000.0, "step": 0.1, "tooltip": "Camera positions are divided by this. 5 = WorldVerse's value for scenes in metres."}),
+        }}
+
+    RETURN_TYPES = ("STRING",)
+    RETURN_NAMES = ("scene_folder",)
+    FUNCTION = "run"
+    OUTPUT_NODE = True
+    CATEGORY = "ZLD/utils"
+    DESCRIPTION = ("Writes a box world as a scene folder for Tencent's WorldVerse, which runs in ComfyUI through the Comfyui-WorldVerse-T8 pack. Give the folder "
+                   "path to that pack's scene loader.")
+
+    def run(self, plan, first_frame, prompt, name, guide, colors=None, coverage=None, keep_colors=False, references=None, reference_frames="", scale=5.0):
+        import os
+
+        import folder_paths
+        from .worldverse_bridge import write_scene
+        W, H = int(plan.get("width", 832)), int(plan.get("height", 480))
+        if tuple(first_frame.shape[1:3]) != (H, W):
+            raise ValueError(f"[ZLD][WorldVerse] first_frame is {first_frame.shape[2]}x{first_frame.shape[1]}, the plan is {W}x{H}. Resize the picture or the plan.")
+        fr = [int(v) for v in reference_frames.replace(";", ",").split(",") if v.strip()]
+        if references is not None and len(fr) != references.shape[0]:
+            raise ValueError(f"[ZLD][WorldVerse] {references.shape[0]} references but {len(fr)} reference_frames.")
+        d = write_scene(os.path.join(folder_paths.get_output_directory(), "worldverse_scenes"), name, plan, first_frame[0], prompt, colors, coverage,
+                        references, fr, scale, guide, keep_colors)
+        return {"ui": {"text": [d]}, "result": (d,)}
+
+
+class PoseRankPositions:
+    @classmethod
+    def INPUT_TYPES(cls):
+        return {"required": {
+            "model": ("MODEL", {"tooltip": "Wan family or MiniMax H3."}),
+            "blend": ("FLOAT", {"default": 0.2, "min": 0.0, "max": 1.0, "step": 0.01, "tooltip": "How far each frame's position in time is replaced by where its camera stands. 0 = off. 1 = the paper's trained setting, which an untrained model is not ready for."}),
+            "start_percent": ("FLOAT", {"tooltip": "Where in the run it begins. 0 = from the first step.", "default": 0.0, "min": 0.0, "max": 1.0, "step": 0.01}),
+            "end_percent": ("FLOAT", {"default": 0.4, "min": 0.0, "max": 1.0, "step": 0.01, "tooltip": "Only the early steps, where the layout is decided."}),
+        }, "optional": {
+            "plan": ("BOX_PLAN", {"tooltip": "Camera path from Box World Planner."}),
+            "path": ("SURFSHOT_PATH", {"tooltip": "Or a camera path from SurfShot Camera Path. Needs frames."}),
+            "da3_geometry": ("DA3_GEOMETRY", {"tooltip": "Or measured cameras of a reference video (Depth Anything 3 multi-view, GenMap)."}),
+            "frames": ("INT", {"default": 81, "min": 2, "max": 100000, "tooltip": "Length of the clip in pictures, for path."}),
+            "tolerance": ("FLOAT", {"default": 0.00001, "min": 0.0, "max": 1.0, "step": 0.00001, "round": False, "tooltip": "Poses closer than this count as the same (positions are scaled so that the farthest is 1). Paper: 0.00001. Try 0.02 with measured cameras, which never return to the exact spot."}),
+        }}
+
+    RETURN_TYPES = ("MODEL",)
+    FUNCTION = "patch"
+    CATEGORY = "ZLD/model_patches"
+    DESCRIPTION = ("Experiment after WorldVerse's RankRoPE (arXiv 2612.39578): frames whose cameras stand in the same place get closer positions in time, so a "
+                   "camera that comes back looks back at its first visit. WorldVerse is trained for this; here it is a gentle nudge on an untrained model.")
+
+    def patch(self, model, blend, start_percent, end_percent, plan=None, path=None, da3_geometry=None, frames=81, tolerance=1e-5):
+        from .pose_rank import patch
+        if blend <= 0:
+            return (model,)
+        if plan is not None:
+            from .worldverse_bridge import cameras
+            c2w = torch.from_numpy(cameras(plan, 832, 480)[0])
+        elif path is not None:
+            from .surfshot import resolve_path
+            c2w = resolve_path(int(frames), path)["motion"]
+        elif da3_geometry is not None:
+            from .surfshot import parse_geometry
+            h, w = da3_geometry["depth"].shape[-2:]
+            c2w = torch.linalg.inv(parse_geometry(da3_geometry, h, w)[2])
+        else:
+            raise ValueError("[ZLD][PoseRank] connect a plan, a path or da3_geometry.")
+        return (patch(model, c2w, blend, start_percent, end_percent, tolerance)[0],)
+
+
+NODE_CLASS_MAPPINGS.update({"BoxWorldSurfaceMemory": BoxWorldSurfaceMemory, "BoxWorldToWorldVerse": BoxWorldToWorldVerse, "PoseRankPositions": PoseRankPositions})
+NODE_DISPLAY_NAME_MAPPINGS.update({"BoxWorldSurfaceMemory": "Box World Surface Memory", "BoxWorldToWorldVerse": "Box World to WorldVerse Scene",
+                                   "PoseRankPositions": "Pose Rank Positions"})
+
+
+# :: Anchor Frame Bridge: hold the middle of a clip with a frame from a backwards draft ::::::::::::::::::::::::::::::::::::
+class AnchorFramePick:
+    @classmethod
+    def INPUT_TYPES(cls):
+        from .anchor_frames import MODES
+        return {"required": {
+            "draft": ("IMAGE", {"tooltip": "A quick draft of the clip, in the order it was made. For 'first and last frame' and 'last frame only', make it backwards: last frame as the start, first frame (if any) as the end, prompt told in reverse. It may stop at about a third of the steps; decode the sampler's denoised_output."}),
+            "mode": (list(MODES), {"default": MODES[0], "tooltip": "Which frames you were given. With both ends the anchor is borrowed from the backwards draft, where it is still close to its start (the paper). With one end it is the last steady frame before the draft breaks, with its colours pulled back to the given frame."}),
+            "anchors": ("INT", {"default": 1, "min": 1, "max": 5, "tooltip": "Paper: 1 for clips of about 5 seconds, 2 or 3 for 10 seconds. More ties the motion down."}),
+        }, "optional": {
+            "clip_vision": ("CLIP_VISION", {"tooltip": "Judge frames by CLIP vision features instead of edges and contrast. Closer to the paper's LPIPS measure of what people notice."}),
+            "margin": ("FLOAT", {"default": 0.1, "min": 0.01, "max": 0.45, "step": 0.01, "tooltip": "Share of the clip at each end where no break is looked for. Not in the paper."}),
+            "match_colors": ("BOOLEAN", {"default": True, "tooltip": "One given frame only: pull the anchor's brightness and colours back to it."}),
+            "final_length": ("INT", {"default": 0, "min": 0, "max": 100000, "tooltip": "Length of the final clip if it differs from the draft. 0 = the same."}),
+        }}
+
+    RETURN_TYPES = ("IMAGE", "STRING", "INT", "IMAGE")
+    RETURN_NAMES = ("anchors", "frames", "first_frame_number", "plot")
+    FUNCTION = "run"
+    CATEGORY = "ZLD/conditioning"
+    DESCRIPTION = ("Anchor Frame Bridge (arXiv 2612.38254), step one: finds where a draft falls apart and picks the frame that can hold that spot in the final run. "
+                   "Connect anchors and frames to Anchor Frame Conditioning.")
+
+    def run(self, draft, mode, anchors, clip_vision=None, margin=0.1, match_colors=True, final_length=0):
+        from .anchor_frames import pick, plot
+        a, at, q, marks = pick(draft, mode, anchors, margin, clip_vision, match_colors, final_length)
+        print("[ZLD][AnchorFrames] " + "; ".join(f"break at draft frame {b}, draft frame {s} goes to frame {p}" for p, (s, b) in zip(at, marks)))
+        return (a, ", ".join(map(str, at)), at[0], plot(q, marks))
+
+
+class AnchorFrameConditioning:
+    @classmethod
+    def INPUT_TYPES(cls):
+        return {"required": {
+            "positive": ("CONDITIONING",),
+            "negative": ("CONDITIONING",),
+            "vae": ("VAE", {"tooltip": "The video VAE of the model."}),
+            "latent": ("LATENT", {"tooltip": "The empty video latent. Wan image-to-video and first-last-frame models, MiniMax H3 and LTX-2 are told apart by it."}),
+            "frames": ("STRING", {"default": "", "tooltip": "Frame number of each anchor picture, e.g. 41 or 28, 56. From Anchor Frame Pick. Negative numbers count from the end."}),
+        }, "optional": {
+            "anchors": ("IMAGE", {"tooltip": "The pictures to pin."}),
+            "start_image": ("IMAGE", {"tooltip": "First frame, if the clip has one."}),
+            "end_image": ("IMAGE", {"tooltip": "Last frame, if the clip has one."}),
+            "strength": ("FLOAT", {"default": 1.0, "min": 0.0, "max": 1.0, "step": 0.01, "tooltip": "LTX only: how firmly the pictures are held."}),
+        }}
+
+    RETURN_TYPES = ("CONDITIONING", "CONDITIONING", "LATENT", "STRING")
+    RETURN_NAMES = ("positive", "negative", "latent", "report")
+    FUNCTION = "run"
+    CATEGORY = "ZLD/conditioning"
+    DESCRIPTION = ("Pins pictures at any frame of a video: first, last and in between. Uses each model's own way of doing it (Wan's concat image, the guides of "
+                   "MiniMax H3 and LTX-2). Wan has no such node of its own for frames in the middle.")
+
+    def run(self, positive, negative, vae, latent, frames, anchors=None, start_image=None, end_image=None, strength=1.0):
+        from .anchor_frames import condition
+        p, n, l, at, kind = condition(positive, negative, vae, latent, start_image, end_image, anchors, frames, strength)
+        rep = f"{kind}: anchors at frame " + (", ".join(map(str, at)) or "none")
+        print(f"[ZLD][AnchorFrames] {rep}")
+        return (p, n, l, rep)
+
+
+NODE_CLASS_MAPPINGS.update({"AnchorFramePick": AnchorFramePick, "AnchorFrameConditioning": AnchorFrameConditioning})
+NODE_DISPLAY_NAME_MAPPINGS.update({"AnchorFramePick": "Anchor Frame Pick", "AnchorFrameConditioning": "Anchor Frame Conditioning"})
+
+
+# :: World memory: one panorama for a turning camera (WorldShop), a ledger of the story's world (EverMem) :::::::::::::::::
+def _camera_rotations(n, plan, path, images, fov):
+    """Rotations per picture, camera-to-world, y down, relative to the first; the field of view; where they came from."""
+    from .pano_memory import measure_yaw, rot
+    if plan is not None:
+        from .jit_world import parse_plan, plan_camera
+        p = parse_plan(plan)
+        F_ = int(p["frames"])
+        cams = [plan_camera(p, i * (F_ - 1) / max(1, n - 1)) for i in range(n)]
+        return [rot(c["yaw"] - cams[0]["yaw"], c["pitch"]) for c in cams], float(cams[0]["fov"]), "box world plan"
+    if path is not None:
+        from .surfshot import resolve_path
+        return list(resolve_path(n, path)["motion"][:, :3, :3].float()), fov, "camera path"
+    if images is None:
+        raise ValueError("[ZLD][PanoMemory] connect a plan or a path.")
+    y = measure_yaw(images, fov)
+    return [rot(v) for v in y], fov, f"measured, {y[-1]:+.1f} degrees from first to last frame, widest {max(y) - min(y):.1f}"
+
+
+class WorldMemoryPanorama:
+    @classmethod
+    def INPUT_TYPES(cls):
+        return {"required": {
+            "images": ("IMAGE", {"tooltip": "Frames of a camera that turns without walking far. Things close by smear if it moves."}),
+            "fov": ("FLOAT", {"default": 60.0, "min": 10.0, "max": 150.0, "step": 0.5, "tooltip": "Horizontal field of view of the frames in degrees. A connected plan brings its own."}),
+            "width": ("INT", {"default": 2880, "min": 512, "max": 16384, "step": 32, "tooltip": "Width of the full circle in pixels; only the part that was seen is handed out. Paper: 2880."}),
+        }, "optional": {
+            "plan": ("BOX_PLAN", {"tooltip": "Camera turns from the box world the clip was made from."}),
+            "path": ("SURFSHOT_PATH", {"tooltip": "Or camera turns from SurfShot Camera Path. With neither, the turns are measured in the pictures (left and right only)."}),
+        }}
+
+    RETURN_TYPES = ("IMAGE", "MASK", "PANO_MEMORY", "STRING")
+    RETURN_NAMES = ("panorama", "seen", "memory", "report")
+    FUNCTION = "run"
+    CATEGORY = "ZLD/retrieval"
+    DESCRIPTION = ("Merges everything a turning camera saw into one picture (WorldShop, arXiv 2612.41455). Edit it once with any image model, then World Memory "
+                   "Write-Back puts the change into every frame, so it is still there when the camera comes back.")
+
+    def run(self, images, fov, width, plan=None, path=None):
+        import comfy.model_management as mm
+        from .pano_memory import make
+        Rs, f, how = _camera_rotations(images.shape[0], plan, path, images, fov)
+        p, m, mem = make(images, Rs, f, int(width), mm.get_torch_device())
+        rep = f"{len(Rs)} frames, turns: {how}; panorama part {p.shape[1]}x{p.shape[0]}, {100 * float(m.mean()):.0f}% of it seen"
+        print(f"[ZLD][PanoMemory] {rep}")
+        return (p[None], m[None], mem, rep)
+
+
+class WorldMemoryWriteBack:
+    @classmethod
+    def INPUT_TYPES(cls):
+        return {"required": {
+            "memory": ("PANO_MEMORY", {"tooltip": "From World Memory Panorama."}),
+            "edited": ("IMAGE", {"tooltip": "The panorama after your edit. Another size is fine as long as nothing was cropped."}),
+            "area": (["what changed", "everything seen"], {"default": "what changed", "tooltip": "what changed = only pixels the edit really touched are written back. everything seen = for a new style, weather or time of day."}),
+            "threshold": ("FLOAT", {"default": 0.06, "min": 0.0, "max": 1.0, "step": 0.005, "tooltip": "How different a pixel must be to count as changed. Raise it if the image model shifts the whole picture a little. Not given in the paper."}),
+            "grow": ("INT", {"default": 12, "min": 0, "max": 256, "tooltip": "Widen the changed area by this many panorama pixels, to forgive small misalignment."}),
+            "soften": ("INT", {"default": 8, "min": 0, "max": 256, "tooltip": "Soft edge in panorama pixels."}),
+        }, "optional": {
+            "region": ("MASK", {"tooltip": "Your own mask on the panorama, used instead of the measured change. Best for removals: paint over the whole old object and its shadow."}),
+            "vae": ("VAE", {"tooltip": "With latent: also write the edit into the latent the frames were decoded from."}),
+            "latent": ("LATENT", {"tooltip": "Only latent frames the edit touches are changed, by the difference between the encodings. The rest stays exactly as it was."}),
+        }}
+
+    RETURN_TYPES = ("IMAGE", "MASK", "LATENT", "MASK")
+    RETURN_NAMES = ("images", "changed", "latent", "panorama_mask")
+    FUNCTION = "run"
+    CATEGORY = "ZLD/retrieval"
+    DESCRIPTION = ("Second half of the panorama memory (WorldShop, arXiv 2612.41455): projects one edited panorama back into every frame, and into the latent, so "
+                   "that whatever continues the clip remembers the edit from all sides.")
+
+    def run(self, memory, edited, area, threshold, grow, soften, region=None, vae=None, latent=None):
+        import comfy.model_management as mm
+        from .pano_memory import update_latent, write_back
+        out, a, m = write_back(memory, edited[0], region[0] if region is not None else None, area == "everything seen", threshold, grow, soften, mm.get_torch_device())
+        line = f"[ZLD][PanoMemory] {int((a.amax((1, 2)) > 0.01).sum())} of {len(out)} frames changed"
+        if latent is not None and vae is not None:
+            latent, hit = update_latent(latent, vae, memory["frames"].cpu(), out, a)
+            line += f", {len(hit)} latent frames"
+        elif latent is not None:
+            print("[ZLD][PanoMemory] connect the VAE as well to change the latent; it is passed on as it was.")
+        print(line)
+        return (out, a, latent if latent is not None else {"samples": torch.zeros(1, 4, 8, 8)}, m[None])
+
+
+class WorldMemoryView:
+    @classmethod
+    def INPUT_TYPES(cls):
+        return {"required": {
+            "memory": ("PANO_MEMORY", {"tooltip": "From World Memory Panorama or World Memory Write-Back."}),
+            "width": ("INT", {"default": 832, "min": 64, "max": 8192, "step": 16}),
+            "height": ("INT", {"default": 480, "min": 64, "max": 8192, "step": 16}),
+            "frames": ("INT", {"tooltip": "Number of frames to make.", "default": 81, "min": 1, "max": 100000}),
+        }, "optional": {
+            "plan": ("BOX_PLAN", {"tooltip": "Next camera path. Its first view is taken as the first view of the memory."}),
+            "path": ("SURFSHOT_PATH", {"tooltip": "Or a camera path."}),
+            "start_yaw": ("FLOAT", {"default": 0.0, "min": -360.0, "max": 360.0, "step": 0.5, "tooltip": "Where the new clip starts, in degrees to the right of the memory's first frame."}),
+            "edited": ("IMAGE", {"tooltip": "Use this edited panorama instead of the remembered one."}),
+        }}
+
+    RETURN_TYPES = ("IMAGE", "MASK")
+    RETURN_NAMES = ("canvas", "coverage")
+    FUNCTION = "run"
+    CATEGORY = "ZLD/retrieval"
+    DESCRIPTION = ("Shows the panorama memory along a new camera path, as a canvas with coverage for Memory Anchor Canvas or a guide video.")
+
+    def run(self, memory, width, height, frames, plan=None, path=None, start_yaw=0.0, edited=None):
+        import comfy.model_management as mm
+        from .pano_memory import rot, views
+        Rs, f, _ = _camera_rotations(int(frames), plan, path, None, memory["fov"])
+        e = None
+        if edited is not None:
+            e = edited[0, ..., :3].float()
+            if e.shape[:2] != memory["pano"].shape[:2]:
+                e = torch.nn.functional.interpolate(e.permute(2, 0, 1)[None], size=memory["pano"].shape[:2], mode="bicubic", antialias=True)[0].permute(1, 2, 0)
+        return views(memory, [rot(start_yaw) @ R for R in Rs], int(width), int(height), f, e, mm.get_torch_device())
+
+
+class WorldLedgerAsk:
+    @classmethod
+    def INPUT_TYPES(cls):
+        from .world_ledger import ASK
+        return {"required": {
+            "name": ("STRING", {"default": "my_story", "tooltip": "The story's ledger, a folder under output/zld_ledger. A new name starts an empty one."}),
+            "task": (list(ASK), {"default": ASK[0], "tooltip": "plan the next clip: before generating. record a clip: after generating, with the clip connected. record a side clip: the same for the off-screen clip."}),
+            "event": ("STRING", {"multiline": True, "default": "", "tooltip": "Planning: what happens next. Recording: what the clip was meant to show."}),
+            "version": ("INT", {"default": -1, "min": -1, "max": 100000, "tooltip": "-1 = the newest state. Another number goes back to the world after that clip; recording then overwrites what followed."}),
+        }, "optional": {
+            "clip": ("IMAGE", {"tooltip": "The generated clip, for the two record tasks."}),
+            "frames_to_show": ("INT", {"default": 6, "min": 1, "max": 32, "tooltip": "Frames handed to the vision model, evenly spaced."}),
+        }}
+
+    RETURN_TYPES = ("STRING", "IMAGE", "WORLD_LEDGER", "STRING")
+    RETURN_NAMES = ("prompt", "frames", "ledger", "contents")
+    FUNCTION = "run"
+    CATEGORY = "ZLD/retrieval"
+    DESCRIPTION = ("World Ledger (after EverMem, arXiv 2612.37775): keeps what is where in a story, who holds what, and what goes on while nobody looks. This node "
+                   "writes the question for a language or vision model; connect it to ComfyUI's Generate Text node.")
+
+    @classmethod
+    def IS_CHANGED(cls, name="", version=-1, **kw):
+        import os
+        from .world_ledger import folder, versions
+        v = versions(name)
+        k = (v[-1] if v else 0) if version < 0 else version
+        p = os.path.join(folder(name), f"ledger_{k:04d}.json")
+        return f"{k}:{os.path.getmtime(p) if os.path.exists(p) else 0}"
+
+    def run(self, name, task, event, version, clip=None, frames_to_show=6):
+        from .world_ledger import ask, describe, load
+        led = load(name, version)
+        p, pics = ask(led, task, event, clip, frames_to_show)
+        return (p, pics if pics is not None else torch.full((1, 64, 64, 3), 0.5), dict(led, event=event, side=task.endswith("side clip")), describe(led))
+
+
+class WorldLedgerPlan:
+    @classmethod
+    def INPUT_TYPES(cls):
+        return {"required": {
+            "ledger": ("WORLD_LEDGER", {"tooltip": "From World Ledger Ask."}),
+            "reply": ("STRING", {"multiline": True, "default": "", "tooltip": "The language model's answer to 'plan the next clip'."}),
+            "max_pictures": ("INT", {"default": 4, "min": 1, "max": 16, "tooltip": "Most reference pictures to hand on, the most important first."}),
+            "width": ("INT", {"default": 832, "min": 64, "max": 4096, "step": 16, "tooltip": "Size of the reference pictures. They are fitted in, not cropped."}),
+            "height": ("INT", {"default": 480, "min": 64, "max": 4096, "step": 16}),
+        }}
+
+    RETURN_TYPES = ("STRING", "IMAGE", "BOOLEAN", "STRING", "IMAGE", "STRING")
+    RETURN_NAMES = ("prompt", "references", "has_side_clip", "side_prompt", "side_start", "report")
+    FUNCTION = "run"
+    CATEGORY = "ZLD/retrieval"
+    DESCRIPTION = ("Reads the plan for the next clip: the prompt, the reference pictures to go with it (MiniMax H3 Reference to Video, Wan reference models), and, if "
+                   "something goes on out of sight, the prompt and start picture of a short side clip that moves it forward.")
+
+    def run(self, ledger, reply, max_pictures, width, height):
+        from .world_ledger import picture, read_plan, sheet
+        p, pics, sp, side = read_plan(ledger, reply, max_pictures)
+        g = lambda fs: sheet([picture(ledger["name"], f) for f in fs], int(width), int(height))
+        redraw = [f"{i}: {n['redraw']}" for i, n in ledger["nodes"].items() if n.get("redraw")]
+        rep = f"{len(pics)} reference picture(s)" + ("; side clip planned" if sp else "") + ("\npictures to redraw:\n" + "\n".join(redraw) if redraw else "")
+        return (p, g(pics), bool(sp), sp, g(side), rep)
+
+
+class WorldLedgerRecord:
+    @classmethod
+    def INPUT_TYPES(cls):
+        return {"required": {
+            "ledger": ("WORLD_LEDGER", {"tooltip": "From the World Ledger Ask node that asked."}),
+            "reply": ("STRING", {"multiline": True, "default": "", "tooltip": "The vision model's answer to 'record a clip' or 'record a side clip'."}),
+            "clip": ("IMAGE", {"tooltip": "The same clip, all frames. Reference pictures are cut from it."}),
+        }}
+
+    RETURN_TYPES = ("STRING", "STRING")
+    RETURN_NAMES = ("report", "contents")
+    FUNCTION = "run"
+    OUTPUT_NODE = True
+    CATEGORY = "ZLD/retrieval"
+    DESCRIPTION = ("Checks what the vision model saw and stores it as the next version of the ledger. What was not mentioned stays as it was. A side clip can only "
+                   "change what was marked as going on.")
+
+    def run(self, ledger, reply, clip):
+        from .world_ledger import describe, record
+        led = {k: v for k, v in ledger.items() if k not in ("event", "side")}
+        new, rep = record(led, reply, clip, ledger.get("event", ""), ledger.get("side", False))
+        print(f"[ZLD][WorldLedger] {rep}")
+        return {"ui": {"text": [rep]}, "result": (rep, describe(new))}
+
+
+class WorldLedgerPicture:
+    @classmethod
+    def INPUT_TYPES(cls):
+        return {"required": {
+            "name": ("STRING", {"default": "my_story", "tooltip": "The ledger's name, as in World Ledger Ask."}),
+            "entry": ("STRING", {"default": "", "tooltip": "The entry's short name as the ledger lists it, e.g. kitchen."}),
+            "image": ("IMAGE", {"tooltip": "A new reference picture: redrawn by an image model, or your own."}),
+        }, "optional": {
+            "kind": (["thing", "character", "scene"], {"default": "thing", "tooltip": "Used when the entry is new."}),
+            "state": ("STRING", {"multiline": True, "default": "", "tooltip": "Optional: how it is now, in a sentence. Needed for a new entry."}),
+        }}
+
+    RETURN_TYPES = ("STRING",)
+    RETURN_NAMES = ("contents",)
+    FUNCTION = "run"
+    OUTPUT_NODE = True
+    CATEGORY = "ZLD/retrieval"
+    DESCRIPTION = "Gives a ledger entry a new reference picture, or adds an entry by hand, for example the main character before the first clip."
+
+    def run(self, name, entry, image, kind="thing", state=""):
+        from .world_ledger import _id, describe, load, save, save_picture
+        led, i = load(name), _id(entry)
+        if not i:
+            raise ValueError("[ZLD][WorldLedger] give the entry a name.")
+        if i not in led["nodes"] and not state.strip():
+            raise ValueError(f"[ZLD][WorldLedger] '{i}' is not in the ledger yet: describe it in state to add it.")
+        n = led["nodes"].setdefault(i, {"kind": kind, "state": "", "ongoing": "", "pictures": []})
+        if state.strip():
+            n["state"] = " ".join(state.split())[:1000]
+        n["pictures"] = n["pictures"] + [save_picture(name, image[0])]
+        n.pop("redraw", None)
+        led["version"] = max(1, led["version"])
+        save(led)
+        return {"ui": {"text": [describe(led)]}, "result": (describe(led),)}
+
+
+NODE_CLASS_MAPPINGS.update({"WorldMemoryPanorama": WorldMemoryPanorama, "WorldMemoryWriteBack": WorldMemoryWriteBack, "WorldMemoryView": WorldMemoryView,
+                            "WorldLedgerAsk": WorldLedgerAsk, "WorldLedgerPlan": WorldLedgerPlan, "WorldLedgerRecord": WorldLedgerRecord,
+                            "WorldLedgerPicture": WorldLedgerPicture})
+NODE_DISPLAY_NAME_MAPPINGS.update({"WorldMemoryPanorama": "World Memory Panorama", "WorldMemoryWriteBack": "World Memory Write-Back", "WorldMemoryView": "World Memory View",
+                                   "WorldLedgerAsk": "World Ledger Ask", "WorldLedgerPlan": "World Ledger Plan", "WorldLedgerRecord": "World Ledger Record",
+                                   "WorldLedgerPicture": "World Ledger Picture"})
+
+
+# :: Gaussian splats from pictures with depth: fence, build, colours, detail layer, render, photo detail, anchor views :::::::
+def _geometry_cameras(da3_geometry, images, fov=60.0):
+    from .surfshot import parse_geometry
+    im = images[..., :3].float().cpu()
+    H, W = im.shape[1:3]
+    d, K, w2c, sky = parse_geometry(da3_geometry, H, W, fov)
+    if d.shape[0] != im.shape[0]:
+        raise ValueError(f"[ZLD][Splats] {im.shape[0]} pictures but the geometry has {d.shape[0]}. Run Depth Anything 3 (multi-view) or GenMap on the same pictures.")
+    if im.shape[0] > 1 and "extrinsics" not in da3_geometry:
+        print("[ZLD][Splats] the geometry has no cameras (mono mode), so every picture is taken from the same spot. Use multi-view mode for a moving camera.")
+    d = torch.where(torch.isfinite(d) & (d > 0), d, torch.zeros_like(d))
+    if sky is not None:
+        d = torch.where(sky > 0.5, torch.zeros_like(d), d)
+    return im, d, K, w2c
+
+
+class GeometryFence:
+    @classmethod
+    def INPUT_TYPES(cls):
+        return {"required": {
+            "da3_geometry": ("DA3_GEOMETRY", {"tooltip": "Depth from Depth Anything 3 or GenMap."}),
+            "deviations": ("FLOAT", {"default": 2.0, "min": 0.0, "max": 10.0, "step": 0.1, "tooltip": "How far above a picture's typical angle a pixel may lie, in standard deviations. Paper: 2. Lower removes more."}),
+            "fallback_angle": ("FLOAT", {"default": 80.0, "min": 10.0, "max": 90.0, "step": 1.0, "tooltip": "Used when the measured limit is above 90 degrees and means nothing. Paper: 80."}),
+        }, "optional": {
+            "normals": ("IMAGE", {"tooltip": "Normal maps of the same pictures from a normal model, camera space, as usual colours. Pixels where they disagree with the depth are dropped. Without them a smoothed surface is the second opinion."}),
+            "normal_test": ("BOOLEAN", {"default": True, "tooltip": "Also run the second test, normals against depth."}),
+            "images": ("IMAGE", {"tooltip": "The pictures, if their size differs from the depth."}),
+        }}
+
+    RETURN_TYPES = ("DA3_GEOMETRY", "MASK", "STRING")
+    RETURN_NAMES = ("da3_geometry", "keep", "report")
+    FUNCTION = "run"
+    CATEGORY = "ZLD/utils"
+    DESCRIPTION = ("SelfFence (arXiv 2612.38340) for depth maps: removes pixels seen too sideways and pixels whose surface direction is in doubt, with limits "
+                   "measured on every picture. Fewer flying shreds in meshes, splats and reprojections made from the depth.")
+
+    def run(self, da3_geometry, deviations, fallback_angle, normals=None, normal_test=True, images=None):
+        from .splat_fit import fence, smooth_normals
+        from .surfshot import parse_geometry
+        d0 = da3_geometry["depth"].float()
+        H, W = d0.shape[-2:]
+        d, K, _, _ = parse_geometry(da3_geometry, H, W)
+        d = torch.where(torch.isfinite(d) & (d > 0), d, torch.zeros_like(d)).cpu()
+        nm = None
+        if normals is not None:
+            nm = torch.nn.functional.interpolate(normals[..., :3].permute(0, 3, 1, 2).float().cpu(), size=(H, W), mode="area").permute(0, 2, 3, 1) * 2 - 1
+            nm = nm * torch.tensor([1.0, -1.0, -1.0])                      # colours are y up, z toward the viewer
+            if nm.shape[0] != d.shape[0]:
+                raise ValueError(f"[ZLD][GeometryFence] {nm.shape[0]} normal maps for {d.shape[0]} depth maps.")
+        keep, lines = [], []
+        for i in range(d.shape[0]):
+            k = K[i].cpu()
+            n2 = (nm[i] if nm is not None else smooth_normals(d[i], k)) if normal_test else None
+            m, a, b = fence(d[i], k, n2, deviations, fallback_angle)
+            keep.append(m)
+            lines.append(f"picture {i}: {100 * float(m.float().mean()):.0f}% kept, limits {a:.0f} and {b:.0f} degrees")
+        keep = torch.stack(keep)
+        out = dict(da3_geometry)
+        out["depth"] = torch.where(keep.to(d0.device), d0, torch.zeros_like(d0))
+        mask = keep.float()
+        if images is not None and tuple(images.shape[1:3]) != (H, W):
+            mask = torch.nn.functional.interpolate(mask[:, None], size=tuple(images.shape[1:3]), mode="nearest")[:, 0]
+        rep = f"{100 * float(keep.float().mean()):.0f}% of the depth kept\n" + "\n".join(lines[:50])
+        print(f"[ZLD][GeometryFence] {rep.splitlines()[0]}")
+        return (out, mask, rep)
+
+
+class GeometryToSplat:
+    @classmethod
+    def INPUT_TYPES(cls):
+        return {"required": {
+            "images": ("IMAGE",),
+            "da3_geometry": ("DA3_GEOMETRY", {"tooltip": "Depth and cameras of the same pictures: Depth Anything 3 in multi-view mode, or GenMap. Pass it through Geometry Fence first."}),
+            "stride": ("INT", {"default": 2, "min": 1, "max": 32, "tooltip": "One splat for every stride x stride pixels. 1 = finest and heaviest."}),
+            "merge": ("FLOAT", {"default": 1.0, "min": 0.0, "max": 10.0, "step": 0.1, "tooltip": "Where pictures overlap, keep one splat per small cube, the finest. Size of the cube in splat widths. 0 = keep all."}),
+        }, "optional": {
+            "mask": ("MASK", {"tooltip": "Only build splats where this is white (one mask per picture, or one for all)."}),
+            "size": ("FLOAT", {"default": 1.0, "min": 0.1, "max": 5.0, "step": 0.05, "tooltip": "Size of the splats. Larger closes gaps, smaller is sharper."}),
+            "mono_fov": ("FLOAT", {"default": 60.0, "min": 10.0, "max": 150.0, "step": 1.0, "tooltip": "Horizontal field of view if the geometry has no cameras."}),
+        }}
+
+    RETURN_TYPES = ("SPLAT", "STRING")
+    RETURN_NAMES = ("splat", "report")
+    FUNCTION = "run"
+    CATEGORY = "ZLD/utils"
+    DESCRIPTION = ("Turns pictures with depth and cameras into Gaussian splats lying on the surfaces, ready for ComfyUI's splat nodes, Splat Color Solve and Splat "
+                   "Render. No training.")
+
+    def run(self, images, da3_geometry, stride, merge, mask=None, size=1.0, mono_fov=60.0):
+        from .splat_fit import from_geometry, pack
+        im, d, K, w2c = _geometry_cameras(da3_geometry, images, mono_fov)
+        if mask is not None:
+            mask = torch.nn.functional.interpolate(mask[:, None].float().cpu(), size=im.shape[1:3], mode="nearest")[:, 0].expand(im.shape[0], -1, -1)
+        g = from_geometry(im, d, K, w2c, mask, stride, size, merge=merge)
+        rep = f"{len(g['pos'])} splats from {im.shape[0]} picture(s)"
+        print(f"[ZLD][Splats] {rep}")
+        return (pack([g]), rep)
+
+
+class SplatColorSolve:
+    @classmethod
+    def INPUT_TYPES(cls):
+        return {"required": {
+            "splat": ("SPLAT", {"tooltip": "Splats in the space of the geometry's cameras."}),
+            "images": ("IMAGE",),
+            "da3_geometry": ("DA3_GEOMETRY", {"tooltip": "Cameras of the pictures."}),
+            "keep_old_colors": ("FLOAT", {"default": 0.1, "min": 0.0001, "max": 100.0, "step": 0.01, "round": False, "tooltip": "Pull toward the colours the splats have now. Paper: 0.1. Higher is safer with few pictures, lower follows the pictures more closely."}),
+            "view_dependence": ("INT", {"default": 0, "min": 0, "max": 3, "tooltip": "0 = one colour per splat, what most viewers and ComfyUI's Render Splat show. 1 to 3 = colours that change with the viewing angle (paper: 3); shown by Splat Render and by viewers with spherical harmonics. Needs many pictures."}),
+            "steps": ("INT", {"default": 16, "min": 1, "max": 500, "tooltip": "Solver steps. Paper: 16."}),
+        }, "optional": {
+            "mask": ("MASK", {"tooltip": "Only learn from white areas, e.g. without moving people."}),
+            "phases": ("INT", {"default": 1, "min": 1, "max": 256, "tooltip": "More than 1: the pictures are split into this many equal parts in time and each gets its own colours on the same splats, for changing light. The output is then a batch of splats, one per part."}),
+            "blend": (["as in 3DGS", "linear light (Render Splat)"], {"default": "as in 3DGS", "tooltip": "How the viewer mixes splats. as in 3DGS: Splat Render and most viewers. linear light: ComfyUI's own Render Splat; works with view_dependence 0."}),
+            "solve_size": ("INT", {"default": 640, "min": 64, "max": 4096, "step": 16, "tooltip": "Longest side of the pictures while solving. Larger is sharper and needs more memory."}),
+            "mono_fov": ("FLOAT", {"tooltip": "Horizontal field of view if the geometry has no cameras.", "default": 60.0, "min": 10.0, "max": 150.0, "step": 1.0}),
+        }}
+
+    RETURN_TYPES = ("SPLAT", "STRING")
+    RETURN_NAMES = ("splat", "report")
+    FUNCTION = "run"
+    CATEGORY = "ZLD/utils"
+    DESCRIPTION = ("Finds the splat colours that reproduce the pictures best, directly, without a training run (VCSplat's solver, arXiv 2612.38456). Shapes and "
+                   "positions stay as they are.")
+
+    def run(self, splat, images, da3_geometry, keep_old_colors, view_dependence, steps, mask=None, phases=1, blend="as in 3DGS", solve_size=640, mono_fov=60.0):
+        import comfy.model_management as mm
+        from .splat_fit import pack, solve_colors, unpack
+        im, d, K, w2c = _geometry_cameras(da3_geometry, images, mono_fov)
+        lin = blend.startswith("linear")
+        if lin and view_dependence:
+            print("[ZLD][Splats] Render Splat shows one colour per splat, so view_dependence is set to 0.")
+        out, rep = solve_colors(unpack(splat), im, K, w2c, mask.cpu() if mask is not None else None, keep_old_colors, 0 if lin else view_dependence, steps, solve_size, lin,
+                                min(int(phases), im.shape[0]), mm.get_torch_device())
+        rep = "\n".join(rep)
+        print(f"[ZLD][Splats] colours: {rep}")
+        return (pack(out), rep)
+
+
+class SplatDetailLayer:
+    @classmethod
+    def INPUT_TYPES(cls):
+        return {"required": {
+            "splat": ("SPLAT", {"tooltip": "The base splats, best after Splat Color Solve."}),
+            "images": ("IMAGE",),
+            "da3_geometry": ("DA3_GEOMETRY", {"tooltip": "Cameras of the pictures."}),
+            "count": ("INT", {"default": 40000, "min": 100, "max": 2000000, "step": 100, "tooltip": "Splats in the detail layer."}),
+            "edges": ("FLOAT", {"default": 0.0, "min": 0.0, "max": 50.0, "step": 0.5, "tooltip": "Prefer edges in the pictures and use finer splats there (idea from SPAR-GS, which uses 7 with object outlines). 0 = place by error alone (Painter's GS)."}),
+        }, "optional": {
+            "children": ("INT", {"default": 4, "min": 1, "max": 16, "tooltip": "Detail splats that share the place of one base splat."}),
+            "view_dependence": ("INT", {"default": 1, "min": 0, "max": 3, "tooltip": "Lets highlights and reflections move with the camera. Use 0 with few pictures."}),
+            "restraint": ("FLOAT", {"default": 0.1, "min": 0.0001, "max": 100.0, "step": 0.01, "round": False, "tooltip": "Higher keeps the correction small and safer from new angles."}),
+            "mask": ("MASK", {"tooltip": "Pixels to use, from Geometry Fence."}),
+            "solve_size": ("INT", {"default": 960, "min": 64, "max": 4096, "step": 16, "tooltip": "Longest side of the pictures while solving. The layer can't be finer than this."}),
+            "mono_fov": ("FLOAT", {"tooltip": "Horizontal field of view if the geometry has no cameras.", "default": 60.0, "min": 10.0, "max": 150.0, "step": 1.0}),
+        }}
+
+    RETURN_TYPES = ("SPLAT_LAYER", "STRING")
+    RETURN_NAMES = ("detail_layer", "report")
+    FUNCTION = "run"
+    CATEGORY = "ZLD/utils"
+    DESCRIPTION = ("A second layer of splats that adds what the first one misses and takes away what it got wrong (Painter's GS, arXiv 2612.37777). It is drawn "
+                   "separately and added to the picture, so the first layer can't hide it. Solved directly instead of trained. Show it with Splat Render.")
+
+    def run(self, splat, images, da3_geometry, count, edges, children=4, view_dependence=1, restraint=0.1, mask=None, solve_size=960, mono_fov=60.0):
+        import comfy.model_management as mm
+        from .splat_fit import detail_layer, unpack
+        im, d, K, w2c = _geometry_cameras(da3_geometry, images, mono_fov)
+        lay, rep = detail_layer(unpack(splat), im, K, w2c, count, children, edges, 0.6, restraint, view_dependence, 24, solve_size,
+                                mask.cpu() if mask is not None else None, mm.get_torch_device())
+        print(f"[ZLD][Splats] {rep}")
+        return (lay, rep)
+
+
+class SplatRender:
+    @classmethod
+    def INPUT_TYPES(cls):
+        return {"required": {
+            "splat": ("SPLAT", {"tooltip": "The splats to draw."}),
+            "da3_geometry": ("DA3_GEOMETRY", {"tooltip": "Cameras the splats were made with."}),
+            "width": ("INT", {"default": 832, "min": 16, "max": 8192, "step": 16}),
+            "height": ("INT", {"default": 480, "min": 16, "max": 8192, "step": 16}),
+            "background": ("FLOAT", {"default": 0.0, "min": 0.0, "max": 1.0, "step": 0.01, "tooltip": "Grey level where there are no splats."}),
+        }, "optional": {
+            "detail_layer": ("SPLAT_LAYER", {"tooltip": "From Splat Detail Layer."}),
+            "path": ("SURFSHOT_PATH", {"tooltip": "A new camera move starting at the first camera: SurfShot Camera Path or Box World Planner. Without it the pictures' own cameras are used."}),
+            "frames": ("INT", {"default": 81, "min": 1, "max": 100000, "tooltip": "Length of the new move. Not used without a path."}),
+            "mono_fov": ("FLOAT", {"tooltip": "Horizontal field of view if the geometry has no cameras.", "default": 60.0, "min": 10.0, "max": 150.0, "step": 1.0}),
+        }}
+
+    RETURN_TYPES = ("IMAGE", "MASK", "IMAGE", "SPLAT_VIEWS")
+    RETURN_NAMES = ("images", "coverage", "depth", "views")
+    FUNCTION = "run"
+    CATEGORY = "ZLD/utils"
+    DESCRIPTION = ("Renders splats from the cameras of a geometry or along a new move, with an optional detail layer, view-dependent colours and true depth. "
+                   "A batch of splats (phases) is played over the length of the move, blended from one to the next.")
+
+    def run(self, splat, da3_geometry, width, height, background, detail_layer=None, path=None, frames=81, mono_fov=60.0):
+        import comfy.model_management as mm
+        import comfy.utils
+        from .splat_fit import render, unpack
+        from .surfshot import parse_geometry, resolve_path, target_cameras
+        d, K, w2c, _ = parse_geometry(da3_geometry, int(height), int(width), mono_fov)
+        dh, dw = da3_geometry["depth"].shape[-2:]
+        if abs((dw / dh) / (width / height) - 1) > 0.02:                       # another picture shape: show more or less at the sides, don't stretch
+            K = K.clone()
+            K[:, 0, 0] = K[:, 1, 1]
+        if path is not None:
+            T = int(frames)
+            p = resolve_path(T, path)
+            ok = torch.isfinite(d) & (d > 0)
+            w2c, K = target_cameras(w2c[:1].repeat(T, 1, 1), K[:1].repeat(T, 1, 1), dict(p, anchor="first frame"), float(d[ok].median()) if bool(ok.any()) else 1.0)
+        T, B = len(w2c), splat.positions.shape[0]
+        sets = [unpack(splat, i) for i in range(B)]
+        ims, al, dep = [], [], []
+        bar = comfy.utils.ProgressBar(T)
+        for i in range(T):
+            q = min(max((i + 0.5) / T * B - 0.5, 0.0), B - 1.0)
+            a, r = int(q), q - int(q)
+            g = sets[a]
+            if r > 1e-6 and a + 1 < B and len(sets[a + 1]["pos"]) == len(g["pos"]):
+                g = {k: (1 - r) * v + r * sets[a + 1][k] for k, v in g.items()}
+            im, z, c = render(g, K[i], w2c[i], int(width), int(height), background, detail_layer, mm.get_torch_device())
+            ims.append(im.clamp(0, 1).cpu())
+            al.append(c.clamp(0, 1).cpu())
+            dep.append(z.cpu())
+            bar.update(1)
+        ims, al, dep = torch.stack(ims), torch.stack(al), torch.stack(dep)
+        inv = torch.where(dep > 0, 1 / dep.clamp_min(1e-6), torch.zeros_like(dep))
+        inv = inv / inv.max().clamp_min(1e-9)
+        return (ims, al, inv[..., None].expand(-1, -1, -1, 3).contiguous(), {"images": ims, "alpha": al, "depth": dep, "K": K, "w2c": w2c, "sets": sets})
+
+
+class SplatPhotoDetail:
+    @classmethod
+    def INPUT_TYPES(cls):
+        return {"required": {
+            "views": ("SPLAT_VIEWS", {"tooltip": "From Splat Render."}),
+            "photos": ("IMAGE", {"tooltip": "The pictures the splats were made from, at full size."}),
+            "da3_geometry": ("DA3_GEOMETRY", {"tooltip": "Cameras of the photos."}),
+            "nearest": ("INT", {"default": 2, "min": 1, "max": 8, "tooltip": "Photos used per view, closest first. Two are needed to notice that something moved."}),
+            "color_tolerance": ("FLOAT", {"default": 0.1, "min": 0.0, "max": 1.0, "step": 0.01, "tooltip": "How much the photos may differ on a spot and still count as showing the same still thing. Not given in the paper."}),
+            "depth_tolerance": ("FLOAT", {"default": 0.05, "min": 0.0, "max": 1.0, "step": 0.005, "tooltip": "How far apart the surfaces may be, as a share of the distance. Paper: 5% plus one metre, for streets."}),
+            "strength": ("FLOAT", {"tooltip": "How much of the photo detail is mixed in. 0 = none.", "default": 1.0, "min": 0.0, "max": 1.0, "step": 0.05}),
+        }, "optional": {
+            "use_single_photo": ("BOOLEAN", {"default": False, "tooltip": "Also use spots only one photo saw. Sharper, but nothing checks for movement."}),
+            "mono_fov": ("FLOAT", {"tooltip": "Horizontal field of view if the geometry has no cameras.", "default": 60.0, "min": 10.0, "max": 150.0, "step": 1.0}),
+        }}
+
+    RETURN_TYPES = ("IMAGE", "MASK")
+    RETURN_NAMES = ("images", "from_photos")
+    FUNCTION = "run"
+    CATEGORY = "ZLD/utils"
+    DESCRIPTION = ("Puts real photo detail back into rendered splats: the nearest photos are moved into each view and mixed in where they agree with each other and with "
+                   "the splats' depth (GoForward's query-time step, arXiv 2612.38685).")
+
+    def run(self, views, photos, da3_geometry, nearest, color_tolerance, depth_tolerance, strength, use_single_photo=False, mono_fov=60.0):
+        import comfy.model_management as mm
+        import comfy.utils
+        from .splat_fit import photo_detail, render
+        im, _, K, w2c = _geometry_cameras(da3_geometry, photos, mono_fov)
+        dev = mm.get_torch_device()
+        H, W = im.shape[1:3]
+        Dp = torch.stack([render(views["sets"][0], K[i], w2c[i], W, H, device=dev)[1].cpu() for i in range(len(im))])
+        out, ms = [], []
+        bar = comfy.utils.ProgressBar(len(views["images"]))
+        for i in range(len(views["images"])):
+            o, m = photo_detail(views["images"][i], views["depth"][i], views["alpha"][i], views["K"][i], views["w2c"][i], im, Dp, K, w2c, min(nearest, len(im)),
+                                depth_tolerance, color_tolerance, strength, use_single_photo, device=dev)
+            out.append(o.clamp(0, 1))
+            ms.append(m)
+            bar.update(1)
+        ms = torch.stack(ms)
+        print(f"[ZLD][Splats] photo detail on {100 * float(ms.mean()):.0f}% of the picture")
+        return (torch.stack(out), ms)
+
+
+class PickAnchorViews:
+    @classmethod
+    def INPUT_TYPES(cls):
+        return {"required": {
+            "images": ("IMAGE", {"tooltip": "Many views or video frames of one place."}),
+            "count": ("INT", {"default": 0, "min": 0, "max": 1000, "tooltip": "How many to keep. 0 = decide by how different the views are."}),
+            "max_count": ("INT", {"default": 10, "min": 1, "max": 1000, "tooltip": "Upper limit when count is 0. Paper: 10."}),
+        }, "optional": {
+            "clip_vision": ("CLIP_VISION", {"tooltip": "Compare what the views show by CLIP vision features, closer to the paper. Without it, by coarse colour and edges."}),
+            "richness": ("FLOAT", {"default": 0.0, "min": 0.0, "max": 20.0, "step": 0.1, "tooltip": "Views kept per effective view when count is 0. 0 = the paper's value: 2.5 with CLIP vision, 4 without."}),
+        }}
+
+    RETURN_TYPES = ("IMAGE", "STRING", "INT", "STRING")
+    RETURN_NAMES = ("images", "indices", "count", "report")
+    FUNCTION = "run"
+    CATEGORY = "ZLD/utils"
+    DESCRIPTION = ("Keeps the few views that together cover a place (ZPressor++, arXiv 2612.38455): starts with the most typical one, then always adds the one least "
+                   "like those already chosen. For reference pictures, multi-view depth, or any node that slows down with many views.")
+
+    def run(self, images, count, max_count, clip_vision=None, richness=0.0):
+        from .splat_fit import anchor_views, neighbours, similarity
+        S = similarity(images.cpu(), 0.0, clip_vision)
+        a, r = anchor_views(S, count, richness or (2.5 if clip_vision is not None else 4.0), min(2, max_count), max_count)
+        near = neighbours(S, a)
+        o = sorted(a)
+        rep = (f"{len(o)} of {len(S)} views kept; the set is worth about {r:.1f} different views\n" + "\n".join(f"{i}: stands for {', '.join(map(str, sorted(near[i]))) or 'itself'}" for i in o))
+        print(f"[ZLD][AnchorViews] {rep.splitlines()[0]}: {o}")
+        return (images[o], ", ".join(map(str, o)), len(o), rep)
+
+
+NODE_CLASS_MAPPINGS.update({"GeometryFence": GeometryFence, "GeometryToSplat": GeometryToSplat, "SplatColorSolve": SplatColorSolve, "SplatDetailLayer": SplatDetailLayer,
+                            "SplatRender": SplatRender, "SplatPhotoDetail": SplatPhotoDetail, "PickAnchorViews": PickAnchorViews})
+NODE_DISPLAY_NAME_MAPPINGS.update({"GeometryFence": "Geometry Fence", "GeometryToSplat": "Geometry to Splat", "SplatColorSolve": "Splat Color Solve",
+                                   "SplatDetailLayer": "Splat Detail Layer", "SplatRender": "Splat Render", "SplatPhotoDetail": "Splat Photo Detail",
+                                   "PickAnchorViews": "Pick Anchor Views"})
+
+
+# :: Box Joint: doors, lids and drawers for box worlds (joint description from RISE, arXiv 2612.38588)
+class BoxWorldJoint:
+    @classmethod
+    def INPUT_TYPES(cls):
+        from .box_joint import JOINTS
+        return {"required": {
+            "plan": ("BOX_PLAN", {"tooltip": "From Box World Planner. Chain several Box Joint nodes for several doors."}),
+            "box": ("STRING", {"default": "door", "tooltip": "Id of the box that moves, in its closed position."}),
+            "joint": (list(JOINTS), {"default": JOINTS[0], "tooltip": "Where it hinges or which way it slides. Left, right and front are seen from the box's front (-y side, the side facing the planner's default camera)."}),
+            "angle": ("FLOAT", {"default": 90.0, "min": -180.0, "max": 180.0, "step": 1.0, "tooltip": "Hinges: how far it opens, in degrees. Positive opens toward the front or upward, negative the other way."}),
+            "distance": ("FLOAT", {"default": 0.4, "min": -20.0, "max": 20.0, "step": 0.01, "tooltip": "Slides: how far it moves, in metres."}),
+            "start_frame": ("INT", {"default": 0, "min": 0, "max": 100000, "tooltip": "It starts to open here."}),
+            "end_frame": ("INT", {"default": -1, "min": -1, "max": 100000, "tooltip": "It is fully open here. -1 = last frame."}),
+        }, "optional": {
+            "close_start": ("INT", {"default": -1, "min": -1, "max": 100000, "tooltip": "It starts to close again here. -1 = it stays open."}),
+            "close_end": ("INT", {"default": -1, "min": -1, "max": 100000, "tooltip": "It is closed again here. -1 = last frame."}),
+            "attached": ("STRING", {"default": "", "tooltip": "Ids of boxes that move with it, separated by commas: a handle, a sign, things lying in a drawer."}),
+        }}
+
+    RETURN_TYPES = ("BOX_PLAN", "IMAGE", "STRING")
+    RETURN_NAMES = ("plan", "preview", "joint_info")
+    FUNCTION = "bake"
+    CATEGORY = "ZLD/conditioning"
+    DESCRIPTION = ("Opens and closes doors, lids, flaps and drawers in a box world. The box turns about its hinge edge or slides along its axis, and the motion is "
+                   "written into the plan as ordinary keys, so JiT-World, the guide videos, the planner sun's shadows and SurfShot all follow it.")
+
+    def bake(self, plan, box, joint, angle, distance, start_frame, end_frame, close_start=-1, close_end=-1, attached=""):
+        from .box_joint import HINGES, bake
+        from .csvr import render_guides
+        out = bake(plan, box.strip(), joint, angle if joint in HINGES else distance, start_frame, end_frame, close_start, close_end,
+                   tuple(x.strip() for x in attached.split(",") if x.strip()))
+        W, H = int(out.get("width", 832)), int(out.get("height", 480))
+        s = min(1.0, 416.0 / max(W, 1))
+        vid = render_guides(out, max(16, int(W * s)), max(16, int(H * s)), use_sun=True, shadow_samples=1)[0]
+        info = out["joints"][-1]
+        print(f"[BoxJoint] {box}: {info['type']}, {info['range'][1]:g} {info['unit']}, frames {info['frames']}")
+        return (out, vid, _json.dumps(info, indent=1))
+
+
+NODE_CLASS_MAPPINGS.update({"BoxWorldJoint": BoxWorldJoint})
+NODE_DISPLAY_NAME_MAPPINGS.update({"BoxWorldJoint": "Box Joint (Door, Lid, Drawer)"})
+
+
+# :: MAGI-2: sampler bridge, schedule and reference video for the community MAGI-2 loaders
+class MAGI2SamplerBridge:
+    @classmethod
+    def INPUT_TYPES(cls):
+        return {"required": {
+            "sampler": ("SAMPLER", {"tooltip": "Any sampler: ComfyUI's own (KSamplerSelect) or one from this pack. Put this node last, right before the MAGI-2 sampler node's sampler input."}),
+        }, "optional": {
+            "noise": ("NOISE", {"tooltip": "Optional noise node for the picture part, for example Structured Noise Driver or a noise bank. Sound keeps the MAGI-2 node's own noise. It replaces that node's seed for the picture."}),
+        }}
+
+    RETURN_TYPES = ("SAMPLER",)
+    FUNCTION = "build"
+    CATEGORY = "ZLD/sampling/samplers"
+    DESCRIPTION = ("Makes this pack's samplers and noise nodes work with MAGI-2. Connect it to the sampler input of the MAGI2Sampler node from "
+                   "alisson-anjos/MAGI-2-ComfyUI. It tells the sampler which part of the latent is picture and which is sound. Samplers that need a "
+                   "negative prompt stop with a clear message, because MAGI-2 runs without one. The MAGI-2 licence does not allow commercial use of the model or its output without an agreement.")
+
+    def build(self, sampler, noise=None):
+        from .magi2 import Bridge
+        return (Bridge(sampler, noise),)
+
+
+class MAGI2Sigmas:
+    @classmethod
+    def INPUT_TYPES(cls):
+        return {"required": {
+            "steps": ("INT", {"default": 16, "min": 1, "max": 200, "tooltip": "MAGI-2 was released for 16."}),
+            "shift": ("FLOAT", {"default": 7.0, "min": 0.1, "max": 50.0, "step": 0.1, "tooltip": "Picture shift. Official: 7. Higher spends more steps on layout and motion, lower on detail. Set the same video_shift on the MAGI-2 sampler node, which derives the sound schedule from it."}),
+        }}
+
+    RETURN_TYPES = ("SIGMAS",)
+    FUNCTION = "make"
+    CATEGORY = "ZLD/sampling"
+    DESCRIPTION = "MAGI-2's own step schedule as SIGMAS, for the MAGI-2 sampler node's sigmas input or for nodes that reshape a schedule first."
+
+    def make(self, steps, shift):
+        from .magi2 import sigmas
+        return (sigmas(steps, shift),)
+
+
+class MAGI2ReferenceVideo:
+    @classmethod
+    def INPUT_TYPES(cls):
+        return {"required": {
+            "images": ("IMAGE", {"tooltip": "Frames to use as a reference: a box-world guide, a depth video, a draft from another model."}),
+            "fps": ("FLOAT", {"default": 24.0, "min": 1.0, "max": 240.0, "step": 0.01, "tooltip": "Frame rate of these frames. The planner uses 24."}),
+            "reference_number": ("INT", {"default": 1, "min": 1, "max": 70, "tooltip": "This video's place in your list of MAGI-2 references. The prompt calls it ref_N."}),
+        }, "optional": {
+            "prompt": ("STRING", {"forceInput": True, "tooltip": "A prompt written for MiniMax H3, for example light_prompt from Box World Guide Render. <Video N> and <Picture N> become MAGI-2's ref_N names."}),
+            "picture_number": ("INT", {"default": 0, "min": 0, "max": 70, "tooltip": "Place of the reference picture in the same list, for <Picture N> in the prompt. 0 = none."}),
+        }}
+
+    RETURN_TYPES = ("VIDEO", "IMAGE", "STRING", "INT", "INT", "FLOAT", "STRING")
+    RETURN_NAMES = ("video", "frames", "prompt", "width", "height", "seconds", "report")
+    FUNCTION = "make"
+    CATEGORY = "ZLD/conditioning"
+    DESCRIPTION = ("Turns frames into a reference video the way MAGI-2 reads one: 12.5 fps, about 896x512 pixels in area, 2 to 30 seconds. Also gives the "
+                   "MAGI-2 output size closest to the frames' shape and rewrites H3 prompt names, so a box-world shot planned for H3 can go to MAGI-2 as it is.")
+
+    def make(self, images, fps, reference_number, prompt="", picture_number=0):
+        from fractions import Fraction
+        from comfy_api.latest import InputImpl, Types
+        from .magi2 import reference_video, ref_names, REF_FPS
+        x, i = reference_video(images[..., :3], fps)
+        vid = InputImpl.VideoFromComponents(Types.VideoComponents(images=x, audio=None, frame_rate=Fraction(REF_FPS)))
+        rep = f"{i['frames']} frames at 12.5 fps, {i['width']}x{i['height']}; MAGI-2 output {i['output'][0]}x{i['output'][1]}, {i['seconds']} s" + "".join(f"; {n}" for n in i["notes"])
+        print(f"[ZLD][MAGI2] reference {reference_number}: {rep}")
+        return (vid, x, ref_names(prompt or "", reference_number, picture_number), i["output"][0], i["output"][1], i["seconds"], rep)
+
+
+NODE_CLASS_MAPPINGS.update({"MAGI2SamplerBridge": MAGI2SamplerBridge, "MAGI2Sigmas": MAGI2Sigmas, "MAGI2ReferenceVideo": MAGI2ReferenceVideo})
+NODE_DISPLAY_NAME_MAPPINGS.update({"MAGI2SamplerBridge": "MAGI-2 Sampler Bridge", "MAGI2Sigmas": "MAGI-2 Sigmas", "MAGI2ReferenceVideo": "MAGI-2 Reference Video"})
+
+
+# :: ================================================================================================================
+# :: Caches and shared weights
+# :: ================================================================================================================
+
+class DCA2Cache:
+    @classmethod
+    def INPUT_TYPES(cls):
+        return {"required": {
+            "model": ("MODEL", {"tooltip": "Any transformer model with a block list. Flux, Qwen-Image, Krea 2, Wan, LTX-2 and MiniMax H3 keep the output of every attention and feed-forward layer; others keep one residual per block."}),
+            "threshold": ("FLOAT", {"default": 0.1, "min": 0.0, "max": 2.0, "step": 0.01, "tooltip": "How wrong the prediction for the first block may be before a step runs in full. Raise for speed (0.2 is the author's fast setting), lower for a closer match. 0 = every step runs in full."}),
+            "strength": ("FLOAT", {"default": 0.75, "min": 0.0, "max": 2.0, "step": 0.05, "tooltip": "How far kept features are moved ahead along the direction they have been drifting. 0 = plain reuse. Higher follows change better, but overshoots when the direction turns."}),
+            "full_first": ("INT", {"default": 5, "min": 1, "max": 100, "tooltip": "Steps at the start that always run in full. They set the layout, so lower this only on few-step schedules."}),
+            "full_last": ("INT", {"default": 1, "min": 0, "max": 100, "tooltip": "Steps at the end that always run in full. More = cleaner fine detail, slower."}),
+            "store": (["model device", "system RAM"], {"default": "model device", "tooltip": "Where the kept features live. They are large on video models (several GB on MiniMax H3): system RAM saves video memory and costs transfer time."}),
+        }, "optional": {
+            "max_reuse": ("INT", {"default": 0, "min": 0, "max": 20, "tooltip": "Skip cap: the most reused steps in a row. Lower = steadier and slower. 0 = no cap."}),
+            "ridge": ("FLOAT", {"default": 0.3, "min": 0.0, "max": 10.0, "step": 0.05, "tooltip": "Caution of the drift fit. Higher = the correction shrinks towards none on noisy channels."}),
+            "correct_from": ("INT", {"default": 4, "min": 0, "max": 100, "tooltip": "First step (counted from 0) whose features are corrected. Early steps change too fast to extrapolate."}),
+            "full_extra": ("STRING", {"default": "", "tooltip": "Further steps that must run in full, counted from 0, e.g. 12, 20."}),
+            "seed": ("INT", {"default": 0, "min": 0, "max": 0xffffffff, "tooltip": "Which 64 tokens the test looks at."}),
+            "log_tag": _log_tag_input(),
+        }}
+
+    RETURN_TYPES = ("MODEL",)
+    FUNCTION = "patch"
+    CATEGORY = "ZLD/model_patches"
+    DESCRIPTION = ("Direction-corrected adaptive cache (Corrected Cache Reuse). The first block runs on every step and tests whether the kept features "
+                   "still predict it; if so, the other blocks replay their features under this step's own modulation. Kept features are moved ahead "
+                   "along their drift, which plain reuse leaves out.")
+
+    def patch(self, model, threshold, strength, full_first, full_last, store, max_reuse=0, ridge=0.3, correct_from=4, full_extra="", seed=0, log_tag=""):
+        from .dca_cache import apply_dca
+        return (apply_dca(model, threshold=threshold, strength=strength, ridge=ridge, full_first=full_first, full_last=full_last, full_extra=full_extra,
+                          correct_from=correct_from, max_reuse=max_reuse, store=store, seed=seed, log_tag=log_tag),)
+
+
+class CacheAdapterNode:
+    @classmethod
+    def INPUT_TYPES(cls):
+        return {"required": {
+            "model": ("MODEL", {"tooltip": "Any transformer model with a block list."}),
+            "mode": (["learn", "apply"], {"default": "learn", "tooltip": "learn: every picture you queue is a training example; the picture itself uses the cache as it is so far, and the run takes longer than an uncached one. apply: use what was learned, at cache speed."}),
+            "name": ("STRING", {"default": "adapter", "tooltip": "File in output/zld_adapters. An adapter fits one model, one sigma schedule and one interval; learning again with the same name continues."}),
+            "interval": ("INT", {"default": 3, "min": 2, "max": 20, "tooltip": "One full step in every n. Higher = faster, and more for the adapters to repair."}),
+            "first": ("INT", {"default": 3, "min": 1, "max": 100, "tooltip": "Steps at the start that always run in full."}),
+            "last": ("INT", {"default": 1, "min": 0, "max": 100, "tooltip": "Steps at the end that always run in full."}),
+        }, "optional": {
+            "top_k": ("INT", {"default": 4, "min": 1, "max": 100, "tooltip": "How many reused steps get an adapter, the most sensitive ones first. Paper: 4. More = better and longer to learn."}),
+            "width": ("INT", {"default": 0, "min": 0, "max": 8192, "tooltip": "Inner width of an adapter. 0 = the model's own width, as in the paper. Lower (e.g. 512) = smaller file, less memory and a weaker correction."}),
+            "learning_rate": ("FLOAT", {"default": 1e-4, "min": 1e-7, "max": 1e-2, "step": 1e-6, "round": 1e-7, "tooltip": "learn only. Lower it when the printed loss jumps around. The paper used 8e-6 with thousands of examples."}),
+            "updates": ("INT", {"default": 8, "min": 1, "max": 100, "tooltip": "learn only. Training updates per example. More = learns from fewer pictures, with more risk of fitting only those."}),
+            "tokens": ("INT", {"default": 4096, "min": 64, "max": 1 << 20, "tooltip": "learn only. Tokens used per update. Lower = less memory."}),
+            "log_tag": _log_tag_input(),
+        }}
+
+    RETURN_TYPES = ("MODEL",)
+    FUNCTION = "patch"
+    CATEGORY = "ZLD/model_patches"
+    DESCRIPTION = ("CacheAdapter (arXiv 2612.43732): reuses the block stack's last change on skipped steps and corrects it with small learned layers. "
+                   "Learn by generating a few dozen pictures, then switch to apply.")
+
+    def patch(self, model, mode, name, interval, first, last, top_k=4, width=0, learning_rate=1e-4, updates=8, tokens=4096, log_tag=""):
+        from .cache_adapter import apply_cache_adapter
+        return (apply_cache_adapter(model, mode, name, interval, first, last, top_k, width, learning_rate, updates, tokens, log_tag),)
+
+
+class SharedBlocksNode:
+    @classmethod
+    def INPUT_TYPES(cls):
+        return {"required": {
+            "model": ("MODEL", {"tooltip": "A model loaded in fp16, bf16 or fp32. Quantized weights are refused."}),
+            "blocks": ("STRING", {"default": "auto", "tooltip": "Which blocks share weights, e.g. 1-13. They must be of one kind (on Flux, double or single). auto = the longest list without its first and last blocks. A shorter range = closer to the original, less saved."}),
+            "rank": ("INT", {"default": 0, "min": 0, "max": 8192, "tooltip": "Size of each block's own correction. Higher = closer to the original and less saved. 0 = one ninth of the model's width, the ratio of the published model."}),
+        }, "optional": {
+            "save_as": ("STRING", {"default": "", "tooltip": "Name for the computed factors in output/zld_shared_blocks. The first run takes minutes on a large model; later runs load the file. Empty = compute every time."}),
+            "rounds": ("INT", {"default": 4, "min": 1, "max": 50, "tooltip": "How often the shared part and the corrections are fitted in turn. More = a slightly smaller error, longer first run."}),
+        }}
+
+    RETURN_TYPES = ("MODEL", "STRING")
+    RETURN_NAMES = ("model", "report")
+    FUNCTION = "patch"
+    CATEGORY = "ZLD/model_patches"
+    DESCRIPTION = ("Looped Diffusion's weight layout for any model: a run of blocks is stored as one shared set of weights plus a small correction per "
+                   "block. Saves video memory, not time. The report gives the error; blocks that differ a lot don't share well.")
+
+    def patch(self, model, blocks, rank, save_as="", rounds=4):
+        from .shared_blocks import apply_shared_blocks
+        m, text = apply_shared_blocks(model, blocks, rank, save_as, rounds)
+        return {"ui": {"text": [text]}, "result": (m, text)}
+
+
+NODE_CLASS_MAPPINGS.update({"DCA2Cache": DCA2Cache, "CacheAdapter": CacheAdapterNode, "SharedBlocks": SharedBlocksNode})
+NODE_DISPLAY_NAME_MAPPINGS.update({"DCA2Cache": "DCA2 Cache (Corrected Reuse)", "CacheAdapter": "Cache Adapter", "SharedBlocks": "Shared Blocks (Looped Diffusion)"})
+
+
+# :: ================================================================================================================
+# :: Native Anchor, Identity Link, InL, Sampler Check
+# :: ================================================================================================================
+
+class NativeAnchorGuiderNode:
+    @classmethod
+    def INPUT_TYPES(cls):
+        return {"required": {
+            "model": ("MODEL", {"tooltip": "A flow-matching picture or video model without a sound track (Flux, Qwen-Image, Krea 2, Wan, ...). The authors combine this with a position scaling patch such as DyPE; that goes in front."}),
+            "positive": ("CONDITIONING",),
+            "cfg": ("FLOAT", {"default": 3.5, "min": 0.0, "max": 30.0, "step": 0.1, "tooltip": "Guidance of the layout, taken from the pass at the trained size. Use the model's usual value."}),
+            "native_size": ("INT", {"default": 1024, "min": 128, "max": 8192, "step": 16, "tooltip": "The picture size the model was trained at (its square side). The extra passes run near this size. Nothing changes until the picture is at least 1.5 times larger."}),
+            "detail_gain": ("FLOAT", {"default": 3.0, "min": 0.0, "max": 10.0, "step": 0.1, "tooltip": "Extra guidance for the bands finer than the layout, times cfg. Higher = crisper and more contrast, then halos. 1 = the same guidance everywhere."}),
+            "start_percent": _pct(0.0, "Where in the run the anchor begins."),
+            "end_percent": _pct(1.0, "Where it ends; plain cfg is used after it. 0.5 saves time and keeps most of the layout help."),
+        }, "optional": {"negative": ("CONDITIONING", {"tooltip": "Leave empty on guidance-distilled models and set cfg to 1."})}}
+
+    RETURN_TYPES = ("GUIDER",)
+    FUNCTION = "get_guider"
+    CATEGORY = "ZLD/sampling/guiders"
+    DESCRIPTION = ("Resolution-equivariant guidance (REG, arXiv 2612.42348): at sizes above the trained one, the layout comes from a pass on a shrunken latent the model "
+                   "knows how to handle, and only the finer bands from the full-size pass. Fights repeated subjects and washed-out large pictures for "
+                   "4 to 14% more time.")
+
+    def get_guider(self, model, positive, cfg, native_size, detail_gain, start_percent, end_percent, negative=None):
+        from .native_anchor import build
+        return (build(model, positive, negative, cfg, native_size, detail_gain, start_percent, end_percent),)
+
+
+class IdentityLinkBias:
+    @classmethod
+    def INPUT_TYPES(cls):
+        return {"required": {
+            "model": ("MODEL", {"tooltip": "A model that sees its reference picture in the attention: FLUX Kontext, FLUX.2, Klein, Qwen-Image-Edit, Qwen-Image 2.1, Krea 2, Ideogram 4.6, MiniMax H3."}),
+            "strength": ("FLOAT", {"default": 0.0, "min": 0.0, "max": 1.0, "step": 0.001, "round": 0.0001, "tooltip": "How far each face token is moved towards the reference in every layer. 0 = automatic, 1.5 / (blocks x steps), which is about 0.02 for Klein at 4 steps. Higher = more alike, then a pasted look."}),
+            "key_share": ("FLOAT", {"default": 0.8, "min": 0.1, "max": 1.0, "step": 0.05, "tooltip": "Which part of a face token's attention to the reference picks the tokens it is tied to. Lower = only the strongest matches; higher = a wider area of the reference."}),
+            "reference": ("INT", {"default": 1, "min": 1, "max": 16, "tooltip": "Which reference picture holds the face, in the order they were added."}),
+        }, "optional": {
+            "face_landmarks": ("FACE_LANDMARKS", {"tooltip": "From ComfyUI's MediaPipe Face Landmarker, run on the reference picture at the shape it is encoded in."}),
+            "keypoint_masks": ("MASK", {"tooltip": "Instead of landmarks: a batch of masks on the reference picture, one per feature (left eye, right eye, nose, mouth). Also works for animals and objects."}),
+            "face": ("INT", {"default": 0, "min": 0, "max": 31, "tooltip": "Which detected face, when there are several."}),
+            "match_block": ("INT", {"default": -1, "min": -1, "max": 200, "tooltip": "The block whose attention finds the face. -1 = the middle one."}),
+            "start_percent": _pct(0.0, "Where in the run the bias begins. The first step only looks for the face."),
+            "end_percent": _pct(1.0, "Where it ends."),
+        }}
+
+    RETURN_TYPES = ("MODEL",)
+    FUNCTION = "patch"
+    CATEGORY = "ZLD/model_patches"
+    DESCRIPTION = ("FreeID (arXiv 2612.43222): keeps a face like its reference. Finds the generated tokens that draw the face and strengthens, only for "
+                   "them, the attention they already pay to the matching reference tokens, by a fixed small amount in every layer. No training.")
+
+    def patch(self, model, strength, key_share, reference, face_landmarks=None, keypoint_masks=None, face=0, match_block=-1, start_percent=0.0, end_percent=1.0):
+        from .identity_link import apply_identity_link, masks_from_landmarks
+        if keypoint_masks is not None:
+            masks = keypoint_masks if keypoint_masks.ndim == 3 else keypoint_masks[None]
+        elif face_landmarks is not None:
+            masks = masks_from_landmarks(face_landmarks, face)
+        else:
+            raise ValueError("Identity Link Bias: connect face_landmarks (MediaPipe Face Landmarker on the reference picture) or keypoint_masks.")
+        return (apply_identity_link(model, masks, strength, key_share, reference, match_block, start_percent, end_percent)[0],)
+
+
+def _inl_files():
+    import folder_paths
+    try:
+        return folder_paths.get_filename_list("inl")
+    except Exception:
+        return []
+
+
+class InLApply:
+    @classmethod
+    def INPUT_TYPES(cls):
+        return {"required": {
+            "model": ("MODEL", {"tooltip": "The FLUX.2 Klein base model the layer was trained on. Sample at cfg 1."}),
+            "layer": (_inl_files(), {"tooltip": "A file in models/inl, from InL Train or in the authors' format."}),
+            "alpha": ("FLOAT", {"default": 0.5, "min": 0.0, "max": 2.0, "step": 0.01, "tooltip": "Strength of the fed-back features. The paper uses 0.35 on photographs, 0.5 at 16 steps or fewer, 0.65 for following complex prompts. 0 = the plain model."}),
+            "start_percent": _pct(0.0, "Where in the run the layer begins. The first step has nothing to feed back yet."),
+            "end_percent": _pct(1.0, "Where it ends."),
+        }}
+
+    RETURN_TYPES = ("MODEL",)
+    FUNCTION = "patch"
+    CATEGORY = "ZLD/model_patches"
+    DESCRIPTION = ("InL (arXiv 2612.44509): feeds the model's deep features from one step into the next through one trained layer, for results close to "
+                   "guided sampling at cfg 1, so at half the cost. FLUX.2 Klein base. Needs a layer file; see InL Train.")
+
+    def patch(self, model, layer, alpha, start_percent, end_percent):
+        import folder_paths
+        from .input_layer import apply_inl
+        return (apply_inl(model, folder_paths.get_full_path_or_raise("inl", layer), alpha, start_percent, end_percent),)
+
+
+class InLTrain:
+    @classmethod
+    def INPUT_TYPES(cls):
+        return {"required": {
+            "model": ("MODEL", {"tooltip": "FLUX.2 Klein base, 4B or 9B. It is not changed."}),
+            "latents": ("LATENT", {"tooltip": "The training pictures, encoded with the model's VAE. A batch, or a list from a folder loader when sizes differ."}),
+            "positive": ("CONDITIONING", {"tooltip": "One caption per picture, or one for all."}),
+            "name": ("STRING", {"default": "my_inl", "tooltip": "File name in models/inl."}),
+            "steps": ("INT", {"default": 6000, "min": 1, "max": 1000000, "tooltip": "Training steps. The authors ran 6,000 with 64 pictures each; expect less from fewer pictures."}),
+            "accumulate": ("INT", {"default": 4, "min": 1, "max": 256, "tooltip": "Pictures per step. Higher = steadier learning, proportionally slower."}),
+            "learning_rate": ("FLOAT", {"default": 3e-4, "min": 1e-6, "max": 1e-1, "step": 1e-5, "round": 1e-6, "tooltip": "The authors' value. Lower it if the loss rises."}),
+            "seed": ("INT", {"default": 0, "min": 0, "max": 0xffffffffffffffff, "tooltip": "Order of the pictures, noise and times."}),
+        }, "optional": {
+            "save_memory": ("BOOLEAN", {"default": True, "tooltip": "Recompute blocks in the backward pass: much less memory, about a third slower."}),
+        }}
+
+    INPUT_IS_LIST = True
+    RETURN_TYPES = ("STRING",)
+    RETURN_NAMES = ("report",)
+    FUNCTION = "train"
+    OUTPUT_NODE = True
+    CATEGORY = "ZLD/utils"
+    DESCRIPTION = "Trains the one-matrix input layer of InL Apply on your own pictures. The model stays frozen; the file is about 100 MB."
+
+    def train(self, model, latents, positive, name, steps, accumulate, learning_rate, seed, save_memory=(True,)):
+        from .input_layer import train_inl
+        lats = [l["samples"] for l in latents]
+        conds = [c for p in positive for c in p]
+        out = train_inl(model[0], lats, conds, name[0], steps[0], accumulate[0], learning_rate[0], seed=seed[0], checkpointing=save_memory[0])
+        text = f"saved {out[0]}" + (f"\nloss {sum(out[1][:20]) / max(1, len(out[1][:20])):.4f} at the start, {sum(out[1][-20:]) / max(1, len(out[1][-20:])):.4f} at the end" if out[1] else "")
+        return {"ui": {"text": [text]}, "result": (text,)}
+
+
+class SamplerCheck:
+    @classmethod
+    def INPUT_TYPES(cls):
+        return {"required": {}, "optional": {
+            "sampler": ("SAMPLER", {"tooltip": "Run on problems whose exact answer is known: one fixed picture, a straight line and bell curves. Takes seconds and no model."}),
+            "sigmas": ("SIGMAS", {"tooltip": "Checked for order, end point, repeated values and steps that are far larger than the rest."}),
+            "model": ("MODEL", {"tooltip": "Only its time shift is read, to compare with the schedule's."}),
+        }}
+
+    RETURN_TYPES = ("STRING", "BOOLEAN")
+    RETURN_NAMES = ("report", "ok")
+    FUNCTION = "check"
+    OUTPUT_NODE = True
+    CATEGORY = "ZLD/utils"
+    DESCRIPTION = ("Tests a sampler and a schedule against problems with an exact answer, before you blame the model: does the sampler land where it "
+                   "should, does the error shrink with more steps, does a random sampler keep the right spread.")
+
+    def check(self, sampler=None, sigmas=None, model=None):
+        from .sampler_oracles import report
+        if sampler is None and sigmas is None:
+            raise ValueError("Sampler Check: connect a sampler, a schedule or both.")
+        text, good = report(sampler, sigmas, model)
+        return {"ui": {"text": [text]}, "result": (text, good)}
+
+
+NODE_CLASS_MAPPINGS.update({"NativeAnchorGuider": NativeAnchorGuiderNode, "IdentityLinkBias": IdentityLinkBias, "InLApply": InLApply, "InLTrain": InLTrain,
+                            "SamplerCheck": SamplerCheck})
+NODE_DISPLAY_NAME_MAPPINGS.update({"NativeAnchorGuider": "Native Anchor Guider (REG)", "IdentityLinkBias": "Identity Link Bias (FreeID)", "InLApply": "InL Apply",
+                                   "InLTrain": "InL Train", "SamplerCheck": "Sampler Check"})
+
+
+# :: ================================================================================================================
+# :: Variety Mix (MOSAIC)
+# :: ================================================================================================================
+
+class VarietyRecord:
+    @classmethod
+    def INPUT_TYPES(cls):
+        return {"required": {
+            "images": ("IMAGE", {"tooltip": "Pictures of one prompt made with one setting. The paper uses 16 per prompt and setting."}),
+            "clip_vision": ("CLIP_VISION", {"tooltip": "The model that judges which pictures are alike. DINOv2 is what the paper uses. Keep one model per menu."}),
+            "menu": ("STRING", {"default": "my_menu", "tooltip": "Name of the collection in output/zld_variety."}),
+            "setting": ("STRING", {"default": "tuned", "tooltip": "Name of the setting that made these pictures, e.g. tuned, base, lora 0.75."}),
+            "prompt": ("STRING", {"default": "", "multiline": True, "tooltip": "The prompt, only used to keep prompts apart. Every setting needs the same prompts."}),
+            "correct": ("STRING", {"default": "all", "tooltip": "all, or one yes / no per picture: which ones show what was asked for. Can come from a vision model's answers. Wrong pictures don't count as variety."}),
+            "replace": ("BOOLEAN", {"default": False, "tooltip": "Drop what was recorded before for this setting and prompt instead of adding to it."}),
+        }}
+
+    RETURN_TYPES = ("STRING",)
+    RETURN_NAMES = ("report",)
+    FUNCTION = "record"
+    OUTPUT_NODE = True
+    CATEGORY = "ZLD/utils"
+    DESCRIPTION = "Records how varied and how correct a setting's pictures are, for Variety Plan (MOSAIC, arXiv 2612.44956)."
+
+    def record(self, images, clip_vision, menu, setting, prompt, correct, replace):
+        from .variety_mix import parse_correct, record
+        ok = parse_correct(correct, len(images))
+        out = clip_vision.encode_image(images)
+        emb = getattr(out, "image_embeds", None)
+        if emb is None:
+            emb = out.last_hidden_state[:, 0]
+        n, good = record(emb, ok, menu, setting, prompt, replace)
+        text = f"{menu} / {setting}: {n} pictures for this prompt, {good} correct"
+        return {"ui": {"text": [text]}, "result": (text,)}
+
+
+class VarietyPlan:
+    @classmethod
+    def INPUT_TYPES(cls):
+        return {"required": {
+            "menu": ("STRING", {"default": "my_menu", "tooltip": "The collection recorded with Variety Record."}),
+            "tuned": ("STRING", {"default": "tuned", "tooltip": "The setting you use now. The plan may be at most allowed_drop less accurate."}),
+            "base": ("STRING", {"default": "base", "tooltip": "The untuned model's setting, for the variety the tuning has cost. May be empty."}),
+            "grid": ("INT", {"default": 8, "min": 1, "max": 64, "tooltip": "Pictures per prompt that the plan shares out. Needs at least this many recorded per setting and prompt."}),
+            "allowed_drop": ("FLOAT", {"default": 0.02, "min": 0.0, "max": 1.0, "step": 0.005, "tooltip": "How much accuracy may be given up for variety. 0.02 = two points."}),
+            "alike": ("FLOAT", {"default": 0.34, "min": 0.01, "max": 1.5, "step": 0.01, "tooltip": "Cosine distance below which two pictures count as the same idea. 0.34 is the paper's value for DINOv2; other models need another."}),
+        }}
+
+    RETURN_TYPES = ("STRING", "STRING")
+    RETURN_NAMES = ("shares", "report")
+    FUNCTION = "plan"
+    OUTPUT_NODE = True
+    CATEGORY = "ZLD/utils"
+    DESCRIPTION = "Works out how many pictures of a grid each setting should make, for the most different correct pictures at the same cost."
+
+    @classmethod
+    def IS_CHANGED(cls, **k):
+        return float("nan")
+
+    def plan(self, menu, tuned, base, grid, allowed_drop, alike):
+        from . import variety_mix as v
+        names, rows = v.tabulate(v.load(menu), alike)
+        if not rows:
+            raise ValueError(f"Variety Plan: the menu '{menu}' has no prompt that every setting has pictures for. Recorded settings: {', '.join(names) or 'none'}.")
+        shares, cov, acc, table, _ = v.plan(names, rows, grid, tuned, base, allowed_drop)
+        lines = [f"{len(rows)} prompts, {grid} pictures each", "setting: different correct pictures, accuracy"]
+        lines += [f"  {s}: {c:.2f}, {100 * a:.0f}%" for s, c, a in table]
+        text = ", ".join(f"{s}: {n}" for s, n in shares.items())
+        lines.append(f"best mix ({text}): {cov:.2f}, {100 * acc:.0f}%")
+        if base in names and base != tuned:
+            d = v.debt(rows, tuned, base, grid)
+            lines.append(f"variety debt: {d[1]:.2f} of {d[0]:.2f} different correct pictures are left after tuning ({d[2]} prompts)" if d
+                         else "variety debt: the base has too few correct pictures to measure it")
+        out = "\n".join(lines)
+        return {"ui": {"text": [out]}, "result": (text, out)}
+
+
+class VarietyMix:
+    @classmethod
+    def INPUT_TYPES(cls):
+        return {"required": {
+            "settings": ("STRING", {"default": "tuned\nhalf | lora=0.5\nbase | lora=0\nreworded | rewrite", "multiline": True, "tooltip": "One setting per line: name | lora=strength | cfg=value | rewrite. Leave out what stays as it is."}),
+            "shares": ("STRING", {"default": "tuned: 5, base: 3", "tooltip": "How many pictures each setting makes. Connect Variety Plan, or type it."}),
+            "prompt": ("STRING", {"default": "", "multiline": True}),
+            "cfg": ("FLOAT", {"default": 3.5, "min": 0.0, "max": 30.0, "step": 0.1, "tooltip": "For settings that don't give their own."}),
+            "seed": ("INT", {"default": 0, "min": 0, "max": 0xffffffffffffffff, "control_after_generate": True, "tooltip": "First seed; every picture gets the next one."}),
+        }, "optional": {
+            "rewrites": ("STRING", {"default": "", "multiline": True, "tooltip": "Reworded prompts, one per line, for settings marked rewrite."}),
+        }}
+
+    RETURN_TYPES = ("STRING", "FLOAT", "FLOAT", "INT", "STRING")
+    RETURN_NAMES = ("prompt", "lora_strength", "cfg", "seed", "setting")
+    OUTPUT_IS_LIST = (True,) * 5
+    FUNCTION = "expand"
+    CATEGORY = "ZLD/utils"
+    DESCRIPTION = "Turns the plan into one row per picture. The nodes behind it run once for every row, each with its own prompt, LoRA strength, cfg and seed."
+
+    def expand(self, settings, shares, prompt, cfg, seed, rewrites=""):
+        from .variety_mix import expand, parse_settings, parse_shares
+        rows = expand(parse_settings(settings), parse_shares(shares), prompt, rewrites, cfg, seed)
+        return tuple(list(c) for c in zip(*rows)) if rows else ([], [], [], [], [])
+
+
+NODE_CLASS_MAPPINGS.update({"VarietyRecord": VarietyRecord, "VarietyPlan": VarietyPlan, "VarietyMix": VarietyMix})
+NODE_DISPLAY_NAME_MAPPINGS.update({"VarietyRecord": "Variety Record", "VarietyPlan": "Variety Plan (MOSAIC)", "VarietyMix": "Variety Mix"})
+
+
+# :: ================================================================================================================
+# :: Chunked video drift, Split-GN decode, seamless upscale
+# :: ================================================================================================================
+
+class DriftReport:
+    @classmethod
+    def INPUT_TYPES(cls):
+        return {"required": {
+            "images": ("IMAGE", {"tooltip": "The joined video, or one new clip with the clip before it in previous."}),
+            "clip_frames": ("INT", {"default": 0, "min": 0, "max": 100000, "tooltip": "Frames per clip, to find the joins. 0 = one clip."}),
+            "overlap": ("INT", {"default": 0, "min": 0, "max": 1000, "tooltip": "How many frames at the start of a clip repeat the end of the clip before. Repeated frames show the same thing, so any difference is drift; without them the two sides of the join are compared."}),
+            "limit": ("FLOAT", {"default": 3.0, "min": 0.1, "max": 100.0, "step": 0.1, "tooltip": "Colour or brightness change (CIE Lab units) at a join that counts as drift. Around 2 is just visible side by side. Lower = stricter."}),
+            "texture_limit": ("FLOAT", {"default": 25.0, "min": 1.0, "max": 1000.0, "step": 1.0, "tooltip": "Change of fine texture at a join, in percent, that counts as drift (sharpening or blurring)."}),
+            "slope_limit": ("FLOAT", {"default": 1.0, "min": 0.05, "max": 100.0, "step": 0.05, "tooltip": "Slow slide per clip over the whole video that counts as drift, in Lab units. Catches small steps that add up."}),
+            "stop": ("BOOLEAN", {"default": False, "tooltip": "When drift is found, stop everything that hangs on the images output, so the next clip isn't built on a bad one."}),
+        }, "optional": {
+            "previous": ("IMAGE", {"tooltip": "The clip before, when images holds only the new clip."}),
+            "mask": ("MASK", {"tooltip": "Measure only here, e.g. on the background or a face."}),
+            "ignore": ("STRING", {"default": "", "tooltip": "Frames to leave out, e.g. 120-140 for a planned light change."}),
+        }}
+
+    RETURN_TYPES = ("IMAGE", "IMAGE", "STRING", "STRING", "BOOLEAN")
+    RETURN_NAMES = ("images", "graph", "report", "measurements", "drift")
+    FUNCTION = "check"
+    OUTPUT_NODE = True
+    CATEGORY = "ZLD/utils"
+    DESCRIPTION = ("Measures how colour, black and white point, contrast and fine texture slide from clip to clip in a video made in chunks, and can stop "
+                   "the run when they do.")
+
+    def check(self, images, clip_frames, overlap, limit, texture_limit, slope_limit, stop, previous=None, mask=None, ignore=""):
+        from . import drift_guard as d
+        r = d.analyse(images, clip_frames, overlap, previous, mask, ignore, limit, texture_limit, slope_limit)
+        out = images
+        if stop and r["drift"]:
+            from comfy_execution.graph_utils import ExecutionBlocker
+            out = ExecutionBlocker("Drift Report stopped the run:\n" + r["text"])
+        return {"ui": {"text": [r["text"]]}, "result": (out, d.graph(r), r["text"], d.as_json(r), bool(r["drift"]))}
+
+
+class DriftCorrect:
+    @classmethod
+    def INPUT_TYPES(cls):
+        return {"required": {
+            "images": ("IMAGE", {"tooltip": "The clip to correct."}),
+            "overlap": ("INT", {"default": 1, "min": 0, "max": 1000, "tooltip": "How many frames it shares with the end of previous (and the start of following). 0 = they only touch."}),
+            "strength": ("FLOAT", {"default": 1.0, "min": 0.0, "max": 1.0, "step": 0.05, "tooltip": "1 = meet the other clip fully, 0 = off."}),
+            "max_change": ("FLOAT", {"default": 10.0, "min": 0.0, "max": 100.0, "step": 0.5, "tooltip": "Most that any brightness or colour level may be moved, in Lab units. Keeps a wrong match from doing harm."}),
+            "let_go": ("INT", {"default": 0, "min": 0, "max": 100000, "tooltip": "Fade the correction out over this many frames. 0 = keep it for the whole clip. Use it when the light is meant to change."}),
+        }, "optional": {
+            "previous": ("IMAGE", {"tooltip": "The clip before; this clip's start is matched to its end."}),
+            "following": ("IMAGE", {"tooltip": "Footage that comes after; this clip's end is matched to its start."}),
+            "mask": ("MASK", {"tooltip": "Measure only here. The correction still covers the whole picture."}),
+        }}
+
+    RETURN_TYPES = ("IMAGE", "STRING")
+    RETURN_NAMES = ("images", "report")
+    FUNCTION = "correct"
+    CATEGORY = "ZLD/utils"
+    DESCRIPTION = ("Takes the colour and brightness step out of a join with one fixed curve per clip. A finishing touch: it can't bring back crushed "
+                   "detail, and clean anchor frames while generating do more.")
+
+    def correct(self, images, overlap, strength, max_change, let_go, previous=None, following=None, mask=None):
+        from .drift_guard import correct
+        if previous is None and following is None:
+            raise ValueError("Drift Correct: connect previous, following or both.")
+        out, note = correct(images, previous, following, overlap, strength, max_change, let_go, mask)
+        return {"ui": {"text": [note]}, "result": (out, note)}
+
+
+class SplitGNVAEDecode:
+    @classmethod
+    def INPUT_TYPES(cls):
+        return {"required": {
+            "samples": ("LATENT", {"tooltip": "The edited picture."}),
+            "source_latent": ("LATENT", {"tooltip": "The picture before the edit, encoded at the same size."}),
+            "vae": ("VAE", {"tooltip": "A picture VAE with GroupNorm in its decoder: SDXL, SD3, Flux, FLUX.2. Others have no such leak and get their plain decode."}),
+            "low": ("FLOAT", {"default": 0.12, "min": 0.0, "max": 2.0, "step": 0.01, "tooltip": "Latent change below which a place counts as untouched. Raise it when the background still shifts, lower it when a soft edit loses its edge."}),
+            "ramp": ("FLOAT", {"default": 0.15, "min": 0.01, "max": 2.0, "step": 0.01, "tooltip": "How gradually a place goes from untouched to edited above that."}),
+            "source_detail": ("FLOAT", {"default": 1.0, "min": 0.0, "max": 1.0, "step": 0.05, "tooltip": "With source_image: how much of the fine detail that the VAE loses is put back where nothing changed."}),
+            "tile": ("INT", {"default": 0, "min": 0, "max": 512, "step": 8, "tooltip": "Tile size in latent cells for less memory. 0 = the whole picture at once."}),
+        }, "optional": {
+            "mask": ("MASK", {"tooltip": "Where the edit is. Added to what the latents show."}),
+            "source_image": ("IMAGE", {"tooltip": "The original pixels, for source_detail."}),
+        }}
+
+    RETURN_TYPES = ("IMAGE", "MASK", "STRING")
+    RETURN_NAMES = ("image", "edited", "report")
+    FUNCTION = "decode"
+    CATEGORY = "ZLD/latent"
+    DESCRIPTION = ("Decodes an edited picture without letting the edit shift the colours of the rest (CausalFlow, arXiv 2612.43195): outside the edit, the "
+                   "decoder's GroupNorm layers use the statistics of the source picture. Feed edited into the next turn's mask.")
+
+    def decode(self, samples, source_latent, vae, low, ramp, source_detail, tile, mask=None, source_image=None):
+        from .split_gn import decode
+        px, env, note = decode(vae, samples["samples"], source_latent["samples"], mask, source_image, source_detail, low, ramp, tile)
+        return {"ui": {"text": [note]}, "result": (px, env, note)}
+
+
+class SeamlessLatentUpscale:
+    @classmethod
+    def INPUT_TYPES(cls):
+        return {"required": {
+            "samples": ("LATENT", {"tooltip": "An LTX-2.x video latent. A joint latent works too; only its video is enlarged."}),
+            "upscale_model": ("LATENT_UPSCALE_MODEL", {"tooltip": "LTX-2's spatial latent upscaler."}),
+            "vae": ("VAE", {"tooltip": "The LTX-2 video VAE."}),
+            "wrap_time": ("BOOLEAN", {"default": True, "tooltip": "The last frame leads into the first (a looping video)."}),
+            "wrap_width": ("BOOLEAN", {"default": True, "tooltip": "The right edge continues at the left (a 360 degree panorama or a tiling texture)."}),
+        }}
+
+    RETURN_TYPES = ("LATENT",)
+    FUNCTION = "upscale"
+    CATEGORY = "ZLD/latent"
+    DESCRIPTION = ("LTX-2's latent upscaler for looping and 360 degree video (OmniEnv360, arXiv 2612.44450): the convolutions wrap around, and every "
+                   "GroupNorm keeps the statistics of the ordinary run, so colours don't shift.")
+
+    def upscale(self, samples, upscale_model, vae, wrap_time, wrap_width):
+        from .object_sound import seamless_upscale
+        x = samples["samples"]
+        out = {k: v for k, v in samples.items() if k != "noise_mask"}
+        if getattr(x, "is_nested", False):
+            import comfy.nested_tensor
+            parts = x.unbind()
+            out["samples"] = comfy.nested_tensor.NestedTensor((seamless_upscale(parts[0], upscale_model, vae, wrap_time, wrap_width),) + tuple(parts[1:]))
+        else:
+            out["samples"] = seamless_upscale(x, upscale_model, vae, wrap_time, wrap_width)
+        return (out,)
+
+
+NODE_CLASS_MAPPINGS.update({"DriftReport": DriftReport, "DriftCorrect": DriftCorrect, "SplitGNVAEDecode": SplitGNVAEDecode, "SeamlessLatentUpscale": SeamlessLatentUpscale})
+NODE_DISPLAY_NAME_MAPPINGS.update({"DriftReport": "Drift Report", "DriftCorrect": "Drift Correct", "SplitGNVAEDecode": "Split-GN VAE Decode",
+                                   "SeamlessLatentUpscale": "Seamless Latent Upscale (LTX-2)"})
+
+
+# :: ================================================================================================================
+# :: LumiOmini, Drag Edges, depth alignment
+# :: ================================================================================================================
+
+class LumiOminiLamp:
+    @classmethod
+    def INPUT_TYPES(cls):
+        return {"required": {
+            "x": ("FLOAT", {"default": 0.5, "min": 0.0, "max": 1.0, "step": 0.005, "tooltip": "Where the lamp is in the picture, from the left edge."}),
+            "y": ("FLOAT", {"default": 0.4, "min": 0.0, "max": 1.0, "step": 0.005, "tooltip": "From the top edge."}),
+            "stops": ("FLOAT", {"default": 0.0, "min": -10.0, "max": 10.0, "step": 0.25, "tooltip": "Brightness afterwards, in camera stops: +1 is twice as bright, -1 half."}),
+            "colour": ("STRING", {"default": "#ffffff", "tooltip": "Light colour afterwards, e.g. #ffb46b for a warm bulb."}),
+            "on_before": ("BOOLEAN", {"default": True, "tooltip": "The lamp is lit in the picture you start from."}),
+            "on_after": ("BOOLEAN", {"default": True, "tooltip": "The lamp is lit in the result."}),
+        }, "optional": {
+            "lamps": ("LUMI_LAMPS", {"tooltip": "Other lamps, to use several at once."}),
+            "move_x": ("FLOAT", {"default": -1.0, "min": -1.0, "max": 1.0, "step": 0.005, "tooltip": "New position from the left. -1 = it stays."}),
+            "move_y": ("FLOAT", {"default": -1.0, "min": -1.0, "max": 1.0, "step": 0.005, "tooltip": "New position from the top. -1 = it stays."}),
+            "depth": ("FLOAT", {"default": 0.0, "min": 0.0, "max": 10000.0, "step": 0.01, "tooltip": "Distance from the camera in the units of the depth map. 0 = read it from the depth map at the lamp."}),
+            "depth_scale": ("FLOAT", {"default": 1.0, "min": 0.05, "max": 20.0, "step": 0.05, "tooltip": "Moves the lamp nearer (below 1) or further away (above 1) in the result."}),
+        }}
+
+    RETURN_TYPES = ("LUMI_LAMPS",)
+    RETURN_NAMES = ("lamps",)
+    FUNCTION = "add"
+    CATEGORY = "ZLD/conditioning"
+    DESCRIPTION = "One lamp for LumiOmini Relight: where it is, and its brightness, colour and place afterwards. Chain several."
+
+    def add(self, x, y, stops, colour, on_before, on_after, lamps=None, move_x=-1.0, move_y=-1.0, depth=0.0, depth_scale=1.0):
+        return (list(lamps or []) + [{"x": x, "y": y, "depth": depth, "to_x": move_x, "to_y": move_y, "depth_scale": depth_scale, "stops": stops,
+                                      "colour": colour, "on_before": on_before, "on_after": on_after}],)
+
+
+class LumiOminiRelight:
+    @classmethod
+    def INPUT_TYPES(cls):
+        import folder_paths
+        return {"required": {
+            "model": ("MODEL", {"tooltip": "FLUX.2 [klein] base 4B."}),
+            "clip": ("CLIP", {"tooltip": "Its text encoder. The prompt is the one sentence the model was trained with."}),
+            "vae": ("VAE", {"tooltip": "The FLUX.2 VAE."}),
+            "image": ("IMAGE", {"tooltip": "The photo. Trained at 512 x 768; about that many pixels works best, larger is allowed."}),
+            "da3_geometry": ("DA3_GEOMETRY", {"tooltip": "Depth Anything 3 on the same photo. Multi-view mode also gives the lens; otherwise 60 degrees is assumed."}),
+            "lamps": ("LUMI_LAMPS", {"tooltip": "From LumiOmini Lamp."}),
+            "checkpoint": (folder_paths.get_filename_list("loras"), {"tooltip": "lumiomini_g2_ft.safetensors in models/loras."}),
+            "strength": ("FLOAT", {"default": 1.0, "min": 0.0, "max": 2.0, "step": 0.05, "tooltip": "Strength of the relighting LoRA. Lower keeps more of the photo and less of the new light."}),
+            "steps": ("INT", {"default": 32, "min": 1, "max": 200, "tooltip": "Steps of the schedule this node returns."}),
+        }}
+
+    RETURN_TYPES = ("MODEL", "CONDITIONING", "SIGMAS", "LATENT", "IMAGE", "STRING")
+    RETURN_NAMES = ("model", "positive", "sigmas", "latent", "light_fields", "report")
+    FUNCTION = "relight"
+    CATEGORY = "ZLD/conditioning"
+    DESCRIPTION = ("LumiOmini (arXiv 2612.43471): switch lamps in a photo on and off, dim, tint and move them. The light of every lamp is worked out on "
+                   "four planes of the depth map, before and after, and given to the model as references. Sample with cfg 1 and euler.")
+
+    def relight(self, model, clip, vae, image, da3_geometry, lamps, checkpoint, strength, steps):
+        import comfy.utils
+        import folder_paths
+        from .lumi_omini import PROMPT, apply_relight
+        px = image[:1, ..., :3]
+        h, w = (max(16, s // 16 * 16) for s in px.shape[1:3])
+        if (h, w) != tuple(px.shape[1:3]):
+            px = comfy.utils.common_upscale(px.movedim(-1, 1), w, h, "area", "disabled").movedim(1, -1)
+        z = vae.encode(px)
+        sd = comfy.utils.load_torch_file(folder_paths.get_full_path_or_raise("loras", checkpoint), safe_load=True)
+        pos = clip.encode_from_tokens_scheduled(clip.tokenize(PROMPT))
+        m, pos, sig, show, text = apply_relight(model, pos, z, da3_geometry, lamps, sd, strength, steps)
+        return (m, pos, sig, {"samples": torch.zeros_like(z)}, show, text)
+
+
+class DragEdges:
+    @classmethod
+    def INPUT_TYPES(cls):
+        return {"required": {
+            "image": ("IMAGE", {"tooltip": "An edge or line picture (Canny, lineart, scribble): white lines on black."}),
+            "drags": ("ZLD_DRAGS", {"tooltip": "Draw where parts of the edges should go. Shift + click pins a point that must stay."}),
+            "mode": (["points", "line", "region"], {"default": "points", "tooltip": "points: the edges around each handle follow it, less with distance. line: bends one line (the masked one) through the new points. region: moves everything in the mask as one stiff piece, with turning and scaling when you drag two or more handles."}),
+            "width": ("INT", {"default": 0, "min": 0, "max": 4096, "tooltip": "Drawing board only. 0 = the shape of the picture."}),
+            "height": ("INT", {"default": 0, "min": 0, "max": 4096, "tooltip": "Drawing board only. 0 = the shape of the picture."}),
+            "frames": ("INT", {"default": 1, "min": 1, "max": 1024, "tooltip": "1 = the finished drag. More = the way there as a video, for ControlNets on video models."}),
+            "timing": (["even speed", "as drawn"], {"default": "even speed", "tooltip": "For more than one frame: constant speed, or the speed of your hand."}),
+        }, "optional": {
+            "mask": ("MASK", {"tooltip": "Which edges may move. Needed for line; without it, region moves everything."}),
+        }}
+
+    RETURN_TYPES = ("IMAGE", "MASK")
+    RETURN_NAMES = ("edges", "changed")
+    FUNCTION = "drag"
+    CATEGORY = "ZLD/conditioning"
+    DESCRIPTION = ("Drag the lines of an edge map instead of the photo (CannyDrag, arXiv 2612.43825), then redraw the photo from the new edges with any "
+                   "edge ControlNet or edit model.")
+
+    def drag(self, image, drags, mode, width, height, frames, timing, mask=None):
+        from .edge_drag import drag_edges
+        w, h, _ = _drag_canvas(width, height, frames, image, None)
+        px = image[:1]
+        out, changed = drag_edges(px, drags, mode, mask, frames, timing)
+        import os, uuid, folder_paths
+        from PIL import Image
+        im = Image.fromarray((px[0, ..., :3].clamp(0, 1) * 255).round().byte().cpu().numpy())
+        im.thumbnail((1024, 1024))
+        name = f"zld_drag_{uuid.uuid4().hex[:12]}.jpg"
+        os.makedirs(folder_paths.get_temp_directory(), exist_ok=True)
+        im.save(os.path.join(folder_paths.get_temp_directory(), name), quality=88)
+        return {"ui": {"zld_drag_size": [w, h], "zld_drag_frames": [frames], "zld_drag_picture": [name]}, "result": (out, changed)}
+
+
+class AlignDepthViews:
+    @classmethod
+    def INPUT_TYPES(cls):
+        return {"required": {
+            "da3_geometry": ("DA3_GEOMETRY", {"tooltip": "Depth and cameras of two or more overlapping views: Depth Anything 3 in multi-view mode, or GenMap Geometry."}),
+            "images": ("IMAGE", {"tooltip": "The same views."}),
+            "grid": ("INT", {"default": 64, "min": 4, "max": 256, "tooltip": "How fine the correction is: cells along the longer side. Higher follows small errors, and noise too."}),
+            "steps": ("INT", {"default": 300, "min": 10, "max": 5000, "tooltip": "Fitting steps. More = closer agreement; it levels off."}),
+            "strength": ("FLOAT", {"default": 1.0, "min": 0.0, "max": 1.0, "step": 0.05, "tooltip": "How much of the correction is applied."}),
+            "neighbours": ("INT", {"default": 4, "min": 1, "max": 32, "tooltip": "How many other views each view is matched with. More = steadier, slower."}),
+        }, "optional": {
+            "optical_flow": ("OPTICAL_FLOW", {"tooltip": "ComfyUI's optical flow model (RAFT). Finds matches where plain patch matching fails. Without it, a built-in patch matcher is used."}),
+            "seed": ("INT", {"default": 0, "min": 0, "max": 0xffffffff, "tooltip": "Which matches are held back to measure the result."}),
+        }}
+
+    RETURN_TYPES = ("DA3_GEOMETRY", "STRING")
+    RETURN_NAMES = ("da3_geometry", "report")
+    FUNCTION = "align"
+    CATEGORY = "ZLD/utils"
+    DESCRIPTION = ("TerraAlign (TerraWeld, arXiv 2612.42213): bends the depth maps of several views with a smooth correction until matching points meet in "
+                   "space, so that walls no longer double. The cameras stay as they are.")
+
+    def align(self, da3_geometry, images, grid, steps, strength, neighbours, optical_flow=None, seed=0):
+        import comfy.model_management as mm
+        from .surfshot import parse_geometry
+        from .terra_align import align
+        d0 = da3_geometry["depth"]
+        H, W = d0.shape[-2:]
+        if len(images) != len(d0):
+            raise ValueError(f"Align Depth Views: {len(images)} pictures but {len(d0)} depth maps. Connect the pictures the geometry was made from.")
+        dev = mm.get_torch_device()
+        d, K, E, sky = parse_geometry(da3_geometry, H, W)
+        flow = None
+        if optical_flow is not None:
+            from comfy_extras.void_noise_warp import RaftOpticalFlow
+            mm.load_model_gpu(optical_flow)
+            raft = RaftOpticalFlow(optical_flow.model)
+
+            def flow(a, b):
+                return raft(a, b).movedim(0, -1)
+        with torch.inference_mode(False):
+            c = lambda t: None if t is None else t.clone().to(dev)
+            out, text = align(images[..., :3].clone().float().to(dev), c(d), c(K), c(E), c(sky), flow, grid, steps, neighbours=neighbours, strength=strength, seed=seed)
+        g = dict(da3_geometry)
+        g["depth"] = out.detach().to(d0)
+        return {"ui": {"text": [text]}, "result": (g, text)}
+
+
+NODE_CLASS_MAPPINGS.update({"LumiOminiLamp": LumiOminiLamp, "LumiOminiRelight": LumiOminiRelight, "DragEdges": DragEdges, "AlignDepthViews": AlignDepthViews})
+NODE_DISPLAY_NAME_MAPPINGS.update({"LumiOminiLamp": "LumiOmini Lamp", "LumiOminiRelight": "LumiOmini Relight", "DragEdges": "Drag Edges (CannyDrag)",
+                                   "AlignDepthViews": "Align Depth Views (TerraAlign)"})
+
+
+# :: ================================================================================================================
+# :: Stem Fission, lyric length, object sound
+# :: ================================================================================================================
+
+class StemFission:
+    @classmethod
+    def INPUT_TYPES(cls):
+        return {"required": {
+            "audio": ("AUDIO", {"tooltip": "A song, mono or stereo, any sample rate."}),
+            "model": (["v1-Small", "v1-Large"], {"default": "v1-Small", "tooltip": "Small: 1.8 GB of files, about 4 GB of video memory. Large: 4.1 GB and about 7 GB, cleaner. From huggingface.co/facebook/stem-fission into models/stem_fission."}),
+            "quality": (["default", "medium", "high", "highest"], {"default": "default", "tooltip": "More passes and more overlap between the pieces. Each level is slower and a little cleaner."}),
+        }}
+
+    RETURN_TYPES = ("AUDIO",) * 4
+    RETURN_NAMES = ("vocals", "drums", "bass", "other")
+    FUNCTION = "split"
+    CATEGORY = "ZLD/utils"
+    DESCRIPTION = "Splits a song into vocals, drums, bass and the rest with Meta's Stem Fission models (MIT)."
+
+    def split(self, audio, model, quality):
+        from .stem_fission import separate
+        r = separate(audio, model, None, quality)
+        return tuple(r[k] for k in self.RETURN_NAMES)
+
+
+class StemFissionDereverb:
+    @classmethod
+    def INPUT_TYPES(cls):
+        return {"required": {
+            "audio": ("AUDIO", {"tooltip": "Singing or speech with room sound. Split vocals from the music first."}),
+            "quality": (["default", "medium", "high", "highest"], {"default": "default", "tooltip": "More passes and more overlap between the pieces. Each level is slower and a little cleaner."}),
+        }}
+
+    RETURN_TYPES = ("AUDIO", "AUDIO")
+    RETURN_NAMES = ("vocals", "reverb")
+    FUNCTION = "split"
+    CATEGORY = "ZLD/utils"
+    DESCRIPTION = "Takes the reverb out of a voice (Stem Fission dereverb-v1-Large). A dry voice is a better reference for voice and lip-sync models."
+
+    def split(self, audio, quality):
+        from .stem_fission import separate
+        r = separate(audio, "dereverb-v1-Large", None, quality)
+        return tuple(r[k] for k in self.RETURN_NAMES)
+
+
+class ACELyricLength:
+    @classmethod
+    def INPUT_TYPES(cls):
+        return {"required": {
+            "caption": ("STRING", {"default": "", "multiline": True, "tooltip": "The style text of the song."}),
+            "lyrics": ("STRING", {"default": "", "multiline": True, "tooltip": "The lyrics, with [verse] and [chorus] tags."}),
+            "seconds": ("FLOAT", {"default": 180.0, "min": 0.0, "max": 1200.0, "step": 1.0, "tooltip": "Length of the song, to judge the pace."}),
+            "max_characters": ("INT", {"default": 8192, "min": 4096, "max": 12288, "step": 256, "tooltip": "How much of the caption and lyrics the planner may read. ComfyUI stops at 4096 and drops the rest without a word."}),
+        }, "optional": {
+            "clip": ("CLIP", {"tooltip": "ACE Music Flash's text encoder. The returned one reads max_characters; connecting it also gives exact counts."}),
+        }}
+
+    RETURN_TYPES = ("CLIP", "STRING", "BOOLEAN", "STRING", "STRING")
+    RETURN_NAMES = ("clip", "report", "fits", "caption", "lyrics")
+    FUNCTION = "check"
+    OUTPUT_NODE = True
+    CATEGORY = "ZLD/conditioning"
+    DESCRIPTION = ("Long lyrics for ACE Music Flash (LyricStretch): raises the length at which the lyrics are silently cut, and says whether the song fits, where the "
+                   "singer stops reading and how rushed it will be.")
+
+    def check(self, caption, lyrics, seconds, max_characters, clip=None):
+        from .lyric_length import report, stretch
+        out = None if clip is None else stretch(clip, max_characters)
+        text, fits, _ = report(caption, lyrics, seconds, max_characters, clip)
+        return {"ui": {"text": [text]}, "result": (out, text, fits, caption, lyrics)}
+
+
+class ObjectSound:
+    @classmethod
+    def INPUT_TYPES(cls):
+        return {"required": {
+            "positive": ("CONDITIONING", {"tooltip": "One sentence with only this object's sound, e.g. 'a dog barking twice, close, dry'. Encode it like the main prompt, including LTXV Conditioning."}),
+            "name": ("STRING", {"default": "dog", "tooltip": "For the report."}),
+            "kind": (["object", "background"], {"default": "object", "tooltip": "object: hears what its mask covers and is placed there. background: hears what no object covers and comes from all around."}),
+            "level_db": ("FLOAT", {"default": 0.0, "min": -60.0, "max": 24.0, "step": 0.5, "tooltip": "Loudness in the mix."}),
+            "yaw": ("FLOAT", {"default": 0.0, "min": -180.0, "max": 180.0, "step": 1.0, "tooltip": "Direction when there is no mask: degrees to the right."}),
+            "pitch": ("FLOAT", {"default": 0.0, "min": -90.0, "max": 90.0, "step": 1.0, "tooltip": "Direction when there is no mask: degrees up."}),
+        }, "optional": {
+            "mask": ("MASK", {"tooltip": "Where the object is, one frame or a video, e.g. from SAM 3. Without it the track hears the whole picture."}),
+            "objects": ("OBJECT_SOUNDS", {"tooltip": "Other objects, to use several."}),
+        }}
+
+    RETURN_TYPES = ("OBJECT_SOUNDS",)
+    RETURN_NAMES = ("objects",)
+    FUNCTION = "add"
+    CATEGORY = "ZLD/conditioning"
+    DESCRIPTION = "One sound source of a video for Object Sound Guider: its sentence, its mask and its place in the mix. Chain several."
+
+    def add(self, positive, name, kind, level_db, yaw, pitch, mask=None, objects=None):
+        return (list(objects or []) + [{"positive": positive, "name": name, "background": kind == "background", "level": level_db, "yaw": yaw, "pitch": pitch, "mask": mask}],)
+
+
+class ObjectSoundGuiderNode:
+    @classmethod
+    def INPUT_TYPES(cls):
+        return {"required": {
+            "model": ("MODEL", {"tooltip": "An LTX-2.x audio-video model."}),
+            "positive": ("CONDITIONING", {"tooltip": "The prompt for the whole scene."}),
+            "objects": ("OBJECT_SOUNDS", {"tooltip": "From Object Sound. Each adds a sound track, not a full model call."}),
+            "video_cfg": ("FLOAT", {"default": 3.0, "min": 0.0, "max": 30.0, "step": 0.1, "tooltip": "Guidance of the picture. 1 for distilled models."}),
+            "audio_cfg": ("FLOAT", {"default": 7.0, "min": 0.0, "max": 30.0, "step": 0.1, "tooltip": "Guidance of the ordinary sound track. 1 for distilled models."}),
+            "object_cfg": ("FLOAT", {"default": 7.0, "min": 0.0, "max": 30.0, "step": 0.1, "tooltip": "Guidance of the object tracks. Higher = closer to the sentence, less room and nuance. 1 for distilled models."}),
+            "mask_bias": ("FLOAT", {"default": 1.0, "min": 0.0, "max": 4.0, "step": 0.1, "tooltip": "How much more a track listens to the middle of a soft mask than to its edge. 0 = the same everywhere above 0.1."}),
+        }, "optional": {
+            "negative": ("CONDITIONING", {"tooltip": "Not needed when all three cfg values are 1."}),
+            "previous": ("LATENT", {"tooltip": "Second stage: the latent that the first stage's sampler returned, so that every track continues from its own result."}),
+        }}
+
+    RETURN_TYPES = ("GUIDER",)
+    FUNCTION = "get_guider"
+    CATEGORY = "ZLD/sampling/guiders"
+    DESCRIPTION = ("Gives every object of an LTX-2 video its own sound track, in the same run and in time with the picture (OmniEnv360, arXiv 2612.44450). "
+                   "The video and its ordinary sound stay exactly as they would be. Decode with Object Sound Mix.")
+
+    def get_guider(self, model, positive, objects, video_cfg, audio_cfg, object_cfg, mask_bias, negative=None, previous=None):
+        from .object_sound import build
+        return (build(model, positive, negative, objects, video_cfg, audio_cfg, object_cfg, mask_bias, previous),)
+
+
+class ObjectSoundMix:
+    @classmethod
+    def INPUT_TYPES(cls):
+        return {"required": {
+            "samples": ("LATENT", {"tooltip": "The output of the sampler that used Object Sound Guider."}),
+            "audio_vae": ("VAE", {"tooltip": "The LTX-2 audio VAE."}),
+            "objects": ("OBJECT_SOUNDS", {"tooltip": "The same objects as in the guider."}),
+            "view": (["360 panorama", "flat picture"], {"default": "flat picture", "tooltip": "How a place in the mask becomes a direction. 360 panorama: the picture wraps around the listener. flat picture: it is a window in front."}),
+            "field_of_view": ("FLOAT", {"default": 90.0, "min": 10.0, "max": 170.0, "step": 1.0, "tooltip": "flat picture: how many degrees the width covers. Wider = sounds spread further left and right."}),
+            "follow": ("BOOLEAN", {"default": True, "tooltip": "Sounds move with their masks. Off = one fixed place per object, calmer when masks flicker."}),
+        }}
+
+    RETURN_TYPES = ("AUDIO", "AUDIO", "AUDIO", "STRING")
+    RETURN_NAMES = ("stereo", "ambisonic", "tracks", "report")
+    OUTPUT_IS_LIST = (False, False, True, False)
+    FUNCTION = "mix"
+    OUTPUT_NODE = True
+    CATEGORY = "ZLD/utils"
+    DESCRIPTION = ("Decodes the object tracks and places them around the listener: a stereo mix, a 4-channel ambisonic mix (first order, AmbiX) for 360 "
+                   "degree players, and each dry track on its own.")
+
+    def mix(self, samples, audio_vae, objects, view, field_of_view, follow):
+        from .object_sound import decode_tracks, mix
+        tracks, rate = decode_tracks(samples, audio_vae)
+        if len(tracks) != len(objects):
+            raise ValueError(f"Object Sound Mix: the latent holds {len(tracks)} tracks but {len(objects)} objects are connected.")
+        foa, st, text = mix(tracks, rate, objects, view, field_of_view, follow)
+        a = lambda w: {"waveform": w[None], "sample_rate": rate}
+        return {"ui": {"text": [text]}, "result": (a(st), a(foa), [a(t) for t in tracks], text)}
+
+
+class SaveAmbisonicWAV:
+    @classmethod
+    def INPUT_TYPES(cls):
+        return {"required": {
+            "audio": ("AUDIO", {"tooltip": "The ambisonic output of Object Sound Mix. Any number of channels is written as it is."}),
+            "filename_prefix": ("STRING", {"default": "audio/ambisonic", "tooltip": "Place and name in the output folder."}),
+        }}
+
+    RETURN_TYPES = ()
+    FUNCTION = "save"
+    OUTPUT_NODE = True
+    CATEGORY = "ZLD/utils"
+    DESCRIPTION = "Saves audio with more than two channels as a 24-bit WAV file, which ComfyUI's own audio nodes reduce to stereo."
+
+    def save(self, audio, filename_prefix):
+        import os
+        import folder_paths
+        from .object_sound import write_wav
+        folder, name, count, _, _ = folder_paths.get_save_image_path(filename_prefix, folder_paths.get_output_directory())
+        files = []
+        for i, w in enumerate(audio["waveform"]):
+            files.append(f"{name}_{count + i:05}_.wav")
+            write_wav(os.path.join(folder, files[-1]), w.float().cpu(), audio["sample_rate"])
+        return {"ui": {"text": ["saved " + ", ".join(files)]}}
+
+
+NODE_CLASS_MAPPINGS.update({"StemFission": StemFission, "StemFissionDereverb": StemFissionDereverb, "ACELyricLength": ACELyricLength, "ObjectSound": ObjectSound,
+                            "ObjectSoundGuider": ObjectSoundGuiderNode, "ObjectSoundMix": ObjectSoundMix, "SaveAmbisonicWAV": SaveAmbisonicWAV})
+NODE_DISPLAY_NAME_MAPPINGS.update({"StemFission": "Stem Fission", "StemFissionDereverb": "Stem Fission Dereverb", "ACELyricLength": "ACE Lyric Length",
+                                   "ObjectSound": "Object Sound", "ObjectSoundGuider": "Object Sound Guider", "ObjectSoundMix": "Object Sound Mix",
+                                   "SaveAmbisonicWAV": "Save Ambisonic WAV"})

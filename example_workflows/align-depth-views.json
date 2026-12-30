@@ -1,0 +1,568 @@
+{
+  "id": "c68f6a0a-f1b3-4421-92aa-daf0e93601c6",
+  "revision": 0,
+  "last_node_id": 10,
+  "last_link_id": 10,
+  "nodes": [
+    {
+      "id": 1,
+      "type": "LoadImage",
+      "pos": [
+        0,
+        30
+      ],
+      "size": [
+        320,
+        360
+      ],
+      "flags": {},
+      "order": 0,
+      "mode": 0,
+      "properties": {
+        "Node name for S&R": "LoadImage"
+      },
+      "inputs": [],
+      "outputs": [
+        {
+          "name": "IMAGE",
+          "type": "IMAGE",
+          "links": [
+            1,
+            3,
+            6
+          ]
+        },
+        {
+          "name": "MASK",
+          "type": "MASK",
+          "links": null
+        }
+      ],
+      "title": "Load Image Batch",
+      "widgets_values": [
+        "example.png",
+        "image"
+      ],
+      "widgets_values_named": {
+        "image": "example.png",
+        "upload": "image"
+      }
+    },
+    {
+      "id": 2,
+      "type": "OpticalFlowLoader",
+      "pos": [
+        390,
+        274
+      ],
+      "size": [
+        270,
+        58
+      ],
+      "flags": {},
+      "order": 1,
+      "mode": 0,
+      "properties": {
+        "Node name for S&R": "OpticalFlowLoader"
+      },
+      "inputs": [],
+      "outputs": [
+        {
+          "name": "OPTICAL_FLOW",
+          "type": "OPTICAL_FLOW",
+          "links": [
+            4
+          ]
+        }
+      ],
+      "widgets_values": [
+        "raft_large.safetensors"
+      ],
+      "widgets_values_named": {
+        "model_name": "raft_large.safetensors"
+      }
+    },
+    {
+      "id": 3,
+      "type": "DA3Inference",
+      "pos": [
+        390,
+        30
+      ],
+      "size": [
+        270,
+        174
+      ],
+      "flags": {},
+      "order": 4,
+      "mode": 0,
+      "properties": {
+        "Node name for S&R": "DA3Inference"
+      },
+      "inputs": [
+        {
+          "name": "da3_model",
+          "type": "DA3_MODEL",
+          "link": 10
+        },
+        {
+          "name": "image",
+          "type": "IMAGE",
+          "link": 1
+        }
+      ],
+      "outputs": [
+        {
+          "name": "da3_geometry",
+          "type": "DA3_GEOMETRY",
+          "links": [
+            2
+          ]
+        }
+      ],
+      "title": "Depth Anything 3",
+      "widgets_values": [
+        504,
+        "upper_bound_resize",
+        "multiview",
+        "saddle_balanced",
+        "cam_dec"
+      ],
+      "widgets_values_named": {
+        "resolution": 504,
+        "resize_method": "upper_bound_resize",
+        "mode": "multiview",
+        "mode.ref_view_strategy": "saddle_balanced",
+        "mode.pose_method": "cam_dec"
+      }
+    },
+    {
+      "id": 4,
+      "type": "AlignDepthViews",
+      "pos": [
+        730,
+        30
+      ],
+      "size": [
+        302.749609375,
+        218
+      ],
+      "flags": {},
+      "order": 5,
+      "mode": 0,
+      "properties": {
+        "Node name for S&R": "AlignDepthViews"
+      },
+      "inputs": [
+        {
+          "name": "da3_geometry",
+          "type": "DA3_GEOMETRY",
+          "link": 2
+        },
+        {
+          "name": "images",
+          "type": "IMAGE",
+          "link": 3
+        },
+        {
+          "name": "optical_flow",
+          "shape": 7,
+          "type": "OPTICAL_FLOW",
+          "link": 4
+        }
+      ],
+      "outputs": [
+        {
+          "name": "da3_geometry",
+          "type": "DA3_GEOMETRY",
+          "links": [
+            5
+          ]
+        },
+        {
+          "name": "report",
+          "type": "STRING",
+          "links": [
+            7
+          ]
+        }
+      ],
+      "widgets_values": [
+        64,
+        300,
+        1,
+        4,
+        0,
+        "randomize"
+      ],
+      "widgets_values_named": {
+        "grid": 64,
+        "steps": 300,
+        "strength": 1,
+        "neighbours": 4,
+        "seed": 0,
+        "control_after_generate": "randomize"
+      }
+    },
+    {
+      "id": 5,
+      "type": "GeometryToSplat",
+      "pos": [
+        1102.749609375,
+        30
+      ],
+      "size": [
+        270,
+        170
+      ],
+      "flags": {},
+      "order": 6,
+      "mode": 0,
+      "properties": {
+        "Node name for S&R": "GeometryToSplat"
+      },
+      "inputs": [
+        {
+          "name": "images",
+          "type": "IMAGE",
+          "link": 6
+        },
+        {
+          "name": "da3_geometry",
+          "type": "DA3_GEOMETRY",
+          "link": 5
+        },
+        {
+          "name": "mask",
+          "shape": 7,
+          "type": "MASK",
+          "link": null
+        }
+      ],
+      "outputs": [
+        {
+          "name": "splat",
+          "type": "SPLAT",
+          "links": [
+            8
+          ]
+        },
+        {
+          "name": "report",
+          "type": "STRING",
+          "links": null
+        }
+      ],
+      "widgets_values": [
+        2,
+        1,
+        1,
+        60
+      ],
+      "widgets_values_named": {
+        "stride": 2,
+        "merge": 1,
+        "size": 1,
+        "mono_fov": 60
+      }
+    },
+    {
+      "id": 6,
+      "type": "PreviewAny",
+      "pos": [
+        1102.749609375,
+        270
+      ],
+      "size": [
+        210,
+        122
+      ],
+      "flags": {},
+      "order": 7,
+      "mode": 0,
+      "properties": {
+        "Node name for S&R": "PreviewAny"
+      },
+      "inputs": [
+        {
+          "name": "source",
+          "type": "*",
+          "link": 7
+        }
+      ],
+      "outputs": [
+        {
+          "name": "STRING",
+          "type": "STRING",
+          "links": null
+        }
+      ],
+      "title": "Preview Any",
+      "widgets_values": [],
+      "widgets_values_named": {}
+    },
+    {
+      "id": 7,
+      "type": "RenderSplat",
+      "pos": [
+        1442.749609375,
+        30
+      ],
+      "size": [
+        270,
+        290
+      ],
+      "flags": {},
+      "order": 8,
+      "mode": 0,
+      "properties": {
+        "Node name for S&R": "RenderSplat"
+      },
+      "inputs": [
+        {
+          "name": "splat",
+          "type": "SPLAT",
+          "link": 8
+        },
+        {
+          "name": "bg_image",
+          "shape": 7,
+          "type": "IMAGE",
+          "link": null
+        },
+        {
+          "name": "camera_info",
+          "shape": 7,
+          "type": "LOAD3D_CAMERA",
+          "link": null
+        }
+      ],
+      "outputs": [
+        {
+          "name": "image",
+          "type": "IMAGE",
+          "links": [
+            9
+          ]
+        },
+        {
+          "name": "mask",
+          "type": "MASK",
+          "links": null
+        }
+      ],
+      "widgets_values": [
+        1024,
+        1024,
+        1,
+        1,
+        2,
+        0,
+        0,
+        "color",
+        "#000000"
+      ],
+      "widgets_values_named": {
+        "width": 1024,
+        "height": 1024,
+        "frames": 1,
+        "splat_scale": 1,
+        "sharpen": 2,
+        "headlight_shading": 0,
+        "opacity_threshold": 0,
+        "render_style": "color",
+        "background": "#000000"
+      }
+    },
+    {
+      "id": 8,
+      "type": "PreviewImage",
+      "pos": [
+        1782.749609375,
+        30
+      ],
+      "size": [
+        140,
+        26
+      ],
+      "flags": {},
+      "order": 9,
+      "mode": 0,
+      "properties": {
+        "Node name for S&R": "PreviewImage"
+      },
+      "inputs": [
+        {
+          "name": "images",
+          "type": "IMAGE",
+          "link": 9
+        }
+      ],
+      "outputs": [
+        {
+          "name": "images",
+          "type": "IMAGE",
+          "links": null
+        }
+      ]
+    },
+    {
+      "id": 9,
+      "type": "LoadDA3Model",
+      "pos": [
+        0,
+        460
+      ],
+      "size": [
+        270,
+        82
+      ],
+      "flags": {},
+      "order": 2,
+      "mode": 0,
+      "properties": {
+        "Node name for S&R": "LoadDA3Model"
+      },
+      "inputs": [],
+      "outputs": [
+        {
+          "name": "DA3_MODEL",
+          "type": "DA3_MODEL",
+          "links": [
+            10
+          ]
+        }
+      ],
+      "widgets_values": [
+        "depth_anything_3_base.safetensors",
+        "default"
+      ],
+      "widgets_values_named": {
+        "model_name": "depth_anything_3_base.safetensors",
+        "weight_dtype": "default"
+      }
+    },
+    {
+      "id": 10,
+      "type": "MarkdownNote",
+      "pos": [
+        -500,
+        30
+      ],
+      "size": [
+        440,
+        300
+      ],
+      "flags": {},
+      "order": 3,
+      "mode": 0,
+      "properties": {},
+      "inputs": [],
+      "outputs": [],
+      "title": "About this workflow",
+      "widgets_values": [
+        "### Align Depth Views (TerraAlign)\n*Align Depth Views: walls that no longer double*\n\nExample workflow from **ZLD Nodes** (comfyui-zld).\n\nThe loader nodes hold placeholder file names. Pick your own model, text encoder and VAE files before you run it, and swap the empty latent for the one your model uses.\n\nEvery control is explained in the README: [Align Depth Views (TerraAlign)](https://github.com/Z-L-D/comfyui-zld#align-depth-views-terraalign)"
+      ],
+      "widgets_values_named": {
+        "text": "### Align Depth Views (TerraAlign)\n*Align Depth Views: walls that no longer double*\n\nExample workflow from **ZLD Nodes** (comfyui-zld).\n\nThe loader nodes hold placeholder file names. Pick your own model, text encoder and VAE files before you run it, and swap the empty latent for the one your model uses.\n\nEvery control is explained in the README: [Align Depth Views (TerraAlign)](https://github.com/Z-L-D/comfyui-zld#align-depth-views-terraalign)"
+      },
+      "color": "#432",
+      "bgcolor": "#653"
+    }
+  ],
+  "links": [
+    [
+      1,
+      1,
+      0,
+      3,
+      1,
+      "IMAGE"
+    ],
+    [
+      2,
+      3,
+      0,
+      4,
+      0,
+      "DA3_GEOMETRY"
+    ],
+    [
+      3,
+      1,
+      0,
+      4,
+      1,
+      "IMAGE"
+    ],
+    [
+      4,
+      2,
+      0,
+      4,
+      2,
+      "OPTICAL_FLOW"
+    ],
+    [
+      5,
+      4,
+      0,
+      5,
+      1,
+      "DA3_GEOMETRY"
+    ],
+    [
+      6,
+      1,
+      0,
+      5,
+      0,
+      "IMAGE"
+    ],
+    [
+      7,
+      4,
+      1,
+      6,
+      0,
+      "STRING"
+    ],
+    [
+      8,
+      5,
+      0,
+      7,
+      0,
+      "SPLAT"
+    ],
+    [
+      9,
+      7,
+      0,
+      8,
+      0,
+      "IMAGE"
+    ],
+    [
+      10,
+      9,
+      0,
+      3,
+      0,
+      "DA3_MODEL"
+    ]
+  ],
+  "groups": [],
+  "config": {},
+  "extra": {
+    "ds": {
+      "scale": 0.9,
+      "offset": [
+        416,
+        110
+      ]
+    },
+    "frontendVersion": "1.62.4"
+  },
+  "version": 0.4
+}

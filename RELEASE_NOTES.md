@@ -1,40 +1,76 @@
-# ZLD Nodes 1.5: drag-controlled H3 video, 360° panoramas, and caches that calibrate themselves
+# ZLD Nodes 1.6: directed light, shots that remember, drag control, and splats
 
-ZLD Nodes 1.5 adds 19 nodes, for 193 in total. **DragAV** comes to native MiniMax H3: draw where things should go on the first frame, and the picture and the sound follow; a 3D box world can drive it too. **Panorama Guider** makes full 360 × 180 degree pictures and video from ordinary models such as FLUX, Qwen-Image, Krea 2 and Wan. **Budget Cache** runs exactly as many model steps as you ask for and picks them while sampling; it calibrates itself on its first run. For editing, **Reference Gain** makes edit models stick closer to a reference person or product, **Residue-Free Edit Guider** clears traces of the old object, and **Donor View** keeps several views of one scene consistent. **Similarity-Guided Inpaint** fills gaps in music from similar places in the same recording, and **Box World Write-Back** adds what a clip revealed to your 3D plan. Two fixes: SoftPAG now works on Wan, and Stereo Branch Sampler's `dla_rho` option gives the correct estimate.
+ZLD Nodes 1.6 is the first GitHub release since 1.1. It adds 79 nodes, for 225 in total, and updates 10.
 
-## Short version (for the registry or a social post)
+The box world planner now directs light as well as layout: keyframe a sun, and a grey guide video shows MiniMax H3 where every bright patch and shadow should fall. **DragAV** brings drag control to H3, with limbs, a timeline and matching sound. Several nodes keep a world consistent from shot to shot, and a set of Gaussian splat tools turns a few pictures into a scene you can fly through, without a training run. There are also new sampling and caching nodes for short, fast runs, 360° panoramas, stereo video, lead sheets for music models, and first support for MAGI-2.
 
-ZLD Nodes 1.5: 19 new nodes (193 total). DragAV drag control for MiniMax H3 with sound, 360° panoramas from ordinary models, self-calibrating step caches on an exact budget, stronger reference likeness, cleaner caption edits, consistent multi-view shots, music gap filling, and box worlds that remember.
-
----
-
-# ZLD Nodes 1.4: per-box LoRAs, an Unreal-style box planner, and faster masked edits
-
-ZLD Nodes 1.4 adds 4 nodes, for 174 in total. **Box World Regions** turns the box planner into a layout tool for still images: every box becomes a region with its own caption and LoRAs on MOSS-Image and Krea 2, so a character LoRA lands on the person and a prop LoRA on the bench, in one pass, and person boxes can follow the body outline once it appears. The **Box World Planner** gets Unreal-style Move / Turn / Scale handles, a 2D mode that draws flat cards straight onto the shot, and image backdrops that become textured cards in the set, ten metres in front of the camera, and stay put when the camera moves. **Masked Token Thinning** speeds up MiniMax H3 masked edits by running the full token grid only around the mask. **History Attention Profile / Mask** measures which H3 blocks actually read the earlier frames of a continuation, and can hide those frames from the blocks that don't.
+**If you installed an earlier version from GitHub, please update.** The 3D editor of the Box World Planner was missing a file there and didn't open.
 
 ## Short version (for the registry or a social post)
 
-ZLD Nodes 1.4: 4 new training-free nodes (174 total). Per-box captions and LoRAs from the 3D box planner (MOSS-Image, Krea 2), Unreal-style gizmo, 2D drawing and image backdrops in the planner, Masked Token Thinning for faster H3 edits, and SPAD-style history attention profiling and masking.
+ZLD Nodes 1.6: 79 new training-free nodes (225 total). Keyframed sunlight and shadows for MiniMax H3 from a 3D box planner, DragAV drag control with sound, scene memory across shots, Gaussian splat tools, 360° panoramas, stereo video, self-calibrating caches, few-step samplers and a MAGI-2 bridge.
 
----
+## What's new since 1.1
 
-# ZLD Nodes 1.3: stereo from any model, lead sheets for YuE and ACE, and faster sampling
+New nodes carry a NEW badge in the README, where each has a wiring diagram, an example workflow and a parameter table. The full list is in `CHANGELOG.md`.
 
-ZLD Nodes 1.3 adds 14 nodes, for 170 in total. **Stereo Branch Sampler** gives any image or video model a matching right eye without training: the right eye branches off the normal run and only invents what the left eye couldn't see. It also converts existing clips to stereo, and **Stereo Pair Compose** packs the two eyes for a headset, a 3D TV or red-cyan glasses. Four lead sheet nodes turn a song's melody, chords and words into the score YuE 2 and ACE Music Flash read, and into ACE-Step 1.5's lyrics, tempo, key and time signature, from a lead sheet file or from SheetSage's transcription plus your lyrics. Speed work adds **MICA** (most steps at low resolution), **PACE** (cache anchors placed where the image is still forming) and **DARC** as a new refresh rule in RACE Cache. **LoopHR** makes 2× and 4× images from a model that only works at its native size, **OptLoop** chooses Loop Blocks' depth step by step for a time budget, and **Jacobian Energy Seed Pick** picks the seed least likely to give a broken image.
+### Box worlds
 
-## Short version (for the registry or a social post)
+- **Moving sunlight:** add a sun to the plan, keyframe it, and give the shaded render to H3 as a reference video. Box World Guide Render also writes the prompt lines for it.
+- **Box World Planner:** Move / Turn / Scale handles, a 2D mode that draws flat cards on the shot, image backdrops, a ready-made room with a window, and undo that no longer touches the graph behind it.
+- **Box Joint:** doors, lids and drawers that open and close, with their handles.
+- **Box Actor Program:** animated people and animals built from boxes (walk, run, wave, jump, sit).
+- **Box World Regions:** every box becomes a region with its own caption and LoRAs on MOSS-Image and Krea 2.
+- **Box World Shot Graph, Scale Lock Reference, Box World to WorldVerse Scene:** plan several shots, keep a repainted first frame at the plan's scale, and hand a plan to WorldVerse.
 
-ZLD Nodes 1.3: 14 new training-free nodes (170 total). Stereo images and video from any model, lead sheets as YuE 2 / ACE scores and prompts, MICA multi-resolution sampling, PACE and DARC caching, LoopHR high resolution, OptLoop loop schedules and Jacobian-energy seed picking.
+### Directing video
 
----
+- **DragAV for MiniMax H3:** draw where things go, turn them, or pose limbs that pivot at their joints, with keyframes on a timeline. Picture and sound follow.
+- **CoRAct Guider:** several actions at once, each on the right subject.
+- **Donor Motion Window:** a new H3 clip borrows the motion of an earlier one.
+- **Anchor Frame Bridge:** finds where a clip between a first and a last frame loses its subject, and pins a good frame there. It also has modes for a first frame only or a last frame only.
+- **Stereo Branch Sampler:** a matching right eye for any image or video model.
+- **Panorama Guider:** 360 × 180 degree pictures and video from ordinary models.
 
-# ZLD Nodes 1.2: action-accurate video, borrowed motion, box actors and fewer H3 calls
+### Worlds that remember
 
-ZLD Nodes 1.2 adds 10 nodes, for 156 in total. **CoRAct Guider** makes every action a prompt asks for at the same time show up on the right subject (Wan, LTX-2, MiniMax H3). **Donor Motion Window** lets a new H3 clip borrow an earlier clip's motion without training, and **Motion Match Score** measures how closely it follows. **Draft the Gap Sampler** cuts H3's distilled eight model calls to six with a tiny head fitted on your own runs. The box-world planner gets animated actors (**Box Actor Program**: walk, run, wave, jump, sit, for people and animals), multi-shot planning (**Box World Shot Graph**) and a scale check for repainted first frames (**Scale Lock Reference**). Two helpers make the ObsSplat upscaler easier to use on generated clips: a zoom box from a mask, and matching frame rate and sound after its frame interpolation.
+- **Box World Surface Memory and Memory Anchor Canvas:** what a place looked like in one shot comes back when the camera returns.
+- **World memory panorama:** edit a place once, and the edit is written back into every frame.
+- **World Ledger:** keeps track of where things are and what state they are in over a whole story, including what goes on off screen.
+- **Box World Write-Back:** adds what a clip revealed to the plan.
 
-## Short version (for the registry or a social post)
+### Gaussian splats
 
-ZLD Nodes 1.2: 10 new training-free nodes (156 total). CoRAct for concurrent actions in video, Donor Motion Window for borrowed H3 motion, Draft the Gap (6 instead of 8 H3 calls), animated box actors and shot planning for box worlds, and ObsSplat helpers.
+- **Geometry Fence, Geometry to Splat, Splat Color Solve, Splat Detail Layer, Splat Render, Splat Photo Detail:** from a few pictures with depth to a clean splat scene, solved directly instead of trained. They work with ComfyUI's own splat nodes.
+- **Pick Anchor Views:** the few pictures that show a place best.
+
+### Faster runs
+
+- **Budget Cache and Hold Schedule Cache:** run exactly as many model steps as you ask for; they calibrate themselves on the first run.
+- **SPADE, TES and Astra Sparse Attention, Masked Token Thinning, PACE, MICA, Draft the Gap:** less work per step, or fewer steps at full size.
+- **Fast-Driver Sampler, ENCORE, Velocity Variation:** more from runs of 4 to 10 steps.
+- **LoopHR Sampler:** 2× and 4× pictures from a model that only works at its native size.
+
+### Editing and music
+
+- **Residue-Free Edit Guider, Reference Gain, Image Key Steering, Donor View:** cleaner caption edits, stronger likeness, and matching views of one scene.
+- **Lead sheet nodes:** melody, chords and lyrics as a YuE 2 / ACE score and ACE-Step 1.5 prompt fields.
+- **Similarity-Guided Inpaint:** fills a gap in a recording from similar places in it.
+
+### MAGI-2
+
+- **MAGI-2 Sampler Bridge, Sigmas and Reference Video:** use this pack's samplers and box worlds with MAGI-2 through [alisson-anjos/MAGI-2-ComfyUI](https://github.com/alisson-anjos/MAGI-2-ComfyUI). The model's licence doesn't allow commercial use of the model or its output without an agreement with SandAI.
+
+### Fixes
+
+- **Box World Planner:** the missing 3D library is now in the repository.
+- **JiT-World Block Sampler:** no longer stops with a device error on GPUs (thanks to mr7thing).
+- **SoftPAG Guider:** the perturbation was silently skipped on Wan models.
+
+## Notes
+
+- Most nodes were tested on small random-weight versions of the target models. That checks wiring, shapes and exact reductions, not image or audio quality on real checkpoints.
+- Saved workflows from 1.1 load unchanged.
 
 ---
 

@@ -594,7 +594,10 @@ class BoxWorldRenderer:
                 p = torch.cat((torch.full((frame.shape[0], 1), origin - 1. - k, dtype=torch.float64), frame), 1)
             add(ref["rows"], REFERENCE, ref["block"], 1, 0, p, -1, video=True)
 
-        vrows = torch.cat([pieces[j] for j in vid_pieces]).to(dev, torch.float32)
+        # the video rows come from three places: the box rows (built on CPU by encode_conditions),
+        # the noisy latent and the reference rows (both on the device). torch.cat refuses mixed
+        # devices, so move every piece to the device first.
+        vrows = torch.cat([pieces[j].to(dev, torch.float32) for j in vid_pieces])
         proj = dm.video_patch_proj(vrows).to(dt)
         o = 0
         for j in vid_pieces:

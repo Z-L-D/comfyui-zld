@@ -3,7 +3,10 @@
 // The node's "scene" input (type ZLD_BOXWORLD) holds the world as JSON (schema zld-boxworld-v1, z up, metres):
 //   {frames, fps, boxes:[{id, label, color, center:[x,y,z], size:[w,d,h], yaw, [pitch, roll], keys:[{f, center, size, yaw}],
 //                         [plane, backdrop, image:{filename, subfolder, type}, kind, loras:[{name, strength}]]}],
-//    camera:{keys:[{f, position, yaw, pitch, fov}]}}
+//    camera:{keys:[{f, position, yaw, pitch, fov}]},
+//    [sun:{keys:[{f, azimuth, elevation, strength}], ease, ambient, softness}]}
+// sun (optional): azimuth = where it shines from (0 = +y, 90 = +x), elevation above the horizon, softness = half-angle in degrees.
+// A box with casts_shadow:false lets the sun through. Box World Guide Render draws the same sun and shadows.
 // plane: a flat camera-facing card drawn in the 2D view (size d = 0.01). backdrop: a plane carrying an uploaded image.
 // yaw 0 looks along +y; positive yaw turns toward +x (same convention as JiT-World's world renderer).
 // The node shows a preview through the shot camera; "Open planner" opens the full editor.
@@ -66,6 +69,10 @@ function boxState(b, f) {
     return sampleKeys(b.keys.map((k) => ({ ...base, ...k })), f, ["center", "size", "yaw", "pitch", "roll"], b.ease);
 }
 function camAt(s, f) { return sampleKeys(s.camera.keys, f, ["position", "yaw", "pitch", "fov"], s.camera.ease); }
+const SUN_FIELDS = ["azimuth", "elevation", "strength"];
+const SUN_DEF = { azimuth: -150, elevation: 50, strength: 1 };
+function sunAt(s, f) { return s.sun?.keys?.length ? sampleKeys(s.sun.keys.map((k) => ({ ...SUN_DEF, ...k })), f, SUN_FIELDS, s.sun.ease) : null; }
+function sunDir(o) { const a = o.azimuth * DEG, e = o.elevation * DEG; return [Math.sin(a) * Math.cos(e), Math.cos(a) * Math.cos(e), Math.sin(e)]; }
 function camBasis(yaw, pitch) {
     const y = yaw * DEG, p = pitch * DEG;
     const fwd = [Math.sin(y) * Math.cos(p), Math.cos(y) * Math.cos(p), Math.sin(p)];
@@ -271,6 +278,20 @@ class PlannerEditor {
         this.buildToolbar(); this.buildBottom(); this.initThree();
         this.onKey = (e) => this.key(e);
         window.addEventListener("keydown", this.onKey, true);
+        // ComfyUI also takes Ctrl+Z on the window and would reload the whole graph under the planner, which loses the edits.
+        // It leaves the key alone while something editable has the focus, so a hidden editable element keeps it.
+        const sink = this.sink = document.createElement("div");
+        sink.contentEditable = "true"; sink.tabIndex = -1;
+        sink.style.cssText = "position:absolute;left:0;top:0;width:1px;height:1px;opacity:0;overflow:hidden;pointer-events:none";
+        for (const n of ["beforeinput", "paste", "drop"]) sink.addEventListener(n, (e) => e.preventDefault());
+        root.appendChild(sink);
+        const editing = (el) => el && root.contains(el) && (el === sink || (/^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName) && !/^(range|checkbox)$/.test(el.type)));
+        const keep = () => { if (root.isConnected && !editing(document.activeElement)) sink.focus({ preventScroll: true }); };
+        root.addEventListener("focusin", keep);
+        root.addEventListener("focusout", (e) => { if (!e.relatedTarget) queueMicrotask(keep); });
+        root.addEventListener("pointerup", () => setTimeout(keep, 0));
+        this.keepFocus = () => queueMicrotask(keep);   // rebuilding a panel can remove the focused field without a focusout event
+        keep();
         this.rebuild();
         this.zoomExtents();
     }
@@ -347,6 +368,7 @@ class PlannerEditor {
         this.framesIn.onchange = () => { this.push(); this.s.frames = Math.max(1, +this.framesIn.value | 0); this.setFrame(Math.min(this.frame, this.s.frames - 1)); this.changed(); };
         b.appendChild(this.framesIn);
         this.btn(b, "Key box", "Keyframe the selected boxes at this frame (K)", () => this.keySelected());
+        this.btn(b, "Key sun", "Keyframe the sun at this frame (L); adds a sun if there is none", () => this.keySun());
         this.btn(b, "Key camera", "Keyframe the shot camera from the current view (Shift+K)", () => this.keyCamera());
         const ak = document.createElement("label"); ak.innerHTML = `<input type="checkbox" checked> Auto-key`;
         ak.title = "Edits to an animated box write a key at the current frame";
@@ -398,8 +420,17 @@ class PlannerEditor {
         this.scene3.background = new T.Color("#cfd8e3");
         this.cam = new T.PerspectiveCamera(45, 1, 0.02, 2000);
         this.cam.up.set(0, 0, 1);
-        this.scene3.add(new T.HemisphereLight(0xffffff, 0x8a8a7a, 1.6));
-        const dl = new T.DirectionalLight(0xffffff, 1.2); dl.position.set(4, -6, 10); this.scene3.add(dl);
+        this.hemi = new T.HemisphereLight(0xffffff, 0x8a8a7a, 1.6); this.scene3.add(this.hemi);
+        this.dl = new T.DirectionalLight(0xffffff, 1.2); this.dl.position.set(4, -6, 10); this.scene3.add(this.dl);
+        this.renderer.shadowMap.enabled = true;
+        this.amb = new T.AmbientLight(0xffffff, 0); this.scene3.add(this.amb);
+        this.sunLight = new T.DirectionalLight(0xffffff, 0); this.sunLight.castShadow = true;
+        this.sunLight.shadow.mapSize.set(4096, 4096); this.sunLight.shadow.normalBias = 0.02;
+        this.scene3.add(this.sunLight, this.sunLight.target);
+        // ground that only shows the shadow; the tinted ground below stays as it was
+        this.sunGround = new T.Mesh(new T.PlaneGeometry(400, 400), new T.ShadowMaterial({ opacity: 0.45 }));
+        this.sunGround.position.z = 0.002; this.sunGround.receiveShadow = true; this.sunGround.visible = false; this.scene3.add(this.sunGround);
+        this.sunGroup = new T.Group(); this.scene3.add(this.sunGroup);
         const grid = new T.GridHelper(100, 100, 0x8d97a3, 0xb3bcc7); grid.rotation.x = Math.PI / 2; this.scene3.add(grid);
         const ground = new T.Mesh(new T.PlaneGeometry(400, 400), new T.MeshBasicMaterial({ color: 0xbcc8b4, transparent: true, opacity: 0.35, depthWrite: false }));
         ground.position.z = -0.001; this.scene3.add(ground);
@@ -483,7 +514,7 @@ class PlannerEditor {
         const T = THREE, group = new T.Group();
         const mats = Array.from({ length: 6 }, () => new T.MeshLambertMaterial({ color: b.color, transparent: true, opacity: b.image ? 0.2 : (b.plane ? 0.75 : 0.92) }));
         const mesh = new T.Mesh(new T.BoxGeometry(1, 1, 1), mats);
-        mesh.userData.id = b.id;
+        mesh.userData.id = b.id; mesh.receiveShadow = true;
         const edges = new T.LineSegments(new T.EdgesGeometry(new T.BoxGeometry(1, 1, 1)), new T.LineBasicMaterial({ color: 0x111111 }));
         group.add(mesh, edges);
         let card = null;
@@ -516,6 +547,7 @@ class PlannerEditor {
             m.group.rotation.set((st.pitch || 0) * DEG, (st.roll || 0) * DEG, (st.yaw || 0) * DEG);
             m.group.scale.set(...st.size.map((v) => Math.max(Math.abs(v), 1e-3)));
             m.group.visible = !b.hidden;
+            m.mesh.castShadow = b.casts_shadow !== false && (!b.image || b.casts_shadow === true);
             const sel = this.sel.has(b.id);
             m.edges.material.color.set(sel ? 0x1f6fff : 0x111111);
             m.mats.forEach((mt, i) => {
@@ -524,7 +556,38 @@ class PlannerEditor {
             });
         }
     }
+    // the planner's own sun: replaces the fixed work light while the scene has one
+    syncSun() {
+        const T = THREE, o = sunAt(this.s, this.frame), on = !!o;
+        this.sunGroup.clear();
+        this.hemi.intensity = on ? 0 : 1.6; this.dl.intensity = on ? 0 : 1.2;
+        this.sunGround.visible = on && o.elevation > 0 && o.strength > 0;
+        if (!on) { this.amb.intensity = 0; this.sunLight.intensity = 0; this.scene3.background.set("#cfd8e3"); return; }
+        const amb = Math.max(0, Math.min(1, this.s.sun.ambient ?? 0.25)), str = o.elevation > 0 ? Math.max(0, o.strength) : 0;
+        this.amb.intensity = Math.PI * amb; this.sunLight.intensity = Math.PI * (1 - amb) * str;
+        const dim = 0.2 + 0.8 * Math.min(1, Math.max(0, (o.elevation + 6) / 20));
+        this.scene3.background.set("#cfd8e3").multiplyScalar(dim);
+        // fit the shadow map around the boxes
+        const box = new T.Box3();
+        for (const b of this.s.boxes) if (!b.hidden && !b.backdrop) for (const c of corners(boxState(b, this.frame))) box.expandByPoint(new T.Vector3(...c));
+        if (box.isEmpty()) box.set(new T.Vector3(-2, -2, 0), new T.Vector3(2, 2, 2));
+        const c = box.getCenter(new T.Vector3()), rad = Math.max(1, box.getSize(new T.Vector3()).length() / 2), d = new T.Vector3(...sunDir(o));
+        const L = this.sunLight; L.target.position.copy(c); L.position.copy(c).addScaledVector(d, rad * 2); L.up.set(0, 0, 1);
+        if (Math.abs(d.z) > 0.999) L.up.set(0, 1, 0);
+        // low suns throw long shadows: the camera looks along the light, so the box radius is wide enough at any height
+        Object.assign(L.shadow.camera, { left: -rad, right: rad, top: rad, bottom: -rad, near: 0.01, far: rad * 2 + rad * 2 + 400 });
+        L.shadow.camera.up.copy(L.up); L.shadow.camera.updateProjectionMatrix();
+        if (this.shotView) return;
+        // a drawn sun with its path over the clip
+        const R = rad * 1.6, at = (q) => new T.Vector3(...sunDir(q)).multiplyScalar(R).add(c), pts = [];
+        for (let i = 0; i <= 48; i++) pts.push(at(sunAt(this.s, i / 48 * (this.s.frames - 1))));
+        this.sunGroup.add(new T.Line(new T.BufferGeometry().setFromPoints(pts), new T.LineBasicMaterial({ color: 0xe0a800 })));
+        const ball = new T.Mesh(new T.SphereGeometry(R * 0.05, 16, 12), new T.MeshBasicMaterial({ color: o.elevation > 0 ? 0xffc400 : 0x8a7a40 }));
+        ball.position.copy(at(o)); this.sunGroup.add(ball);
+        this.sunGroup.add(new T.Line(new T.BufferGeometry().setFromPoints([ball.position.clone(), c]), new T.LineBasicMaterial({ color: 0xffc400, transparent: true, opacity: 0.5 })));
+    }
     syncCamera() {
+        this.syncSun();
         const T = THREE;
         this.camGroup.clear();
         const pts = [];
@@ -559,6 +622,13 @@ class PlannerEditor {
         camIt.onclick = () => { this.sel = new Set(["@camera"]); this.changed(); };
         camIt.oncontextmenu = (e) => { e.preventDefault(); this.menu(e, "@camera"); };
         ol.appendChild(camIt);
+        const sunIt = document.createElement("div"); sunIt.className = "it" + (this.sel.has("@sun") ? " sel" : "");
+        const hasSun = !!this.s.sun?.keys?.length;
+        sunIt.title = hasSun ? "The sun: direction, height and strength over the clip" : "Add a sun that casts shadows and can move over the clip";
+        sunIt.innerHTML = `<span class="sw" style="background:${hasSun ? "#ffc400" : "transparent"}"></span><span class="nm">${hasSun ? "Sun" : "+ Sun"}</span><span style="opacity:.6">${hasSun ? this.s.sun.keys.length + " keys" : ""}</span>`;
+        sunIt.onclick = () => { if (!hasSun) this.addSun(); this.sel = new Set(["@sun"]); this.changed(); };
+        sunIt.oncontextmenu = (e) => { e.preventDefault(); if (hasSun) this.menu(e, "@sun"); };
+        ol.appendChild(sunIt);
         for (const b of this.s.boxes) {
             const it = document.createElement("div"); it.className = "it" + (this.sel.has(b.id) ? " sel" : "");
             it.title = b.label || "";
@@ -566,7 +636,7 @@ class PlannerEditor {
             it.querySelector(".nm").textContent = b.id + (b.label ? ` · ${b.label}` : "");
             it.onclick = (e) => {
                 if (e.target.classList.contains("eye")) { this.push(); b.hidden = !b.hidden; this.changed(); return; }
-                if (e.shiftKey) { this.sel.has(b.id) ? this.sel.delete(b.id) : this.sel.add(b.id); this.sel.delete("@camera"); }
+                if (e.shiftKey) { this.sel.has(b.id) ? this.sel.delete(b.id) : this.sel.add(b.id); this.sel.delete("@camera"); this.sel.delete("@sun"); }
                 else this.sel = new Set([b.id]);
                 this.changed();
             };
@@ -576,6 +646,8 @@ class PlannerEditor {
         }
         const add = document.createElement("button"); add.textContent = "+ Box"; add.style.marginTop = "8px";
         add.title = "Add a 1 m box in front of the view"; add.onclick = () => this.addBox(); ol.appendChild(add);
+        const room = document.createElement("button"); room.textContent = "+ Room"; room.style.cssText = "margin:8px 0 0 6px";
+        room.title = "Add a 5 x 5 m room of plain grey boxes with a window opening in the right wall, for blocking sunlight"; room.onclick = () => this.addRoom(); ol.appendChild(room);
     }
     menu(e, id) {
         this.closeMenu();
@@ -586,6 +658,13 @@ class PlannerEditor {
             ["Key camera from current view", () => this.keyCamera()],
             ["Delete camera key at this frame", () => this.unkeyCamera()],
             ["Ease camera moves: " + (this.s.camera.ease === "ease" ? "on" : "off"), () => { this.push(); this.s.camera.ease = this.s.camera.ease === "ease" ? "linear" : "ease"; this.changed(); }],
+        ] : id === "@sun" ? [
+            ["Keyframe at this frame", () => this.keySun()],
+            ["Delete keyframe at this frame", () => this.unkeySun()],
+            ["Sun crosses the sky (morning to evening)", () => this.sunSweep()],
+            ["Ease sun moves: " + (this.s.sun.ease === "ease" ? "on" : "off"), () => { this.push(); this.s.sun.ease = this.s.sun.ease === "ease" ? "linear" : "ease"; this.changed(); }],
+            null,
+            ["Remove the sun", () => this.removeSun()],
         ] : [
             ["Center view on box", () => this.centerOn(id)],
             ["Aim shot camera at box", () => this.aimCamera(id)],
@@ -617,7 +696,7 @@ class PlannerEditor {
 
     // ---------------------------------------------------------- entity info
     buildInfo() {
-        const ei = this.ei; ei.innerHTML = "";
+        const ei = this.ei; ei.innerHTML = ""; this.keepFocus?.();
         const title = (t) => { const h = document.createElement("div"); h.style.cssText = "font-weight:600;margin-bottom:4px"; h.textContent = t; ei.appendChild(h); };
         const ids = [...this.sel];
         if (ids.length === 1 && ids[0] === "@camera") {
@@ -628,6 +707,22 @@ class PlannerEditor {
             this.numRow("Horizontal FOV (°)", [c.fov], (v) => this.editCamera({ fov: Math.max(5, Math.min(170, v[0])) }));
             const p = document.createElement("div"); p.style.cssText = "margin-top:8px;opacity:.75";
             p.textContent = `Keys at frames ${this.s.camera.keys.map((k) => k.f).sort((a, b) => a - b).join(", ")}. Edits write a key at frame ${this.frame}.`;
+            ei.appendChild(p);
+            return;
+        }
+        if (ids.length === 1 && ids[0] === "@sun" && this.s.sun?.keys?.length) {
+            const o = sunAt(this.s, this.frame), n = this.s.sun.keys.length;
+            title(n > 1 ? `Sun (animated, ${n} keys)` : "Sun");
+            this.numRow("Shines from (°): 0 = +y, 90 = +x", [o.azimuth], (v) => this.editSun({ azimuth: v[0] }));
+            this.numRow("Height above the horizon (°)", [o.elevation], (v) => this.editSun({ elevation: Math.max(-90, Math.min(90, v[0])) }));
+            this.numRow("Strength", [o.strength], (v) => this.editSun({ strength: Math.max(0, v[0]) }));
+            this.numRow("Light in the shade (0 to 1)", [this.s.sun.ambient ?? 0.25], (v) => { this.s.sun.ambient = Math.max(0, Math.min(1, v[0])); });
+            this.numRow("Shadow softness (°)", [this.s.sun.softness ?? 0.5], (v) => { this.s.sun.softness = Math.max(0, Math.min(20, v[0])); });
+            const sw = this.btn(ei, "Sun crosses the sky", "Two keys: low from the left at the first frame, low from the right at the last, high between them", () => this.sunSweep());
+            sw.style.marginTop = "8px";
+            const p = document.createElement("div"); p.style.cssText = "margin-top:8px;opacity:.75";
+            p.textContent = (n > 1 ? `Keys at frames ${this.s.sun.keys.map((k) => k.f).sort((a, b) => a - b).join(", ")}. Edits write a key at frame ${this.frame}. ` : "With one key the sun stands still. Press Key sun (L) at another frame to move it. ")
+                + "Box World Guide Render draws this light with soft shadows; the planner shows hard ones. Plain grey boxes work best, because box colours leak into the result.";
             ei.appendChild(p);
             return;
         }
@@ -655,6 +750,11 @@ Units are metres, z is up, the camera looks along +y at yaw 0.<br><br>${this.s.f
         this.vecRow("Centre (m)", st.center, (v) => this.editBox(b, (s) => { s.center = v; }));
         this.vecRow("Size w × d × h (m)", st.size, (v) => this.editBox(b, (s) => { s.size = v.map((x) => Math.max(0.01, Math.abs(x))); }));
         this.numRow("Yaw / pitch / roll (°)", [st.yaw || 0, st.pitch || 0, st.roll || 0], (v) => this.editBox(b, (s) => { s.yaw = v[0]; s.pitch = v[1]; s.roll = v[2]; }));
+        const cl = document.createElement("label"); cl.style.cssText = "display:flex;gap:5px;align-items:center;margin-top:6px";
+        cl.title = "Off: the sun shines through this box, for window glass";
+        const cb = document.createElement("input"); cb.type = "checkbox"; cb.checked = b.casts_shadow !== false && (!b.image || b.casts_shadow === true);
+        cb.onchange = () => { this.push(); if (cb.checked && !b.image) delete b.casts_shadow; else b.casts_shadow = cb.checked; this.changed(); };
+        cl.append(cb, "Casts a shadow"); ei.appendChild(cl);
         lab("Kind (for Box World Regions)");
         const kind = document.createElement("select"); kind.style.width = "100%";
         for (const [v, n] of [["", "auto (from the description)"], ["character", "character"], ["object", "object"]]) {
@@ -712,6 +812,7 @@ Units are metres, z is up, the camera looks along +y at yaw 0.<br><br>${this.s.f
         const tick = (f, c) => { const d = document.createElement("div"); d.className = "tick"; d.style.left = `calc(${(f / n) * 100}% )`; d.style.background = c; this.tlEl.appendChild(d); };
         for (let f = 17; f < this.s.frames; f += 17) tick(f, "#555");
         for (const k of this.s.camera.keys) tick(k.f, "#ff8c1a");
+        for (const k of (this.s.sun?.keys?.length > 1 ? this.s.sun.keys : [])) tick(k.f, "#ffc400");
         for (const id of this.sel) { const b = this.box(id); if (b?.keys) for (const k of b.keys) tick(k.f, "#4da3ff"); }
     }
     setFrame(f) {
@@ -729,7 +830,7 @@ Units are metres, z is up, the camera looks along +y at yaw 0.<br><br>${this.s.f
     // ---------------------------------------------------------- edits
     box(id) { return this.s.boxes.find((b) => b.id === id); }
     push() { this.undo.push(JSON.stringify(this.s)); if (this.undo.length > 200) this.undo.shift(); this.redo = []; }
-    doUndo() { if (!this.undo.length) return; this.redo.push(JSON.stringify(this.s)); this.s = parseScene(this.undo.pop()); this.sel = new Set([...this.sel].filter((i) => i === "@camera" || this.box(i))); this.rebuild(); }
+    doUndo() { if (!this.undo.length) return; this.redo.push(JSON.stringify(this.s)); this.s = parseScene(this.undo.pop()); this.sel = new Set([...this.sel].filter((i) => i === "@camera" || i === "@sun" || this.box(i))); this.rebuild(); }
     doRedo() { if (!this.redo.length) return; this.undo.push(JSON.stringify(this.s)); this.s = parseScene(this.redo.pop()); this.rebuild(); }
     // apply a change to the box at the current frame: animated boxes get a key (auto-key), static ones change everywhere
     editBox(b, fn, from) {
@@ -788,6 +889,40 @@ Units are metres, z is up, the camera looks along +y at yaw 0.<br><br>${this.s.f
         this.changed();
     }
     unkeyCamera() { if (this.s.camera.keys.length < 2) return; this.push(); this.s.camera.keys = this.s.camera.keys.filter((k) => k.f !== this.frame); this.changed(); }
+    addSun() { this.push(); this.s.sun = { keys: [{ f: 0, ...SUN_DEF }], ambient: 0.25, softness: 0.5 }; }
+    removeSun() { this.push(); delete this.s.sun; this.sel.delete("@sun"); this.changed(); }
+    // one key = a still sun that edits change everywhere; more keys = edits write a key at this frame, like the camera
+    editSun(ch) {
+        const ks = this.s.sun.keys;
+        if (ks.length === 1) { Object.assign(ks[0], ch); return; }
+        const o = { ...sunAt(this.s, this.frame), ...ch }, k = ks.find((x) => x.f === this.frame);
+        if (k) Object.assign(k, o); else ks.push({ f: this.frame, ...o });
+    }
+    keySun() {
+        if (!this.s.sun?.keys?.length) this.addSun(); else this.push();
+        const o = sunAt(this.s, this.frame), k = this.s.sun.keys.find((x) => x.f === this.frame);
+        if (k) Object.assign(k, o); else this.s.sun.keys.push({ f: this.frame, ...o });
+        this.sel = new Set(["@sun"]); this.changed();
+    }
+    unkeySun() { if (this.s.sun.keys.length < 2) return; this.push(); this.s.sun.keys = this.s.sun.keys.filter((k) => k.f !== this.frame); this.changed(); }
+    sunSweep() {
+        this.push();
+        const n = this.s.frames - 1, mid = Math.round(n / 2), str = sunAt(this.s, this.frame).strength;
+        this.s.sun.keys = [[0, 100, 12], [mid, 180, 55], [n, 260, 12]].filter(([f], i, a) => !i || f > a[i - 1][0]).map(([f, azimuth, elevation]) => ({ f, azimuth, elevation, strength: str }));
+        this.changed();
+    }
+    addRoom() {
+        this.push();
+        const g = "#cfcfcf", W = 5, H = 2.7, t = 0.15, x = W / 2 + t / 2, parts = [
+            ["floor", [0, 0, -t / 2], [W + 2 * t, W + 2 * t, t]], ["ceiling", [0, 0, H + t / 2], [W + 2 * t, W + 2 * t, t]],
+            ["wall_back", [0, x, H / 2], [W + 2 * t, t, H]], ["wall_left", [-x, 0, H / 2], [t, W, H]],
+            // right wall: 2.4 x 1.5 m opening, 0.8 m above the floor
+            ["wall_right_below", [x, 0, 0.4], [t, W, 0.8]], ["wall_right_above", [x, 0, 2.5], [t, W, 0.4]],
+            ["wall_right_near", [x, -1.85, 1.55], [t, 1.3, 1.5]], ["wall_right_far", [x, 1.85, 1.55], [t, 1.3, 1.5]]];
+        for (const [id, center, size] of parts) this.s.boxes.push({ id: uniqueId(this.s, id), label: id.split("_")[0], color: g, center, size, yaw: 0, keys: [] });
+        if (!this.s.sun?.keys?.length) this.s.sun = { keys: [{ f: 0, azimuth: 80, elevation: 35, strength: 1 }], ambient: 0.25, softness: 0.5 };
+        this.rebuild(); this.zoomExtents();
+    }
     aimCamera(id) {
         const b = this.box(id), st = boxState(b, this.frame), c = camAt(this.s, this.frame);
         const d = st.center.map((x, i) => x - c.position[i]);
@@ -815,7 +950,7 @@ Units are metres, z is up, the camera looks along +y at yaw 0.<br><br>${this.s.f
         this.s.boxes.push(n); this.sel = new Set([n.id]); this.rebuild();
     }
     deleteSel() {
-        const ids = [...this.sel].filter((i) => i !== "@camera"); if (!ids.length) return;
+        const ids = [...this.sel].filter((i) => this.box(i)); if (!ids.length) return;
         this.push(); this.s.boxes = this.s.boxes.filter((b) => !ids.includes(b.id)); this.sel.clear(); this.rebuild();
     }
     addBox(center, size, extra) {
@@ -990,7 +1125,7 @@ Units are metres, z is up, the camera looks along +y at yaw 0.<br><br>${this.s.f
             if (!h) { if (!e.shiftKey) this.sel.clear(); }
             else if (e.shiftKey) { this.sel.has(h.id) ? this.sel.delete(h.id) : this.sel.add(h.id); }
             else this.sel = new Set([h.id]);
-            this.sel.delete("@camera"); this.changed(); return;
+            this.sel.delete("@camera"); this.sel.delete("@sun"); this.changed(); return;
         }
         if (t === "rect") {
             const p = this.snapPoint(e, this.rectPlanePoint(e)); if (!p) return;
@@ -1008,7 +1143,7 @@ Units are metres, z is up, the camera looks along +y at yaw 0.<br><br>${this.s.f
         if (t === "move" || t === "rotate") {
             const h = this.pickBox(e); if (!h) return;
             if (!this.sel.has(h.id)) this.sel = new Set([h.id]);
-            const ids = [...this.sel].filter((i) => i !== "@camera");
+            const ids = [...this.sel].filter((i) => this.box(i));
             const st0 = Object.fromEntries(ids.map((i) => [i, boxState(this.box(i), this.frame)]));
             if (t === "move") {
                 this.op = { kind: "move", ids, st0, base: h.point.clone(), planeZ: h.point.z, lock: null, before: JSON.stringify(this.s), copy: e.ctrlKey, delta: new THREE.Vector3() };
@@ -1185,13 +1320,14 @@ Units are metres, z is up, the camera looks along +y at yaw 0.<br><br>${this.s.f
                 this.setGizmo(ids[(ids.indexOf(this.gizmoMode) + 1) % ids.length]); return;
             }
             if (k.toLowerCase() === "v") { e.preventDefault(); this.toggle2d(); return; }
-            if (k.toLowerCase() === "f") { const id = [...this.sel].find((i) => i !== "@camera"); if (id) this.centerOn(id); return; }
+            if (k.toLowerCase() === "f") { const id = [...this.sel].find((i) => this.box(i)); if (id) this.centerOn(id); return; }
             if (k === "End") { e.preventDefault(); this.dropToFloor(); return; }
         }
         const map = { " ": "select", b: "rect", p: "push", m: "move", q: "rotate", x: "erase", o: "orbit", h: "pan" };
         if (map[k.toLowerCase()] && !e.ctrlKey && !e.metaKey) { e.preventDefault(); this.setTool(map[k.toLowerCase()]); return; }
         if (k.toLowerCase() === "c") { this.toggleShot(); return; }
         if (k.toLowerCase() === "k") { this.keySelected(); return; }
+        if (k.toLowerCase() === "l") { this.keySun(); return; }
     }
 
 

@@ -4,7 +4,7 @@
 
 More at **[modeliminal.com](https://modeliminal.com)**.
 
-Guiders, samplers and helpers for LTX-2 and MiniMax H3 video generation, a MOSS-Image + FLUX.2 Klein detailer for images, and a set of inference-time methods from recent papers (guidance, caching, multi-model routing, seed search, audio-video sync, visual prompting, colour control, editing, multi-subject composition, segmentation, model mixing, hidden-state refinement, music style transfer, search, perturbation guidance, retrieval, audio editing, stereo video, 360° panoramas, drag-controlled video and lead sheets for music models) aimed at LTX-2.x, MiniMax H3, MOSS, Qwen-Image 2.1, ACE-Step XL and YuE 2. Every node below comes with a wiring diagram, an example workflow and a parameter reference. The example workflows live in [example_workflows/](example_workflows), and once the pack is installed they also appear in ComfyUI's Templates browser under the pack's name. Each reference says what the setting controls and what to expect when you raise it, lower it, or switch it on or off.
+Guiders, samplers and helpers for LTX-2 and MiniMax H3 video generation, a MOSS-Image + FLUX.2 Klein detailer for images, and a set of inference-time methods from recent papers (guidance, caching, multi-model routing, seed search, audio-video sync, visual prompting, colour control, editing, multi-subject composition, segmentation, model mixing, hidden-state refinement, music style transfer, search, perturbation guidance, retrieval, audio editing, stereo video, 360° panoramas, drag-controlled video, box worlds with moving sunlight, scene memory across shots, Gaussian splats, relighting, sound per object, stem separation and lead sheets for music models) aimed at LTX-2.x, MiniMax H3, Wan, MAGI-2, MOSS, Qwen-Image 2.1, ACE-Step XL and YuE 2. Every node below comes with a wiring diagram, an example workflow and a parameter reference. The example workflows live in [example_workflows/](example_workflows), and once the pack is installed they also appear in ComfyUI's Templates browser under the pack's name. Each reference says what the setting controls and what to expect when you raise it, lower it, or switch it on or off.
 
 **Diagram key:** coloured wires follow ComfyUI's type colours (MODEL purple, CONDITIONING orange, LATENT pink, VAE red, IMAGE blue, MASK green, GUIDER teal, SAMPLER violet, SIGMAS slate, AUDIO cyan, ZLD_REFERENCE and ZLD_RECYCLER indigo, STRING brown). The ZLD node is the one with the green header. Dashed boxes, dashed wires and grey italic sockets are optional. Values shown in the node are the defaults. The diagrams follow your GitHub light or dark theme.
 
@@ -27,6 +27,10 @@ Guiders, samplers and helpers for LTX-2 and MiniMax H3 video generation, a MOSS-
   - [Apply CFG Schedule to Guider](#apply-cfg-schedule-to-guider) <!--zld-tags-->![ZLD original](https://img.shields.io/badge/ZLD-original-7b3fe4?style=flat-square)<!--/zld-tags-->
   - [Late Activation Guider](#late-activation-guider)
   - [Ranged Guider](#ranged-guider) <!--zld-tags-->![ZLD original](https://img.shields.io/badge/ZLD-original-7b3fe4?style=flat-square)<!--/zld-tags-->
+  - [Native Anchor Guider (REG)](#native-anchor-guider-reg) <!--zld-tags-->![NEW](https://img.shields.io/badge/NEW-2ea043?style=flat-square)<!--/zld-tags-->
+  - [InL: guidance from one trained layer](#inl-guidance-from-one-trained-layer)
+    - [InL Apply](#inl-apply) <!--zld-tags-->![NEW](https://img.shields.io/badge/NEW-2ea043?style=flat-square)<!--/zld-tags-->
+    - [InL Train](#inl-train) <!--zld-tags-->![NEW](https://img.shields.io/badge/NEW-2ea043?style=flat-square)<!--/zld-tags-->
 - **[Samplers and solvers](#samplers-and-solvers)**
   - [SA-RF-Solver Sampler](#sa-rf-solver-sampler)
   - [RF-Solver Sampler](#rf-solver-sampler)
@@ -44,7 +48,16 @@ Guiders, samplers and helpers for LTX-2 and MiniMax H3 video generation, a MOSS-
   - [SliderField Sweep Sampler](#sliderfield-sweep-sampler)
   - [Velocity Profile Scheduler](#velocity-profile-scheduler)
   - [LoopHR Sampler](#loophr-sampler)
-  - [Overlap Max-Renoise (MaxCD)](#overlap-max-renoise-maxcd) <!--zld-tags-->![NEW](https://img.shields.io/badge/NEW-2ea043?style=flat-square)<!--/zld-tags-->
+  - [Overlap Max-Renoise (MaxCD)](#overlap-max-renoise-maxcd)
+  - [Few-step sampling with structured noise](#few-step-sampling-with-structured-noise)
+    - [Fast-Driver Sampler](#fast-driver-sampler)
+    - [Structured Noise Driver](#structured-noise-driver)
+  - [Velocity variation: probe and scheduler](#velocity-variation-probe-and-scheduler)
+    - [Velocity Variation Probe](#velocity-variation-probe)
+    - [Velocity Variation Scheduler](#velocity-variation-scheduler)
+  - [ENCORE: end-of-run correction](#encore-end-of-run-correction)
+    - [ENCORE Calibrate](#encore-calibrate)
+    - [ENCORE Sampler](#encore-sampler)
 - **[Search, seeds and noise](#search-seeds-and-noise)**
   - [NR-SMC Sampler](#nr-smc-sampler)
   - [Search Recycler (GEARS)](#search-recycler-gears)
@@ -58,6 +71,10 @@ Guiders, samplers and helpers for LTX-2 and MiniMax H3 video generation, a MOSS-
   - [MIDS Sampler](#mids-sampler)
   - [ReSeed Noise Init](#reseed-noise-init)
   - [Jacobian Energy Seed Pick](#jacobian-energy-seed-pick)
+  - [Variety Mix: record, plan, draw](#variety-mix-record-plan-draw)
+    - [Variety Record](#variety-record) <!--zld-tags-->![NEW](https://img.shields.io/badge/NEW-2ea043?style=flat-square)<!--/zld-tags-->
+    - [Variety Plan (MOSAIC)](#variety-plan-mosaic) <!--zld-tags-->![NEW](https://img.shields.io/badge/NEW-2ea043?style=flat-square)<!--/zld-tags-->
+    - [Variety Mix](#variety-mix) <!--zld-tags-->![NEW](https://img.shields.io/badge/NEW-2ea043?style=flat-square)<!--/zld-tags-->
 - **[Speed and model mixing](#speed-and-model-mixing)**
   - [RA-CFGCache Guider](#ra-cfgcache-guider)
   - [Delta Sampling Guider](#delta-sampling-guider)
@@ -84,9 +101,14 @@ Guiders, samplers and helpers for LTX-2 and MiniMax H3 video generation, a MOSS-
   - [MICA Sampler](#mica-sampler)
     - [MICA Sparse Attention](#mica-sparse-attention)
   - [Masked Token Thinning (H3)](#masked-token-thinning-h3)
-  - [Budget Cache (PRICE + Holt)](#budget-cache-price--holt) <!--zld-tags-->![NEW](https://img.shields.io/badge/NEW-2ea043?style=flat-square)<!--/zld-tags-->
-  - [Hold Schedule Cache (DARTCache / Fresh-or-Hold)](#hold-schedule-cache-dartcache--fresh-or-hold) <!--zld-tags-->![NEW](https://img.shields.io/badge/NEW-2ea043?style=flat-square)<!--/zld-tags-->
-  - [SPADE Sparse Attention](#spade-sparse-attention) <!--zld-tags-->![NEW](https://img.shields.io/badge/NEW-2ea043?style=flat-square)<!--/zld-tags-->
+  - [Budget Cache (PRICE + Holt)](#budget-cache-price--holt)
+  - [Hold Schedule Cache (DARTCache / Fresh-or-Hold)](#hold-schedule-cache-dartcache--fresh-or-hold)
+  - [SPADE Sparse Attention](#spade-sparse-attention)
+  - [TES Sparse Attention](#tes-sparse-attention)
+  - [Astra Sparse Attention](#astra-sparse-attention)
+  - [DCA2 Cache (Corrected Reuse)](#dca2-cache-corrected-reuse) <!--zld-tags-->![NEW](https://img.shields.io/badge/NEW-2ea043?style=flat-square)<!--/zld-tags-->
+  - [Cache Adapter](#cache-adapter) <!--zld-tags-->![NEW](https://img.shields.io/badge/NEW-2ea043?style=flat-square)<!--/zld-tags-->
+  - [Shared Blocks (Looped Diffusion)](#shared-blocks-looped-diffusion) <!--zld-tags-->![NEW](https://img.shields.io/badge/NEW-2ea043?style=flat-square)<!--/zld-tags-->
 - **[Editing, composition and conditioning](#editing-composition-and-conditioning)**
   - [MOSS-Image + FLUX.2 Klein](#moss-image--flux2-klein)
     - [Reference Loader (SAM3)](#reference-loader-sam3) <!--zld-tags-->![ZLD original](https://img.shields.io/badge/ZLD-original-7b3fe4?style=flat-square)<!--/zld-tags-->
@@ -112,11 +134,17 @@ Guiders, samplers and helpers for LTX-2 and MiniMax H3 video generation, a MOSS-
     - [LTX Split Route](#ltx-split-route) <!--zld-tags-->![ZLD original](https://img.shields.io/badge/ZLD-original-7b3fe4?style=flat-square)<!--/zld-tags-->
   - [RefKV Look-Ahead Edit](#refkv-look-ahead-edit)
   - [Box World Regions (per-box LoRAs)](#box-world-regions-per-box-loras)
-  - [Residue-Free Edit Guider (Dual-PAG)](#residue-free-edit-guider-dual-pag) <!--zld-tags-->![NEW](https://img.shields.io/badge/NEW-2ea043?style=flat-square)<!--/zld-tags-->
-  - [Reference Gain (FaceRoute)](#reference-gain-faceroute) <!--zld-tags-->![NEW](https://img.shields.io/badge/NEW-2ea043?style=flat-square)<!--/zld-tags-->
-  - [Image Key Steering](#image-key-steering) <!--zld-tags-->![NEW](https://img.shields.io/badge/NEW-2ea043?style=flat-square)<!--/zld-tags-->
-  - [Donor View (Camsistency)](#donor-view-camsistency) <!--zld-tags-->![NEW](https://img.shields.io/badge/NEW-2ea043?style=flat-square)<!--/zld-tags-->
-  - [Panorama Guider / Panorama Decode (SphereSplint)](#panorama-guider--panorama-decode-spheresplint) <!--zld-tags-->![NEW](https://img.shields.io/badge/NEW-2ea043?style=flat-square)<!--/zld-tags-->
+  - [Residue-Free Edit Guider (Dual-PAG)](#residue-free-edit-guider-dual-pag)
+  - [Reference Gain (FaceRoute)](#reference-gain-faceroute)
+  - [Image Key Steering](#image-key-steering)
+  - [Donor View (Camsistency)](#donor-view-camsistency)
+  - [Panorama Guider / Panorama Decode (SphereSplint)](#panorama-guider--panorama-decode-spheresplint)
+  - [Identity Link Bias (FreeID)](#identity-link-bias-freeid) <!--zld-tags-->![NEW](https://img.shields.io/badge/NEW-2ea043?style=flat-square)<!--/zld-tags-->
+  - [Split-GN VAE Decode](#split-gn-vae-decode) <!--zld-tags-->![NEW](https://img.shields.io/badge/NEW-2ea043?style=flat-square)<!--/zld-tags-->
+  - [LumiOmini: change the lamps in a photo](#lumiomini-change-the-lamps-in-a-photo)
+    - [LumiOmini Lamp](#lumiomini-lamp) <!--zld-tags-->![NEW](https://img.shields.io/badge/NEW-2ea043?style=flat-square)<!--/zld-tags-->
+    - [LumiOmini Relight](#lumiomini-relight) <!--zld-tags-->![NEW](https://img.shields.io/badge/NEW-2ea043?style=flat-square)<!--/zld-tags-->
+  - [Drag Edges (CannyDrag)](#drag-edges-cannydrag) <!--zld-tags-->![NEW](https://img.shields.io/badge/NEW-2ea043?style=flat-square)<!--/zld-tags-->
 - **[Video and audio-video](#video-and-audio-video)**
   - [LTX-2 Scheduled Enhance-A-Video](#ltx-2-scheduled-enhance-a-video)
   - [Frequency-Decomposed Temporal Guidance](#frequency-decomposed-temporal-guidance)
@@ -168,11 +196,39 @@ Guiders, samplers and helpers for LTX-2 and MiniMax H3 video generation, a MOSS-
   - [History Attention Profile / Mask (SPAD)](#history-attention-profile--mask-spad)
     - [History Attention Mask (SPAD)](#history-attention-mask-spad)
   - [Drag control for video and sound (DragAV)](#drag-control-for-video-and-sound-dragav)
-    - [Drag Paths](#drag-paths) <!--zld-tags-->![NEW](https://img.shields.io/badge/NEW-2ea043?style=flat-square)<!--/zld-tags-->
-    - [Box Plan Tracks](#box-plan-tracks) <!--zld-tags-->![NEW](https://img.shields.io/badge/NEW-2ea043?style=flat-square) ![ZLD original](https://img.shields.io/badge/ZLD-original-7b3fe4?style=flat-square)<!--/zld-tags-->
-    - [Load Tracks (.npz)](#load-tracks-npz) <!--zld-tags-->![NEW](https://img.shields.io/badge/NEW-2ea043?style=flat-square)<!--/zld-tags-->
-    - [Apply DragAV (MiniMax H3)](#apply-dragav-minimax-h3) <!--zld-tags-->![NEW](https://img.shields.io/badge/NEW-2ea043?style=flat-square)<!--/zld-tags-->
-  - [Workspace Loop](#workspace-loop) <!--zld-tags-->![NEW](https://img.shields.io/badge/NEW-2ea043?style=flat-square)<!--/zld-tags-->
+    - [Drag Paths](#drag-paths)
+    - [Box Plan Tracks](#box-plan-tracks) <!--zld-tags-->![ZLD original](https://img.shields.io/badge/ZLD-original-7b3fe4?style=flat-square)<!--/zld-tags-->
+    - [Load Tracks (.npz)](#load-tracks-npz)
+    - [Apply DragAV (MiniMax H3)](#apply-dragav-minimax-h3)
+  - [Workspace Loop](#workspace-loop)
+  - [Anchor Frame Bridge](#anchor-frame-bridge)
+    - [Anchor Frame Pick](#anchor-frame-pick)
+    - [Anchor Frame Conditioning](#anchor-frame-conditioning)
+  - [Box Joint (Door, Lid, Drawer)](#box-joint-door-lid-drawer) <!--zld-tags-->![ZLD original](https://img.shields.io/badge/ZLD-original-7b3fe4?style=flat-square)<!--/zld-tags-->
+  - [Box World to WorldVerse Scene](#box-world-to-worldverse-scene)
+  - [Pose Rank Positions](#pose-rank-positions)
+  - [MAGI-2](#magi-2)
+    - [MAGI-2 Sampler Bridge](#magi-2-sampler-bridge) <!--zld-tags-->![ZLD original](https://img.shields.io/badge/ZLD-original-7b3fe4?style=flat-square)<!--/zld-tags-->
+    - [MAGI-2 Sigmas](#magi-2-sigmas) <!--zld-tags-->![ZLD original](https://img.shields.io/badge/ZLD-original-7b3fe4?style=flat-square)<!--/zld-tags-->
+    - [MAGI-2 Reference Video](#magi-2-reference-video) <!--zld-tags-->![ZLD original](https://img.shields.io/badge/ZLD-original-7b3fe4?style=flat-square)<!--/zld-tags-->
+  - [Gaussian splat tools](#gaussian-splat-tools)
+    - [Geometry Fence](#geometry-fence)
+    - [Geometry to Splat](#geometry-to-splat) <!--zld-tags-->![ZLD original](https://img.shields.io/badge/ZLD-original-7b3fe4?style=flat-square)<!--/zld-tags-->
+    - [Splat Color Solve](#splat-color-solve)
+    - [Splat Detail Layer](#splat-detail-layer)
+    - [Splat Render](#splat-render) <!--zld-tags-->![ZLD original](https://img.shields.io/badge/ZLD-original-7b3fe4?style=flat-square)<!--/zld-tags-->
+    - [Splat Photo Detail](#splat-photo-detail)
+  - [Pick Anchor Views](#pick-anchor-views)
+  - [Drift Report and Drift Correct](#drift-report-and-drift-correct)
+    - [Drift Report](#drift-report) <!--zld-tags-->![NEW](https://img.shields.io/badge/NEW-2ea043?style=flat-square)<!--/zld-tags-->
+    - [Drift Correct](#drift-correct) <!--zld-tags-->![NEW](https://img.shields.io/badge/NEW-2ea043?style=flat-square)<!--/zld-tags-->
+  - [Seamless Latent Upscale (LTX-2)](#seamless-latent-upscale-ltx-2) <!--zld-tags-->![NEW](https://img.shields.io/badge/NEW-2ea043?style=flat-square)<!--/zld-tags-->
+  - [Align Depth Views (TerraAlign)](#align-depth-views-terraalign) <!--zld-tags-->![NEW](https://img.shields.io/badge/NEW-2ea043?style=flat-square)<!--/zld-tags-->
+  - [Object sound: one track per object](#object-sound-one-track-per-object)
+    - [Object Sound](#object-sound) <!--zld-tags-->![NEW](https://img.shields.io/badge/NEW-2ea043?style=flat-square)<!--/zld-tags-->
+    - [Object Sound Guider](#object-sound-guider) <!--zld-tags-->![NEW](https://img.shields.io/badge/NEW-2ea043?style=flat-square)<!--/zld-tags-->
+    - [Object Sound Mix](#object-sound-mix) <!--zld-tags-->![NEW](https://img.shields.io/badge/NEW-2ea043?style=flat-square)<!--/zld-tags-->
+    - [Save Ambisonic WAV](#save-ambisonic-wav) <!--zld-tags-->![NEW](https://img.shields.io/badge/NEW-2ea043?style=flat-square)<!--/zld-tags-->
 - **[Audio and music](#audio-and-music)**
   - [Music style transfer (Stylus)](#music-style-transfer-stylus)
     - [Audio to Mel Image / Mel Image to Audio](#audio-to-mel-image--mel-image-to-audio)
@@ -192,14 +248,29 @@ Guiders, samplers and helpers for LTX-2 and MiniMax H3 video generation, a MOSS-
     - [Lead Sheet From ABC + Lyrics](#lead-sheet-from-abc--lyrics) <!--zld-tags-->![ZLD original](https://img.shields.io/badge/ZLD-original-7b3fe4?style=flat-square)<!--/zld-tags-->
     - [Lead Sheet To ABC (YuE / ACE)](#lead-sheet-to-abc-yue--ace) <!--zld-tags-->![ZLD original](https://img.shields.io/badge/ZLD-original-7b3fe4?style=flat-square)<!--/zld-tags-->
     - [Lead Sheet To Music Prompt](#lead-sheet-to-music-prompt) <!--zld-tags-->![ZLD original](https://img.shields.io/badge/ZLD-original-7b3fe4?style=flat-square)<!--/zld-tags-->
-  - [Similarity-Guided Inpaint Sampler / Similarity Gap](#similarity-guided-inpaint-sampler--similarity-gap) <!--zld-tags-->![NEW](https://img.shields.io/badge/NEW-2ea043?style=flat-square)<!--/zld-tags-->
+  - [Similarity-Guided Inpaint Sampler / Similarity Gap](#similarity-guided-inpaint-sampler--similarity-gap)
+  - [Stem Fission: a song in parts](#stem-fission-a-song-in-parts)
+    - [Stem Fission](#stem-fission) <!--zld-tags-->![NEW](https://img.shields.io/badge/NEW-2ea043?style=flat-square)<!--/zld-tags-->
+    - [Stem Fission Dereverb](#stem-fission-dereverb) <!--zld-tags-->![NEW](https://img.shields.io/badge/NEW-2ea043?style=flat-square)<!--/zld-tags-->
+  - [ACE Lyric Length](#ace-lyric-length) <!--zld-tags-->![NEW](https://img.shields.io/badge/NEW-2ea043?style=flat-square)<!--/zld-tags-->
 - **[Retrieval and memory](#retrieval-and-memory)**
   - [ImageRAG Retrieve](#imagerag-retrieve)
   - [Experience Memory Plan / Record (MemoGen)](#experience-memory-plan--record-memogen)
   - [Trajectory Cache Sampler](#trajectory-cache-sampler)
   - [Retrieval Guidance](#retrieval-guidance)
   - [Revisit Memory Bank / Revisit Memory Guidance](#revisit-memory-bank--revisit-memory-guidance) <!--zld-tags-->![ZLD original](https://img.shields.io/badge/ZLD-original-7b3fe4?style=flat-square)<!--/zld-tags-->
-  - [Box World Write-Back Request / Apply](#box-world-write-back-request--apply) <!--zld-tags-->![NEW](https://img.shields.io/badge/NEW-2ea043?style=flat-square)<!--/zld-tags-->
+  - [Box World Write-Back Request / Apply](#box-world-write-back-request--apply)
+  - [Memory Anchor Canvas](#memory-anchor-canvas)
+  - [Box World Surface Memory](#box-world-surface-memory)
+  - [World memory panorama](#world-memory-panorama)
+    - [World Memory Panorama](#world-memory-panorama)
+    - [World Memory Write-Back](#world-memory-write-back)
+    - [World Memory View](#world-memory-view)
+  - [World Ledger](#world-ledger)
+    - [World Ledger Ask](#world-ledger-ask)
+    - [World Ledger Plan](#world-ledger-plan)
+    - [World Ledger Record](#world-ledger-record)
+    - [World Ledger Picture](#world-ledger-picture)
 - **[Model patches and diagnostics](#model-patches-and-diagnostics)**
   - [Trajectory Probe](#trajectory-probe) <!--zld-tags-->![ZLD original](https://img.shields.io/badge/ZLD-original-7b3fe4?style=flat-square)<!--/zld-tags-->
   - [Loop Blocks (Hidden-State Refinement)](#loop-blocks-hidden-state-refinement)
@@ -211,6 +282,7 @@ Guiders, samplers and helpers for LTX-2 and MiniMax H3 video generation, a MOSS-
     - [OptLoop Schedule](#optloop-schedule)
   - [Conduit Gate Probe](#conduit-gate-probe) <!--zld-tags-->![ZLD original](https://img.shields.io/badge/ZLD-original-7b3fe4?style=flat-square)<!--/zld-tags-->
   - [AGPR Likeness Score](#agpr-likeness-score) <!--zld-tags-->![ZLD original](https://img.shields.io/badge/ZLD-original-7b3fe4?style=flat-square)<!--/zld-tags-->
+  - [Sampler Check](#sampler-check) <!--zld-tags-->![NEW](https://img.shields.io/badge/NEW-2ea043?style=flat-square)<!--/zld-tags-->
 - [LTX Cinema workflows](#ltx-cinema-workflows)
 - [Run logs](#run-logs-external-interface)
 - [Papers referenced](#papers-referenced)
@@ -646,6 +718,86 @@ The node draws the run as a graph: the sigma curve, the step numbers along the b
 
 ---------------------
 
+### Native Anchor Guider (REG)
+
+<!--zld-tags--><img alt="NEW" src="https://img.shields.io/badge/NEW-2ea043?style=flat-square"> <img alt="node v1.0.0" src="https://img.shields.io/badge/node%20version-1.0.0-57606a?style=flat-square"><!--/zld-tags-->
+
+`ZLD/sampling/guiders`. For pictures larger than the model was trained for, where subjects repeat and layouts warp. After [REG](https://arxiv.org/abs/2612.42348): at such sizes the fine detail of the model's prediction stays good, but the coarse part goes wrong. So the coarse part comes from the same noisy latent shrunk to the trained size, and only the finer bands come from the full size. The shrunken latent is a valid step of its own, because averaging also lowers the noise by a known amount. <!--zld-tags-->Added in pack 1.7.0.<!--/zld-tags-->
+
+The extra passes are small; the paper measured 4 to 14% more time. The authors use it together with a position scaling patch such as DyPE. Put that in front of this node. The paper tests it with classifier-free guidance; at `cfg` 1 only the anchoring is left, which it doesn't test. Below 1.5 times the trained size nothing changes. Tested on tiny random models, not yet on real checkpoints.
+
+<img src="docs/diagrams/native-anchor-guider.svg" alt="Native Anchor Guider (REG) wiring diagram" width="100%">
+
+**Example workflow:** [native-anchor-guider.json](https://github.com/Z-L-D/comfyui-zld/blob/main/example_workflows/native-anchor-guider.json)
+
+| Parameter | Range (default) | What it controls | Raising / lowering, on / off |
+|---|---|---|---|
+| model | MODEL | A flow-matching picture or video model without a sound track (Flux, Qwen-Image, Krea 2, Wan, ...). The authors combine this with a position scaling patch such as DyPE; that goes in front. | — |
+| positive | CONDITIONING | Positive prompt. | — |
+| cfg | 0–30 (3.5) | Guidance of the layout, taken from the pass at the trained size. Use the model's usual value. | — |
+| native_size | 128–8192 (1024) | The picture size the model was trained at (its square side). The extra passes run near this size. | Nothing changes until the picture is at least 1.5 times larger. |
+| detail_gain | 0–10 (3) | Extra guidance for the bands finer than the layout, times cfg. | Higher = crisper and more contrast, then halos. 1 = the same guidance everywhere. |
+| start_percent | 0–1 (0) | Where in the run the anchor begins. | — |
+| end_percent | 0–1 (1) | Where it ends; plain cfg is used after it. | 0.5 saves time and keeps most of the layout help. |
+| negative | CONDITIONING, optional | Leave empty on guidance-distilled models and set cfg to 1. | — |
+| **outputs** | GUIDER | For SamplerCustomAdvanced. | — |
+
+---------------------
+
+### InL: guidance from one trained layer
+
+`ZLD/model_patches`, `ZLD/utils`. For FLUX.2 [klein] base. [InL](https://arxiv.org/abs/2612.44509) ([code](https://github.com/bc-li/InL)) gives the model its own deep features from the step before as an extra input, through one small trained layer. The paper gets close to guided quality at `cfg` 1, which is half the cost.
+
+**You need a trained layer first.** The authors published their code but no weights, so InL Train is included. They trained for 6,000 steps with 64 pictures each on four H100 GPUs. On one card, expect to train smaller and to get less. Tested on tiny random models, not yet on real checkpoints.
+
+<img src="docs/diagrams/inl.svg" alt="InL: guidance from one trained layer wiring diagram" width="100%">
+
+**Example workflow:** [inl.json](https://github.com/Z-L-D/comfyui-zld/blob/main/example_workflows/inl.json)
+
+---------------------
+
+#### InL Apply
+
+<!--zld-tags--><img alt="NEW" src="https://img.shields.io/badge/NEW-2ea043?style=flat-square"> <img alt="node v1.0.0" src="https://img.shields.io/badge/node%20version-1.0.0-57606a?style=flat-square"><!--/zld-tags-->
+
+Reads layers from InL Train and checkpoints in the authors' own format. Sample at `cfg` 1. The first step runs as usual, because there are no earlier features yet. <!--zld-tags-->Added in pack 1.7.0.<!--/zld-tags-->
+
+**Example workflow:** [inl.json](https://github.com/Z-L-D/comfyui-zld/blob/main/example_workflows/inl.json)
+
+| Parameter | Range (default) | What it controls | Raising / lowering, on / off |
+|---|---|---|---|
+| model | MODEL | The FLUX.2 Klein base model the layer was trained on. Sample at cfg 1. | — |
+| layer | file in models/inl | A file in models/inl, from InL Train or in the authors' format. | — |
+| alpha | 0–2 (0.5) | Strength of the fed-back features. | The paper uses 0.35 on photographs, 0.5 at 16 steps or fewer, 0.65 for following complex prompts. 0 = the plain model. |
+| start_percent | 0–1 (0) | Where in the run the layer begins. The first step has nothing to feed back yet. | — |
+| end_percent | 0–1 (1) | Where it ends. | — |
+| **outputs** | MODEL | The patched model. | — |
+
+---------------------
+
+#### InL Train
+
+<!--zld-tags--><img alt="NEW" src="https://img.shields.io/badge/NEW-2ea043?style=flat-square"> <img alt="node v1.0.0" src="https://img.shields.io/badge/node%20version-1.0.0-57606a?style=flat-square"><!--/zld-tags-->
+
+Follows the authors' training script: two helper connections deeper in the model make learning easier and are thrown away at the end. Use pictures of the kind you want to make, at about 512 pixels. <!--zld-tags-->Added in pack 1.7.0.<!--/zld-tags-->
+
+**Example workflow:** [inl.json](https://github.com/Z-L-D/comfyui-zld/blob/main/example_workflows/inl.json)
+
+| Parameter | Range (default) | What it controls | Raising / lowering, on / off |
+|---|---|---|---|
+| model | MODEL | FLUX.2 Klein base, 4B or 9B. It is not changed. | — |
+| latents | LATENT | The training pictures, encoded with the model's VAE. A batch, or a list from a folder loader when sizes differ. | — |
+| positive | CONDITIONING | One caption per picture, or one for all. | — |
+| name | text (my_inl) | File name in models/inl. | — |
+| steps | 1–1000000 (6000) | Training steps. The authors ran 6,000 with 64 pictures each; expect less from fewer pictures. | — |
+| accumulate | 1–256 (4) | Pictures per step. | Higher = steadier learning, proportionally slower. |
+| learning_rate | 1e-06–0.1 (0.0003) | The authors' value. | Lower it if the loss rises. |
+| seed | 0–2^64 (0) | Order of the pictures, noise and times. | — |
+| save_memory | on / off (on) | Recompute blocks in the backward pass: much less memory, about a third slower. | — |
+| **outputs** | report | File name, loss and time. | — |
+
+---------------------
+
 ## Samplers and solvers
 
 Samplers, solvers and SAMPLER wrappers. They work with any guider unless noted.
@@ -1044,7 +1196,7 @@ The paper works in pixel space; here everything is in the latent, so its cutoffs
 
 ### Overlap Max-Renoise (MaxCD)
 
-<!--zld-tags--><img alt="NEW" src="https://img.shields.io/badge/NEW-2ea043?style=flat-square"> <img alt="node v1.0.0" src="https://img.shields.io/badge/node%20version-1.0.0-57606a?style=flat-square"><!--/zld-tags-->
+<!--zld-tags--><img alt="node v1.0.0" src="https://img.shields.io/badge/node%20version-1.0.0-57606a?style=flat-square"><!--/zld-tags-->
 
 `ZLD/sampling/solvers`. When a long video or large picture is made from overlapping windows, the predictions are averaged where windows meet, and that average is too smooth. An ordinary sampler carries the mistake on. [MaxCD](https://arxiv.org/abs/2612.34797) ([code](https://github.com/leekwoon/maxcd)) throws the predicted noise away in the overlaps and draws new noise at the same level, but only for the coarse structure, so fine detail keeps its path. It costs no extra model calls. <!--zld-tags-->Added in pack 1.5.0.<!--/zld-tags-->
 
@@ -1061,6 +1213,163 @@ With ComfyUI's Context Windows the overlapping frames are found by themselves; f
 | seed | 0–2^64 (0) | Seed of the new noise. | — |
 | overlap_mask | MASK, optional | Where windows or tiles overlap. Leave empty with ComfyUI's Context Windows: the overlapping frames are found by themselves. | — |
 | **outputs** | SAMPLER | A sampler for SamplerCustom / SamplerCustomAdvanced. | — |
+
+---------------------
+
+### Few-step sampling with structured noise
+
+`ZLD/sampling/solvers`, `ZLD/sampling/samplers`. Short deterministic runs lose fine detail, and plain random noise added late doesn't have time to be cleaned up. [Fast-Driver Sampling](https://arxiv.org/abs/2612.41046) adds small, bounded kicks in the middle of the run, drawn from the Lorenz attractor instead of a random generator. No training and no extra model calls.
+
+<img src="docs/diagrams/fast-driver-sampler.svg" alt="Fast-Driver Sampler wiring diagram" width="100%">
+
+**Example workflow:** [fast-driver-sampler.json](https://github.com/Z-L-D/comfyui-zld/blob/main/example_workflows/fast-driver-sampler.json)
+
+---------------------
+
+#### Fast-Driver Sampler
+
+<!--zld-tags--><img alt="node v1.0.0" src="https://img.shields.io/badge/node%20version-1.0.0-57606a?style=flat-square"><!--/zld-tags-->
+
+A complete sampler for runs of about 4 to 10 steps. The kicks are capped at a few percent of the latent's own size, so they can't blow up. It also has SDE steps with the pair correction from [PAIRADD](https://arxiv.org/abs/2612.40989): distilled flow models are trained on matched noise and data, and ordinary SDE sampling washes them out. The correction costs two extra model calls once per run. <!--zld-tags-->Added in pack 1.6.0.<!--/zld-tags-->
+
+The paper tunes the cap for image models only and doesn't say how the attractor's three coordinates are laid out over a latent. Here, separate states fill the latent in order. For video, start with a low cap. Tested on tiny random models, not yet on real checkpoints.
+
+**Example workflow:** [fast-driver-sampler.json](https://github.com/Z-L-D/comfyui-zld/blob/main/example_workflows/fast-driver-sampler.json)
+
+| Parameter | Range (default) | What it controls | Raising / lowering, on / off |
+|---|---|---|---|
+| mode | kick (FDS) / SDE / SDE + pair correction (kick (FDS)) | kick (FDS): a deterministic sampler with small structured kicks in the middle of the run. SDE: noise on every step, for flow models. SDE + pair correction: the same, with one extra model call at the start that fixes the washed-out look of SDE steps on distilled or rectified flow models. | — |
+| backbone | dpmpp_2m / euler (dpmpp_2m) | The deterministic step under the kicks. Not used by the SDE modes. | — |
+| driver | shuffled Lorenz (paper) / Lorenz in order / tiled Gaussian / Gaussian (shuffled Lorenz (paper)) | Where the kicks come from. | The paper shuffles draws from the Lorenz attractor, which never throws outliers. Gaussian is the usual noise, for comparison. |
+| cap | 0–0.5 (0.06) | Largest kick as a share of the latent's own size; falls to half of this over the window. | Paper: 0.02 to 0.09. 0 = plain backbone. |
+| window_start | 0–1 (0.3) | Share of the steps after which kicks begin. | Paper: 0.3. |
+| window_end | 0–1 (0.7) | Share of the steps after which kicks stop. | Paper: 0.7. |
+| strength | 0–5 (0.3) | Size of the kick before the cap (tau in the paper, 0.3). It also shrinks with the noise level. | — |
+| eta | 0–2 (1) | SDE modes: how much noise is put back per step. | 0 = deterministic. |
+| driver_seed | 0–2^64 (0) | 0 = follow the seed of the run. | — |
+| log_tag | text (empty), optional | If set, each sampling run appends a JSON summary of this node's own numbers to `output/zld_runs/<tag>.jsonl` for the comfy-compare runner ([run-log interface](RUNLOG.md)). | Empty = console only. |
+| **outputs** | SAMPLER | For SamplerCustomAdvanced. | — |
+
+---------------------
+
+#### Structured Noise Driver
+
+<!--zld-tags--><img alt="node v1.0.0" src="https://img.shields.io/badge/node%20version-1.0.0-57606a?style=flat-square"><!--/zld-tags-->
+
+Puts the same bounded noise into a sampler you already use. It wraps any ancestral or SDE sampler and swaps the random draw on each step. Deterministic samplers add no noise, so nothing changes for them. <!--zld-tags-->Added in pack 1.6.0.<!--/zld-tags-->
+
+<img src="docs/diagrams/structured-noise-driver.svg" alt="Structured Noise Driver wiring diagram" width="100%">
+
+**Example workflow:** [structured-noise-driver.json](https://github.com/Z-L-D/comfyui-zld/blob/main/example_workflows/structured-noise-driver.json)
+
+| Parameter | Range (default) | What it controls | Raising / lowering, on / off |
+|---|---|---|---|
+| sampler | SAMPLER | A sampler that adds noise while it runs: euler_ancestral, dpmpp_2s_ancestral, dpmpp_sde, dpmpp_2m_sde, dpmpp_3m_sde, lcm, ... | — |
+| driver | shuffled Lorenz (paper) / Lorenz in order / tiled Gaussian / Gaussian (shuffled Lorenz (paper)) | What the sampler draws its noise from. Lorenz draws are bounded: no outliers. Gaussian leaves the statistics as they were. | — |
+| driver_seed | 0–2^64 (0) | 0 = follow the seed of the run. | — |
+| **outputs** | SAMPLER | The wrapped sampler. | — |
+
+---------------------
+
+### Velocity variation: probe and scheduler
+
+`ZLD/sampling/solvers`, `ZLD/sampling`. Places the steps of a short run where the model's velocity changes fastest. One slow run measures it, and every short run after that uses the saved profile. After [Velocity-Variation-Guided Non-Uniform Sampling](https://github.com/cangyingpa/Flow-Matching-Sampling); written from its description.
+
+The study behind it used very small models and found gains of a few percent at 8 steps, sometimes none at 4. It fits first-order samplers such as Euler; a second-order solver may gain more. Compare on your own model.
+
+<img src="docs/diagrams/velocity-variation.svg" alt="Velocity variation wiring diagram" width="100%">
+
+**Example workflow:** [velocity-variation.json](https://github.com/Z-L-D/comfyui-zld/blob/main/example_workflows/velocity-variation.json)
+
+---------------------
+
+#### Velocity Variation Probe
+
+<!--zld-tags--><img alt="node v1.0.0" src="https://img.shields.io/badge/node%20version-1.0.0-57606a?style=flat-square"><!--/zld-tags-->
+
+An Euler sampler that also records the profile, in `output/zld_velocity`. Several runs under one name are averaged. Picture and sound are measured separately. <!--zld-tags-->Added in pack 1.6.0.<!--/zld-tags-->
+
+**Example workflow:** [velocity-variation.json](https://github.com/Z-L-D/comfyui-zld/blob/main/example_workflows/velocity-variation.json)
+
+| Parameter | Range (default) | What it controls | Raising / lowering, on / off |
+|---|---|---|---|
+| profile | text (my_model) | Name to save under (output/zld_velocity). Use one name per model and resolution. | — |
+| start_over | on / off (off) | Off: this run is averaged with the ones already saved. | On: earlier runs are dropped. |
+| **outputs** | SAMPLER | For the measuring run. | — |
+
+---------------------
+
+#### Velocity Variation Scheduler
+
+<!--zld-tags--><img alt="node v1.0.0" src="https://img.shields.io/badge/node%20version-1.0.0-57606a?style=flat-square"><!--/zld-tags-->
+
+Turns a profile into SIGMAS. Connect the measuring run to `after` so that both can sit in one workflow. <!--zld-tags-->Added in pack 1.6.0.<!--/zld-tags-->
+
+**Example workflow:** [velocity-variation.json](https://github.com/Z-L-D/comfyui-zld/blob/main/example_workflows/velocity-variation.json)
+
+| Parameter | Range (default) | What it controls | Raising / lowering, on / off |
+|---|---|---|---|
+| profile | text (my_model) | The name given to Velocity Variation Probe. | — |
+| steps | 1–1000 (8) | Number of steps in the short run. | — |
+| alpha | 0–2 (0.5) | How strongly steps gather where the velocity changes fast. | 0.5 = the value that balances Euler's error. 0 = evenly spaced sigmas. |
+| start_sigma | 0–1000 (0) | 0 = where the recorded run started. | Lower it for image to image. |
+| end_sigma | 0–1000 (0) | 0 = finish the picture. | — |
+| after | any, optional | Optional: connect anything from the probe's run (its latent, say) so that it runs first. | — |
+| **outputs** | sigmas, plot | The schedule, and a plot of the measured curve with the chosen steps. | — |
+
+---------------------
+
+### ENCORE: end-of-run correction
+
+`ZLD/sampling`, `ZLD/sampling/samplers`. Compares a short run with a long one from the same noise, a few times, and learns the simple correction that closes most of the gap: how strong each frequency band should be, and which mix of the last clean estimates to add. Every later short run gets that correction on its last latent, without extra model calls. After [ENCORE](https://github.com/jinwoo0302/ENCORE) (ICLR 2027).
+
+The paper measures image features over thousands of samples; here a handful of pairs is enough to run, using latent statistics, or CLIP vision features if you connect a VAE and a CLIP vision model. Sound is left alone. Tested on tiny random models, not yet on real checkpoints.
+
+<img src="docs/diagrams/encore.svg" alt="ENCORE wiring diagram" width="100%">
+
+**Example workflow:** [encore.json](https://github.com/Z-L-D/comfyui-zld/blob/main/example_workflows/encore.json)
+
+---------------------
+
+#### ENCORE Calibrate
+
+<!--zld-tags--><img alt="node v1.0.0" src="https://img.shields.io/badge/node%20version-1.0.0-57606a?style=flat-square"><!--/zld-tags-->
+
+Run it once per model, sampler and step count. It makes each pair itself, so it costs `pairs` long runs and `pairs` short ones. <!--zld-tags-->Added in pack 1.6.0.<!--/zld-tags-->
+
+**Example workflow:** [encore.json](https://github.com/Z-L-D/comfyui-zld/blob/main/example_workflows/encore.json)
+
+| Parameter | Range (default) | What it controls | Raising / lowering, on / off |
+|---|---|---|---|
+| guider | GUIDER | The guider of your normal run. | — |
+| sampler | SAMPLER | The sampler of your normal run. The correction only fits the sampler and step count it was measured with. | — |
+| sigmas | SIGMAS | The short schedule you want to improve. | — |
+| target_sigmas | SIGMAS | The same schedule type with many steps. | The paper uses 64. |
+| latent | LATENT | Empty latent of the size you use. | — |
+| name | text (my_model_8_steps) | Name to save under (output/zld_encore). | — |
+| pairs | 1–256 (2) | How many seeds to run, each once short and once long. | More is steadier. Run it with several prompts and start_over off to cover more ground. |
+| seed | 0–2^64 (0) | Random seed. | — |
+| start_over | on / off (on) | On: forget earlier pairs with this name. | Off: add to them. |
+| vae | VAE, optional | With clip_vision: compare decoded pictures instead of latent statistics, closer to the paper. | — |
+| clip_vision | CLIP_VISION, optional | With a VAE: compare the runs by CLIP vision features of the decoded frames, closer to the paper, instead of latent statistics. | — |
+| **outputs** | name, report | The calibration's name for ENCORE Sampler, and what was measured. | — |
+
+---------------------
+
+#### ENCORE Sampler
+
+<!--zld-tags--><img alt="node v1.0.0" src="https://img.shields.io/badge/node%20version-1.0.0-57606a?style=flat-square"><!--/zld-tags-->
+
+Wraps the sampler you calibrated with. Use the same step count. <!--zld-tags-->Added in pack 1.6.0.<!--/zld-tags-->
+
+**Example workflow:** [encore.json](https://github.com/Z-L-D/comfyui-zld/blob/main/example_workflows/encore.json)
+
+| Parameter | Range (default) | What it controls | Raising / lowering, on / off |
+|---|---|---|---|
+| sampler | SAMPLER | The same sampler that was calibrated. | — |
+| name | text (my_model_8_steps) | The calibration to use. Connect ENCORE Calibrate's name output, or type a saved name. | — |
+| strength | 0–2 (1) | 1 = the full correction, 0 = off. | — |
+| **outputs** | SAMPLER | The wrapped sampler. | — |
 
 ---------------------
 
@@ -1405,6 +1714,83 @@ The paper measures the energy with gradients through the full 20-step sampler. C
 | positive | CONDITIONING (optional) | With `bank_name`: the prompt key in the Noise Bank. | — |
 | bank_name | text (empty, optional) | Also store the picked noise in this Noise Bank. | Empty = don't store. |
 | **outputs** | noise, seed, report | The picked noise (NOISE), its seed, and every candidate's energy. | — |
+
+---------------------
+
+### Variety Mix: record, plan, draw
+
+`ZLD/utils`. A model tuned to please draws eight good boats that are all the same boat. Its other settings (a weaker LoRA, the base model, reworded prompts, another `cfg`) still draw the lost ones. [MOSAIC](https://arxiv.org/abs/2612.44956) shares a grid of pictures out among such settings, so that you see the most different correct pictures for the same number of samples.
+
+1. **Variety Record:** make about 16 pictures per setting for a few dozen prompts, and record them.
+2. **Variety Plan** works out how many pictures of a grid each setting should make.
+3. **Variety Mix** hands out prompt, LoRA strength, `cfg` and seed, one row per picture.
+
+You can skip the first two steps and type the shares yourself. For layout prompts, the paper also groups pictures by where a detector finds the objects; that part is not included.
+
+<img src="docs/diagrams/variety-mix.svg" alt="Variety Mix: record, plan, draw wiring diagram" width="100%">
+
+**Example workflow:** [variety-mix.json](https://github.com/Z-L-D/comfyui-zld/blob/main/example_workflows/variety-mix.json)
+
+---------------------
+
+#### Variety Record
+
+<!--zld-tags--><img alt="NEW" src="https://img.shields.io/badge/NEW-2ea043?style=flat-square"> <img alt="node v1.0.0" src="https://img.shields.io/badge/node%20version-1.0.0-57606a?style=flat-square"><!--/zld-tags-->
+
+Stores what the pictures look like to a vision model, and which of them are correct. Files are in `output/zld_variety`. <!--zld-tags-->Added in pack 1.7.0.<!--/zld-tags-->
+
+**Example workflow:** [variety-mix.json](https://github.com/Z-L-D/comfyui-zld/blob/main/example_workflows/variety-mix.json)
+
+| Parameter | Range (default) | What it controls | Raising / lowering, on / off |
+|---|---|---|---|
+| images | IMAGE | Pictures of one prompt made with one setting. | The paper uses 16 per prompt and setting. |
+| clip_vision | CLIP_VISION | The model that judges which pictures are alike. DINOv2 is what the paper uses. Keep one model per menu. | — |
+| menu | text (my_menu) | Name of the collection in output/zld_variety. | — |
+| setting | text (tuned) | Name of the setting that made these pictures, e.g. tuned, base, lora 0.75. | — |
+| prompt | text (empty) | The prompt, only used to keep prompts apart. Every setting needs the same prompts. | — |
+| correct | text (all) | all, or one yes / no per picture: which ones show what was asked for. Can come from a vision model's answers. Wrong pictures don't count as variety. | — |
+| replace | on / off (off) | Drop what was recorded before for this setting and prompt instead of adding to it. | — |
+| **outputs** | report | What the menu holds so far. | — |
+
+---------------------
+
+#### Variety Plan (MOSAIC)
+
+<!--zld-tags--><img alt="NEW" src="https://img.shields.io/badge/NEW-2ea043?style=flat-square"> <img alt="node v1.0.0" src="https://img.shields.io/badge/node%20version-1.0.0-57606a?style=flat-square"><!--/zld-tags-->
+
+Groups the correct pictures of every prompt into ideas and finds the shares that cover the most ideas, without giving up more accuracy than you allow. The paper's search tries 12 trade-offs; the best one is then refined further here. <!--zld-tags-->Added in pack 1.7.0.<!--/zld-tags-->
+
+**Example workflow:** [variety-mix.json](https://github.com/Z-L-D/comfyui-zld/blob/main/example_workflows/variety-mix.json)
+
+| Parameter | Range (default) | What it controls | Raising / lowering, on / off |
+|---|---|---|---|
+| menu | text (my_menu) | The collection recorded with Variety Record. | — |
+| tuned | text (tuned) | The setting you use now. The plan may be at most allowed_drop less accurate. | — |
+| base | text (base) | The untuned model's setting, for the variety the tuning has cost. May be empty. | — |
+| grid | 1–64 (8) | Pictures per prompt that the plan shares out. Needs at least this many recorded per setting and prompt. | — |
+| allowed_drop | 0–1 (0.02) | How much accuracy may be given up for variety. | 0.02 = two points. |
+| alike | 0.01–1.5 (0.34) | Cosine distance below which two pictures count as the same idea. | 0.34 is the paper's value for DINOv2; other models need another. |
+| **outputs** | shares, report | Pictures per setting for Variety Mix, and the expected gain. | — |
+
+---------------------
+
+#### Variety Mix
+
+<!--zld-tags--><img alt="NEW" src="https://img.shields.io/badge/NEW-2ea043?style=flat-square"> <img alt="node v1.0.0" src="https://img.shields.io/badge/node%20version-1.0.0-57606a?style=flat-square"><!--/zld-tags-->
+
+Everything after this node runs once per row. A setting line looks like `lora 0.6 | lora=0.6`, or `base | lora=0 | cfg=4 | rewrite`. <!--zld-tags-->Added in pack 1.7.0.<!--/zld-tags-->
+
+**Example workflow:** [variety-mix.json](https://github.com/Z-L-D/comfyui-zld/blob/main/example_workflows/variety-mix.json)
+
+| Parameter | Range (default) | What it controls | Raising / lowering, on / off |
+|---|---|---|---|
+| settings | text (tuned) | One setting per line: name \| lora=strength \| cfg=value \| rewrite. Leave out what stays as it is. | — |
+| shares | text (tuned: 5, base: 3) | How many pictures each setting makes. Connect Variety Plan, or type it. | — |
+| prompt | text (empty) | The prompt. Settings marked `rewrite` use the rewrites instead. | — |
+| cfg | 0–30 (3.5) | For settings that don't give their own. | — |
+| seed | 0–2^64 (0) | First seed; every picture gets the next one. | — |
+| rewrites | text (empty), optional | Reworded prompts, one per line, for settings marked rewrite. | — |
+| **outputs** | prompt, lora_strength, cfg, seed, setting | One row per picture, for the text encoder, Load LoRA and the sampler, plus the setting's name for file names. | — |
 
 ---------------------
 
@@ -2088,7 +2474,7 @@ A dropped background token either passes through unchanged (`freeze`) or, by def
 
 ### Budget Cache (PRICE + Holt)
 
-<!--zld-tags--><img alt="NEW" src="https://img.shields.io/badge/NEW-2ea043?style=flat-square"> <img alt="node v1.0.0" src="https://img.shields.io/badge/node%20version-1.0.0-57606a?style=flat-square"><!--/zld-tags-->
+<!--zld-tags--><img alt="node v1.1.0" src="https://img.shields.io/badge/node%20version-1.1.0-57606a?style=flat-square"><details><summary>Update history</summary><ul><li><b>1.1.0</b> (2026-12-30): Optional <code>max_consecutive</code>: a cap on skipped steps in a row. At 0 nothing changes.</li></ul></details><!--/zld-tags-->
 
 `ZLD/model_patches`. Skips sampling steps on an exact budget: `full_steps` 12 means twelve steps run the model, whatever the prompt. It joins two papers. [PRICE](https://arxiv.org/abs/2612.33015) ([code](https://github.com/Westlake-AGI-Lab/PRICE)) decides which steps to skip while sampling: it compares how far the latent has moved since the last full step with how much an error made now would grow by the end. [HoltSeer](https://arxiv.org/abs/2612.34558) ([code](https://github.com/Alibaba-VELLDEPTH/HoltSeer)) supplies the skipped output: a smoothed trend of the last three outputs. <!--zld-tags-->Added in pack 1.5.0.<!--/zld-tags-->
 
@@ -2103,12 +2489,13 @@ It works on any model. The conditional and unconditional passes share each decis
 | Parameter | Range (default) | What it controls | Raising / lowering, on / off |
 |---|---|---|---|
 | model | MODEL | Any model. The cond / uncond branches share the decision of each step and keep their own output history. | — |
-| full_steps | 1–400 (12) | Exactly this many sampling steps run the model; the rest are skipped. Steps 1, 2, 3 and the last always run, so the smallest useful value is 4. | Lower = faster and further from the uncached picture. |
+| full_steps | 1–400 (12) | Exactly this many sampling steps run the model; the rest are skipped. Steps 1, 2, 3 and the last always run, so the smallest useful value is 4. `max_consecutive` can add steps. | Lower = faster and further from the uncached picture. |
 | planner | price / uniform (price) | price: skips the steps where the latent has moved least relative to how much an error there would grow. Needs one uncached run per sigma schedule, which it does by itself the first time. uniform: evenly spaced skips, no calibration run. | — |
 | reuse | output forecast (Holt) / output hold / block residual (PRICE) (output forecast (Holt)) | What a skipped step uses. output forecast: smoothed trend of the last three outputs (HoltSeer); skips the whole model call. output hold: the last output unchanged. block residual: PRICE's own choice, the embedder and final layer still run and only the block stack is skipped; needs a model with a plain block list. | — |
 | profile | text (auto), optional | Name of the calibration profile (saved in `output/zld_budget/`). Profiles are kept apart by model class and by the exact sigma schedule already; give a name per checkpoint or LoRA setup if you switch between them. | — |
 | calibration_runs | 1–16 (1) | Uncached runs to record before caching starts. | 1 is enough to begin; more prompts give a steadier plan. |
 | calibrate_again | on / off (off) | Ignore the saved profile and record a new one in the next run. Turn it off again afterwards. | — |
+| max_consecutive | 0–20 (0) | Skip cap: the most steps in a row that may be skipped. When the planner wants more, one full step is run in between, which can add steps to the budget (the console says how many). | Lower = steadier, slower. 0 = no cap. |
 | log_tag | text (empty), optional | If set, each sampling run appends a JSON summary of this node's own numbers to `output/zld_runs/<tag>.jsonl` for the comfy-compare runner ([run-log interface](RUNLOG.md)). | Empty = console only. |
 | **outputs** | MODEL | The patched model. | — |
 
@@ -2116,7 +2503,7 @@ It works on any model. The conditional and unconditional passes share each decis
 
 ### Hold Schedule Cache (DARTCache / Fresh-or-Hold)
 
-<!--zld-tags--><img alt="NEW" src="https://img.shields.io/badge/NEW-2ea043?style=flat-square"> <img alt="node v1.0.0" src="https://img.shields.io/badge/node%20version-1.0.0-57606a?style=flat-square"><!--/zld-tags-->
+<!--zld-tags--><img alt="node v1.0.0" src="https://img.shields.io/badge/node%20version-1.0.0-57606a?style=flat-square"><!--/zld-tags-->
 
 `ZLD/model_patches`. Skips steps on a fixed schedule planned from one uncached run, which it records by itself the first time. A skipped step repeats the last output. <!--zld-tags-->Added in pack 1.5.0.<!--/zld-tags-->
 
@@ -2147,7 +2534,7 @@ For a set number of model calls, start with [Budget Cache](#budget-cache-price--
 
 ### SPADE Sparse Attention
 
-<!--zld-tags--><img alt="NEW" src="https://img.shields.io/badge/NEW-2ea043?style=flat-square"> <img alt="node v1.0.0" src="https://img.shields.io/badge/node%20version-1.0.0-57606a?style=flat-square"><!--/zld-tags-->
+<!--zld-tags--><img alt="node v1.0.0" src="https://img.shields.io/badge/node%20version-1.0.0-57606a?style=flat-square"><!--/zld-tags-->
 
 `ZLD/model_patches`. Training-free sparse attention for long videos, after [SPADE](https://arxiv.org/abs/2612.33740). Every row computes the same number of key blocks exactly: its own, the two neighbours, and the best matching others. Each skipped block still counts through one summary. Unlike plain block averages, the summary is weighted toward what the attention head is looking for on average, so a block with a few important tokens is not washed out. With `check` on, 64 random tokens of every call are also computed exactly, and a call that is too far off gets more blocks or runs in full. <!--zld-tags-->Added in pack 1.5.0.<!--/zld-tags-->
 
@@ -2176,6 +2563,161 @@ It shares its engine with [QUASAR Sparse Attention](#quasar-sparse-attention); p
 | timing | on / off (off) | Measure the time spent in attention. | — |
 | chunk_mb | 16–65536 (512) | reference backend: memory per chunk. | — |
 | **outputs** | MODEL | The patched model. | — |
+
+---------------------
+
+### TES Sparse Attention
+
+<!--zld-tags--><img alt="node v1.0.0" src="https://img.shields.io/badge/node%20version-1.0.0-57606a?style=flat-square"><!--/zld-tags-->
+
+`ZLD/model_patches`. Training-free sparse attention, after [TES-Attn](https://arxiv.org/abs/2612.39026). Neighbouring queries are grouped along a curve through space and time. Each group reads the most useful fifth of the video tokens exactly, and every other token through two stand-ins per small cell, one for each end of the cell's main direction. A query that cares about one side of a cell still gets that side's values. The selection is kept for several steps. <!--zld-tags-->Added in pack 1.6.0.<!--/zld-tags-->
+
+`head_budget` is an addition of this pack: it spreads the exact tokens over the attention heads the way [Astra Sparse Attention](#astra-sparse-attention) does. Text and sound tokens of MiniMax H3 stay exact. There is no public code; this is written from the paper. **For pure speed, compare with ComfyUI's own Model Sparse Attention node first**, which has dedicated kernels. Tested on tiny random models, not yet on real checkpoints.
+
+<img src="docs/diagrams/tes-sparse-attention.svg" alt="TES Sparse Attention wiring diagram" width="100%">
+
+**Example workflow:** [tes-sparse-attention.json](https://github.com/Z-L-D/comfyui-zld/blob/main/example_workflows/tes-sparse-attention.json)
+
+| Parameter | Range (default) | What it controls | Raising / lowering, on / off |
+|---|---|---|---|
+| model | MODEL | Video models with long token sequences: Wan, MiniMax H3, LTX-2, large images. | — |
+| density | 0.01–1 (0.2) | Share of the video tokens every group of queries reads exactly. The rest is read through two stand-ins per cell. | Paper: 0.2 on Wan 2.1 and MiniMax H3. Lower is faster and less faithful. |
+| dense_first_percent | 0–1 (0.18) | Steps at the start that run in full. | Paper: the first 9 of 50. |
+| dense_layers | text (0) | Layers that always run in full, e.g. 0 or 0,1,38-39. | Paper: the first one. |
+| refresh_every | 0–1000 (0) | Steps the chosen tokens are kept before they are picked again. | 0 = 40% of the sparse steps, close to the paper. 1 = pick on every step: slower, closer to full attention. |
+| head_budget | on / off (off) | Measure on the last full step how much each head gains from exact tokens and spread the same total accordingly (the Astra-Attn idea). Needs dense_first_percent above 0. Not in the TES paper. | — |
+| min_tokens | 16–4194304 (4096) | Shorter sequences run in full. | — |
+| stand_ins | pairs / means (pairs) | pairs = two tokens per cell that follow what the query prefers (the paper). means = one average per cell, for comparison. | — |
+| candidates | 1–16 (3) | How many times more tokens are looked at one by one than are kept. | Paper: 3. 1 = no second look, faster and clearly worse in the paper. |
+| group | 16–1024 (128) | Queries that share one choice of tokens. | Paper: 128. |
+| cell | text (auto), optional | Size of a cell as frames x height x width in tokens. auto = 2x4x8, and 1x8x8 on MiniMax H3 and images. | — |
+| index_gb | 0–512 (8) | System memory for remembered choices. Layers that don't fit pick again on every step. | — |
+| probe_every | 0–100000 (0) | Every n-th sparse call, measure the error on 256 tokens and print it at the end of the run. | 0 = off. |
+| log_tag | text (empty), optional | If set, each sampling run appends a JSON summary of this node's own numbers to `output/zld_runs/<tag>.jsonl` for the comfy-compare runner ([run-log interface](RUNLOG.md)). | Empty = console only. |
+| timing | on / off (off) | Measure the time spent in attention. | — |
+| chunk_mb | 16–65536 (1024) | Memory per chunk of queries. | Larger is faster until the card is full. |
+| **outputs** | MODEL | The patched model. | — |
+
+---------------------
+
+### Astra Sparse Attention
+
+<!--zld-tags--><img alt="node v1.0.0" src="https://img.shields.io/badge/node%20version-1.0.0-57606a?style=flat-square"><!--/zld-tags-->
+
+`ZLD/model_patches`. Attention heads differ a lot in how much they need. [Astra-Attn](https://arxiv.org/abs/2612.40216) measures this on the run itself: on the last full step, every head tries several cutoffs, and one shared budget is then spent where it removes the most error. No training and no saved calibration. <!--zld-tags-->Added in pack 1.6.0.<!--/zld-tags-->
+
+The measuring only happens once, so changing the prompt, size or LoRA needs nothing from you. The budget is `sparsity`, the share of block pairs that is not computed exactly. The official kernel needs Triton and one GPU family; the fast path here is PyTorch FlexAttention. Tested on tiny random models, not yet on real checkpoints.
+
+<img src="docs/diagrams/astra-sparse-attention.svg" alt="Astra Sparse Attention wiring diagram" width="100%">
+
+**Example workflow:** [astra-sparse-attention.json](https://github.com/Z-L-D/comfyui-zld/blob/main/example_workflows/astra-sparse-attention.json)
+
+| Parameter | Range (default) | What it controls | Raising / lowering, on / off |
+|---|---|---|---|
+| model | MODEL | Video models with long token sequences: Wan, MiniMax H3, LTX-2, large images. | — |
+| sparsity | 0–0.99 (0.85) | Share of the video's token pairs that are not computed exactly, averaged over all heads. | Paper: 0.85 to 0.9. |
+| dense_first_percent | 0–1 (0.2) | Steps at the start that run in full. The last of them is also the step the heads are measured on; at 0 nothing is measured and every head gets the same share. | Paper: 0.2. |
+| dense_layers | text (0) | Layers that always run in full, e.g. 0 or 0,1,38-39. | Paper: the first one. |
+| tiles | on / off (on) | Cut blocks from 4 x 4 x 4 space-time tiles instead of runs along a row, as the paper's analysis does. | — |
+| backend | auto / reference / flex (auto) | flex = torch FlexAttention, the path that can be faster. reference = correct everywhere but usually slower than full attention. auto = flex on CUDA, reference elsewhere. | — |
+| min_tokens | 16–4194304 (4096) | Shorter sequences run in full. | — |
+| routing | on / off (on) | Prefer blocks whose average would be wrong (their keys spread along the query), not only blocks with much attention. | Off = attention only. |
+| block | 16–1024 (64) | Tokens per block. | Paper: 64. |
+| probe_every | 0–100000 (0) | Every n-th sparse call, measure the error on 256 tokens and print it at the end of the run. | 0 = off. |
+| log_tag | text (empty), optional | If set, each sampling run appends a JSON summary of this node's own numbers to `output/zld_runs/<tag>.jsonl` for the comfy-compare runner ([run-log interface](RUNLOG.md)). | Empty = console only. |
+| timing | on / off (off) | Measure the time spent in attention. | — |
+| chunk_mb | 16–65536 (1024) | Memory per chunk of queries. | Larger is faster until the card is full. |
+| **outputs** | MODEL | The patched model. | — |
+
+---------------------
+
+### DCA2 Cache (Corrected Reuse)
+
+<!--zld-tags--><img alt="NEW" src="https://img.shields.io/badge/NEW-2ea043?style=flat-square"> <img alt="node v1.0.0" src="https://img.shields.io/badge/node%20version-1.0.0-57606a?style=flat-square"><!--/zld-tags-->
+
+`ZLD/model_patches`. Reuses features between steps and corrects them, after [Direction-Corrected Adaptive Cache](https://github.com/Yangmrl-nlp/Direction-Corrected-Adaptive-Cache). Three things set it apart from the other caches here: <!--zld-tags-->Added in pack 1.7.0.<!--/zld-tags-->
+
+* **It tests before it skips.** The first block runs on every step and checks whether the kept features still predict it. A step that fails the test runs in full.
+* **Kept features stay in step.** Each layer's raw output is replayed under the current step's own modulation.
+* **It corrects the drift.** Features are kept slightly ahead, along the direction they have been moving.
+
+On models whose blocks have no separate attention and feed-forward parts (MOSS, ACE-Step, YuE 2), one change per block is kept instead. Don't combine it with another step cache. Memory use is high on video models; see `store`. Tested on tiny random models, not yet on real checkpoints.
+
+<img src="docs/diagrams/dca2-cache.svg" alt="DCA2 Cache (Corrected Reuse) wiring diagram" width="100%">
+
+**Example workflow:** [dca2-cache.json](https://github.com/Z-L-D/comfyui-zld/blob/main/example_workflows/dca2-cache.json)
+
+| Parameter | Range (default) | What it controls | Raising / lowering, on / off |
+|---|---|---|---|
+| model | MODEL | Any transformer model with a block list. Flux, Qwen-Image, Krea 2, Wan, LTX-2 and MiniMax H3 keep the output of every attention and feed-forward layer; others keep one residual per block. | — |
+| threshold | 0–2 (0.1) | How wrong the prediction for the first block may be before a step runs in full. Raise for speed (0.2 is the author's fast setting), lower for a closer match. | 0 = every step runs in full. |
+| strength | 0–2 (0.75) | How far kept features are moved ahead along the direction they have been drifting. | 0 = plain reuse. Higher follows change better, but overshoots when the direction turns. |
+| full_first | 1–100 (5) | Steps at the start that always run in full. They set the layout, so lower this only on few-step schedules. | — |
+| full_last | 0–100 (1) | Steps at the end that always run in full. | More = cleaner fine detail, slower. |
+| store | model device / system RAM (model device) | Where the kept features live. They are large on video models (several GB on MiniMax H3): system RAM saves video memory and costs transfer time. | — |
+| max_reuse | 0–20 (0) | Skip cap: the most reused steps in a row. | Lower = steadier and slower. 0 = no cap. |
+| ridge | 0–10 (0.3) | Caution of the drift fit. | Higher = the correction shrinks towards none on noisy channels. |
+| correct_from | 0–100 (4) | First step (counted from 0) whose features are corrected. Early steps change too fast to extrapolate. | — |
+| full_extra | text (empty), optional | Further steps that must run in full, counted from 0, e.g. 12, 20. | — |
+| seed | 0–4294967295 (0) | Which 64 tokens the test looks at. | — |
+| log_tag | text (empty), optional | If set, each sampling run appends a JSON summary of this node's own numbers to `output/zld_runs/<tag>.jsonl` for the comfy-compare runner ([run-log interface](RUNLOG.md)). | Empty = console only. |
+| **outputs** | MODEL | The patched model. | — |
+
+---------------------
+
+### Cache Adapter
+
+<!--zld-tags--><img alt="NEW" src="https://img.shields.io/badge/NEW-2ea043?style=flat-square"> <img alt="node v1.0.0" src="https://img.shields.io/badge/node%20version-1.0.0-57606a?style=flat-square"><!--/zld-tags-->
+
+`ZLD/model_patches`. Learns to repair what a cache breaks, after [CacheAdapter](https://arxiv.org/abs/2612.43732). Skipped steps reuse the block stack's last change, and on the most sensitive ones a small learned layer turns it into what the model would have done. <!--zld-tags-->Added in pack 1.7.0.<!--/zld-tags-->
+
+1. Set `mode` to learn and generate a few dozen pictures with varied prompts. The first run also finds the sensitive steps, so it takes much longer.
+2. Set `mode` to apply. An adapter fits one model, one schedule and one `interval`.
+
+The paper trains on 500 prompts for several epochs. Here every picture you make is an example, used several times, so the learning rate is higher than the paper's. An adapter that has learned nothing equals plain reuse. Tested on tiny random models, not yet on real checkpoints.
+
+<img src="docs/diagrams/cache-adapter.svg" alt="Cache Adapter wiring diagram" width="100%">
+
+**Example workflow:** [cache-adapter.json](https://github.com/Z-L-D/comfyui-zld/blob/main/example_workflows/cache-adapter.json)
+
+| Parameter | Range (default) | What it controls | Raising / lowering, on / off |
+|---|---|---|---|
+| model | MODEL | Any transformer model with a block list. | — |
+| mode | learn / apply (learn) | learn: every picture you queue is a training example; the picture itself uses the cache as it is so far, and the run takes longer than an uncached one. apply: use what was learned, at cache speed. | — |
+| name | text (adapter) | File in output/zld_adapters. An adapter fits one model, one sigma schedule and one interval; learning again with the same name continues. | — |
+| interval | 2–20 (3) | One full step in every n. | Higher = faster, and more for the adapters to repair. |
+| first | 1–100 (3) | Steps at the start that always run in full. | — |
+| last | 0–100 (1) | Steps at the end that always run in full. | — |
+| top_k | 1–100 (4) | How many reused steps get an adapter, the most sensitive ones first. | Paper: 4. More = better and longer to learn. |
+| width | 0–8192 (0) | Inner width of an adapter. | 0 = the model's own width, as in the paper. Lower (e.g. 512) = smaller file, less memory and a weaker correction. |
+| learning_rate | 1e-07–0.01 (0.0001) | learn only. | Lower it when the printed loss jumps around. The paper used 8e-6 with thousands of examples. |
+| updates | 1–100 (8) | learn only. Training updates per example. | More = learns from fewer pictures, with more risk of fitting only those. |
+| tokens | 64–1048576 (4096) | learn only. Tokens used per update. | Lower = less memory. |
+| log_tag | text (empty), optional | If set, each sampling run appends a JSON summary of this node's own numbers to `output/zld_runs/<tag>.jsonl` for the comfy-compare runner ([run-log interface](RUNLOG.md)). | Empty = console only. |
+| **outputs** | MODEL | The patched model. | — |
+
+---------------------
+
+### Shared Blocks (Looped Diffusion)
+
+<!--zld-tags--><img alt="NEW" src="https://img.shields.io/badge/NEW-2ea043?style=flat-square"> <img alt="node v1.0.0" src="https://img.shields.io/badge/node%20version-1.0.0-57606a?style=flat-square"><!--/zld-tags-->
+
+`ZLD/model_patches`. Makes a model smaller in memory. A run of similar blocks is stored as one shared set of weights plus a small correction for each block. The layout is from [Looped Diffusion](https://github.com/Tanmaypatil123/looped-diffusion), whose Ideogram 4.6 is 27% smaller this way. Here the split is computed from the weights of the model you connect, without training. <!--zld-tags-->Added in pack 1.7.0.<!--/zld-tags-->
+
+It saves video memory, not time. How well it works depends on how alike the blocks are, so read the report and compare a few pictures. LoRAs still work. Quantized weights are refused. Tested on tiny random models, not yet on real checkpoints.
+
+<img src="docs/diagrams/shared-blocks.svg" alt="Shared Blocks (Looped Diffusion) wiring diagram" width="100%">
+
+**Example workflow:** [shared-blocks.json](https://github.com/Z-L-D/comfyui-zld/blob/main/example_workflows/shared-blocks.json)
+
+| Parameter | Range (default) | What it controls | Raising / lowering, on / off |
+|---|---|---|---|
+| model | MODEL | A model loaded in fp16, bf16 or fp32. Quantized weights are refused. | — |
+| blocks | text (auto) | Which blocks share weights, e.g. 1-13. They must be of one kind (on Flux, double or single). auto = the longest list without its first and last blocks. A shorter range = closer to the original, less saved. | — |
+| rank | 0–8192 (0) | Size of each block's own correction. | Higher = closer to the original and less saved. 0 = one ninth of the model's width, the ratio of the published model. |
+| save_as | text (empty), optional | Name for the computed factors in output/zld_shared_blocks. The first run takes minutes on a large model; later runs load the file. | Empty = compute every time. |
+| rounds | 1–50 (4) | How often the shared part and the corrections are fitted in turn. | More = a slightly smaller error, longer first run. |
+| **outputs** | model, report | The smaller model, and how far each block is from the original. | — |
 
 ---------------------
 
@@ -2851,7 +3393,7 @@ Boxes are projected through the plan's camera, so moving the camera in the plann
 
 ### Residue-Free Edit Guider (Dual-PAG)
 
-<!--zld-tags--><img alt="NEW" src="https://img.shields.io/badge/NEW-2ea043?style=flat-square"> <img alt="node v1.0.0" src="https://img.shields.io/badge/node%20version-1.0.0-57606a?style=flat-square"><!--/zld-tags-->
+<!--zld-tags--><img alt="node v1.0.0" src="https://img.shields.io/badge/node%20version-1.0.0-57606a?style=flat-square"><!--/zld-tags-->
 
 `ZLD/sampling/guiders`. Edits a picture or video by its captions, without inversion or a reference input, and clears the two usual leftovers: traces of the old object, and a background that drifts. <!--zld-tags-->Added in pack 1.5.0.<!--/zld-tags-->
 
@@ -2891,7 +3433,7 @@ Connect the source latent as `latent_image`. The guider runs its own loop, so th
 
 ### Reference Gain (FaceRoute)
 
-<!--zld-tags--><img alt="NEW" src="https://img.shields.io/badge/NEW-2ea043?style=flat-square"> <img alt="node v1.0.0" src="https://img.shields.io/badge/node%20version-1.0.0-57606a?style=flat-square"><!--/zld-tags-->
+<!--zld-tags--><img alt="node v1.0.0" src="https://img.shields.io/badge/node%20version-1.0.0-57606a?style=flat-square"><!--/zld-tags-->
 
 `ZLD/model_patches`. Makes an edit model look harder at its reference images, for closer likeness of people, products and characters. [FaceRoute](https://arxiv.org/abs/2612.30379) multiplies the attention from the new picture to the reference by a constant, in every layer and step; which parts of the reference matter relative to each other stays the same. With `reference_mask` only a face or subject is strengthened, and less of the reference's background comes along. <!--zld-tags-->Added in pack 1.5.0.<!--/zld-tags-->
 
@@ -2915,7 +3457,7 @@ It works on FLUX Kontext, FLUX.2, Klein, Qwen-Image-Edit, Qwen-Image 2.1, Krea 2
 
 ### Image Key Steering
 
-<!--zld-tags--><img alt="NEW" src="https://img.shields.io/badge/NEW-2ea043?style=flat-square"> <img alt="node v1.0.0" src="https://img.shields.io/badge/node%20version-1.0.0-57606a?style=flat-square"><!--/zld-tags-->
+<!--zld-tags--><img alt="node v1.0.0" src="https://img.shields.io/badge/node%20version-1.0.0-57606a?style=flat-square"><!--/zld-tags-->
 
 `ZLD/conditioning`. Many edit models read the reference picture through a vision-language text encoder. In the deep layers of such encoders the attention keys of image tokens look almost the same for every picture. [Image Key Steering](https://arxiv.org/abs/2612.36056) scales up the part that is particular to yours: k' = μ + strength · (k − μ), with μ the average key over some unrelated pictures (`calibration_images`). <!--zld-tags-->Added in pack 1.5.0.<!--/zld-tags-->
 
@@ -2938,7 +3480,7 @@ The paper tests picture questions, where the gains are small, and does not test 
 
 ### Donor View (Camsistency)
 
-<!--zld-tags--><img alt="NEW" src="https://img.shields.io/badge/NEW-2ea043?style=flat-square"> <img alt="node v1.0.0" src="https://img.shields.io/badge/node%20version-1.0.0-57606a?style=flat-square"><!--/zld-tags-->
+<!--zld-tags--><img alt="node v1.0.0" src="https://img.shields.io/badge/node%20version-1.0.0-57606a?style=flat-square"><!--/zld-tags-->
 
 `ZLD/model_patches`. When you show one scene from several cameras, whatever the original does not show is invented afresh each time. [Camsistency](https://arxiv.org/abs/2612.37715) fixes that without training: a new view also gets an earlier one, the *donor*. Parts the original cannot explain, but the donor can, follow the donor; everything else follows the original. <!--zld-tags-->Added in pack 1.5.0.<!--/zld-tags-->
 
@@ -2965,7 +3507,7 @@ It works on FLUX Kontext, FLUX.2, Klein, Qwen-Image-Edit, Qwen-Image 2.1, Krea 2
 
 ### Panorama Guider / Panorama Decode (SphereSplint)
 
-<!--zld-tags--><img alt="NEW" src="https://img.shields.io/badge/NEW-2ea043?style=flat-square"> <img alt="node v1.0.0" src="https://img.shields.io/badge/node%20version-1.0.0-57606a?style=flat-square"><!--/zld-tags-->
+<!--zld-tags--><img alt="node v1.0.0" src="https://img.shields.io/badge/node%20version-1.0.0-57606a?style=flat-square"><!--/zld-tags-->
 
 `ZLD/sampling/guiders` and `ZLD/latent`. Full 360 × 180 degree panoramas, pictures or video, from an ordinary flow model, after [SphereSplint](https://arxiv.org/abs/2612.30847). Flat views cover the whole sphere and are denoised together. After every step their clean estimates are fitted to one picture on the sphere, while the noise is kept separately on a much finer grid, so it stays proper noise in every view. That avoids the blur of methods that average noisy views. The cameras turn a little between the early steps, so no border stays in one place. <!--zld-tags-->Added in pack 1.5.0.<!--/zld-tags-->
 
@@ -3006,6 +3548,149 @@ The paper trains a small resampling network per VAE and has not released it. Thi
 | panorama | ZLD_PANORAMA | From Panorama Guider. | — |
 | width | 256–16384 (4096) | Width of the panorama; it is half as high. | — |
 | **outputs** | IMAGE | The equirectangular picture, or one per video frame. | — |
+
+---------------------
+
+### Identity Link Bias (FreeID)
+
+<!--zld-tags--><img alt="NEW" src="https://img.shields.io/badge/NEW-2ea043?style=flat-square"> <img alt="node v1.0.0" src="https://img.shields.io/badge/node%20version-1.0.0-57606a?style=flat-square"><!--/zld-tags-->
+
+`ZLD/model_patches`. Keeps a face like its reference picture, after [FreeID](https://arxiv.org/abs/2612.43222). In a middle block it finds which generated tokens draw the eyes, nose and mouth, and which reference tokens they look at. In every layer it then strengthens only those links, by exactly as much as is needed to move the result a small fixed distance. No training, and no change anywhere else in the picture. <!--zld-tags-->Added in pack 1.7.0.<!--/zld-tags-->
+
+Connect ComfyUI's MediaPipe Face Landmarker, or one painted mask per feature, which also works for animals and objects. The paper tests FLUX.2 and LongCat; on the other models listed under `model` it is an experiment. Tested on tiny random models, not yet on real checkpoints.
+
+<img src="docs/diagrams/identity-link-bias.svg" alt="Identity Link Bias (FreeID) wiring diagram" width="100%">
+
+**Example workflow:** [identity-link-bias.json](https://github.com/Z-L-D/comfyui-zld/blob/main/example_workflows/identity-link-bias.json)
+
+| Parameter | Range (default) | What it controls | Raising / lowering, on / off |
+|---|---|---|---|
+| model | MODEL | A model that sees its reference picture in the attention: FLUX Kontext, FLUX.2, Klein, Qwen-Image-Edit, Qwen-Image 2.1, Krea 2, Ideogram 4.6, MiniMax H3. | — |
+| strength | 0–1 (0) | How far each face token is moved towards the reference in every layer. | 0 = automatic, 1.5 / (blocks x steps), which is about 0.02 for Klein at 4 steps. Higher = more alike, then a pasted look. |
+| key_share | 0.1–1 (0.8) | Which part of a face token's attention to the reference picks the tokens it is tied to. | Lower = only the strongest matches; higher = a wider area of the reference. |
+| reference | 1–16 (1) | Which reference picture holds the face, in the order they were added. | — |
+| face_landmarks | FACE_LANDMARKS, optional | From ComfyUI's MediaPipe Face Landmarker, run on the reference picture at the shape it is encoded in. | — |
+| keypoint_masks | MASK, optional | Instead of landmarks: a batch of masks on the reference picture, one per feature (left eye, right eye, nose, mouth). Also works for animals and objects. | — |
+| face | 0–31 (0) | Which detected face, when there are several. | — |
+| match_block | -1–200 (-1) | The block whose attention finds the face. | -1 = the middle one. |
+| start_percent | 0–1 (0) | Where in the run the bias begins. The first step only looks for the face. | — |
+| end_percent | 0–1 (1) | Where it ends. | — |
+| **outputs** | MODEL | The patched model. | — |
+
+---------------------
+
+### Split-GN VAE Decode
+
+<!--zld-tags--><img alt="NEW" src="https://img.shields.io/badge/NEW-2ea043?style=flat-square"> <img alt="node v1.0.0" src="https://img.shields.io/badge/node%20version-1.0.0-57606a?style=flat-square"><!--/zld-tags-->
+
+`ZLD/latent`. Stops the background from changing colour when you edit a picture several times. Part of that drift comes from the VAE: its decoder normalises over the whole picture, so an edit in one corner shifts every other pixel. After [CausalFlow](https://arxiv.org/abs/2612.43195), everything outside the edit is decoded with the statistics of the source picture. <!--zld-tags-->Added in pack 1.7.0.<!--/zld-tags-->
+
+What counts as edited is read from the difference between the two latents, plus your `mask`. For a chain of edits, feed `edited` into the next turn's `mask`. It works on VAEs with GroupNorm (SDXL, SD3, Flux, FLUX.2). Wan, Qwen-Image, LTX-2 and MiniMax H3 have no such leak and get their ordinary decode. The paper's other half, which changes the editing itself, is not part of this node.
+
+<img src="docs/diagrams/split-gn-vae-decode.svg" alt="Split-GN VAE Decode wiring diagram" width="100%">
+
+**Example workflow:** [split-gn-vae-decode.json](https://github.com/Z-L-D/comfyui-zld/blob/main/example_workflows/split-gn-vae-decode.json)
+
+| Parameter | Range (default) | What it controls | Raising / lowering, on / off |
+|---|---|---|---|
+| samples | LATENT | The edited picture. | — |
+| source_latent | LATENT | The picture before the edit, encoded at the same size. | — |
+| vae | VAE | A picture VAE with GroupNorm in its decoder: SDXL, SD3, Flux, FLUX.2. Others have no such leak and get their plain decode. | — |
+| low | 0–2 (0.12) | Latent change below which a place counts as untouched. Raise it when the background still shifts, lower it when a soft edit loses its edge. | — |
+| ramp | 0.01–2 (0.15) | How gradually a place goes from untouched to edited above that. | — |
+| source_detail | 0–1 (1) | With source_image: how much of the fine detail that the VAE loses is put back where nothing changed. | — |
+| tile | 0–512 (0) | Tile size in latent cells for less memory. | 0 = the whole picture at once. |
+| mask | MASK, optional | Where the edit is. Added to what the latents show. | — |
+| source_image | IMAGE, optional | The original pixels, for source_detail. | — |
+| **outputs** | image, edited, report | The picture, the mask of what counts as edited, and a summary. | — |
+
+---------------------
+
+### LumiOmini: change the lamps in a photo
+
+`ZLD/conditioning`. Switch lamps in an indoor photo on or off, dim them, tint them or move them, with [LumiOmini](https://arxiv.org/abs/2612.43471). The light of each lamp is worked out on four planes of the depth map, before and after the change, and FLUX.2 [klein] base 4B with the authors' LoRA redraws the photo.
+
+Put `lumiomini_g2_ft.safetensors` from [jiuhao/LumiOmini](https://huggingface.co/jiuhao/LumiOmini) (Apache-2.0) in `models/loras`. Connect ComfyUI's Depth Anything 3 node. Sample with `cfg` 1 and euler, using the sigmas from the node.
+
+The nodes follow the released weights where these differ from the paper and the public code. One small step of the paper, a shift of the starting noise, needs a matrix that wasn't published and is left out. The released weights load completely; a full run with the 4B model has not been tested yet.
+
+<img src="docs/diagrams/lumiomini-relight.svg" alt="LumiOmini: change the lamps in a photo wiring diagram" width="100%">
+
+**Example workflow:** [lumiomini-relight.json](https://github.com/Z-L-D/comfyui-zld/blob/main/example_workflows/lumiomini-relight.json)
+
+---------------------
+
+#### LumiOmini Lamp
+
+<!--zld-tags--><img alt="NEW" src="https://img.shields.io/badge/NEW-2ea043?style=flat-square"> <img alt="node v1.0.0" src="https://img.shields.io/badge/node%20version-1.0.0-57606a?style=flat-square"><!--/zld-tags-->
+
+One lamp each. To switch a lamp off, turn off `on_after`; to add a new one, turn off `on_before`. <!--zld-tags-->Added in pack 1.7.0.<!--/zld-tags-->
+
+**Example workflow:** [lumiomini-relight.json](https://github.com/Z-L-D/comfyui-zld/blob/main/example_workflows/lumiomini-relight.json)
+
+| Parameter | Range (default) | What it controls | Raising / lowering, on / off |
+|---|---|---|---|
+| x | 0–1 (0.5) | Where the lamp is in the picture, from the left edge. | — |
+| y | 0–1 (0.4) | From the top edge. | — |
+| stops | -10–10 (0) | Brightness afterwards, in camera stops: +1 is twice as bright, -1 half. | — |
+| colour | text (#ffffff) | Light colour afterwards, e.g. #ffb46b for a warm bulb. | — |
+| on_before | on / off (on) | The lamp is lit in the picture you start from. | — |
+| on_after | on / off (on) | The lamp is lit in the result. | — |
+| lamps | LUMI_LAMPS, optional | Other lamps, to use several at once. | — |
+| move_x | -1–1 (-1) | New position from the left. | -1 = it stays. |
+| move_y | -1–1 (-1) | New position from the top. | -1 = it stays. |
+| depth | 0–10000 (0) | Distance from the camera in the units of the depth map. | 0 = read it from the depth map at the lamp. |
+| depth_scale | 0.05–20 (1) | Moves the lamp nearer (below 1) or further away (above 1) in the result. | — |
+| **outputs** | lamps | The lamps so far. | — |
+
+---------------------
+
+#### LumiOmini Relight
+
+<!--zld-tags--><img alt="NEW" src="https://img.shields.io/badge/NEW-2ea043?style=flat-square"> <img alt="node v1.0.0" src="https://img.shields.io/badge/node%20version-1.0.0-57606a?style=flat-square"><!--/zld-tags-->
+
+Builds the light fields and prepares the model, the prompt, the schedule and the starting latent. <!--zld-tags-->Added in pack 1.7.0.<!--/zld-tags-->
+
+**Example workflow:** [lumiomini-relight.json](https://github.com/Z-L-D/comfyui-zld/blob/main/example_workflows/lumiomini-relight.json)
+
+| Parameter | Range (default) | What it controls | Raising / lowering, on / off |
+|---|---|---|---|
+| model | MODEL | FLUX.2 [klein] base 4B. | — |
+| clip | CLIP | Its text encoder. The prompt is the one sentence the model was trained with. | — |
+| vae | VAE | The FLUX.2 VAE. | — |
+| image | IMAGE | The photo. | Trained at 512 x 768; about that many pixels works best, larger is allowed. |
+| da3_geometry | DA3_GEOMETRY | Depth Anything 3 on the same photo. Multi-view mode also gives the lens; otherwise 60 degrees is assumed. | — |
+| lamps | LUMI_LAMPS | From LumiOmini Lamp. | — |
+| checkpoint | file in models/loras | lumiomini_g2_ft.safetensors in models/loras. | — |
+| strength | 0–2 (1) | Strength of the relighting LoRA. | Lower keeps more of the photo and less of the new light. |
+| steps | 1–200 (32) | Steps of the schedule this node returns. | — |
+| **outputs** | model, positive, sigmas, latent, light_fields, report | Everything the sampler needs, a picture of the light on the four planes, and a summary. | — |
+
+---------------------
+
+### Drag Edges (CannyDrag)
+
+<!--zld-tags--><img alt="NEW" src="https://img.shields.io/badge/NEW-2ea043?style=flat-square"> <img alt="node v1.0.0" src="https://img.shields.io/badge/node%20version-1.0.0-57606a?style=flat-square"><!--/zld-tags-->
+
+`ZLD/conditioning`. Drag the lines instead of the photo, after [CannyDrag](https://arxiv.org/abs/2612.43825). Take an edge map of a picture, pull parts of it to where they should be, and let any edge ControlNet or edge-aware edit model redraw the picture. The drawing board is the one from [Drag Paths](#drag-paths). <!--zld-tags-->Added in pack 1.7.0.<!--/zld-tags-->
+
+Three ways to bend the edges: around points, along one line (a sleeve, a horizon, a tail), or a whole region as one stiff piece. With `frames` above 1 you get the movement as an edge video for a video ControlNet. The paper continues with an optimisation built for Stable Diffusion 1.5; only its edge geometry is used here, because that works with current models.
+
+<img src="docs/diagrams/drag-edges.svg" alt="Drag Edges (CannyDrag) wiring diagram" width="100%">
+
+**Example workflow:** [drag-edges.json](https://github.com/Z-L-D/comfyui-zld/blob/main/example_workflows/drag-edges.json)
+
+| Parameter | Range (default) | What it controls | Raising / lowering, on / off |
+|---|---|---|---|
+| image | IMAGE | An edge or line picture (Canny, lineart, scribble): white lines on black. | — |
+| drags | ZLD_DRAGS | Draw where parts of the edges should go. Shift + click pins a point that must stay. | — |
+| mode | points / line / region (points) | points: the edges around each handle follow it, less with distance. line: bends one line (the masked one) through the new points. region: moves everything in the mask as one stiff piece, with turning and scaling when you drag two or more handles. | — |
+| width | 0–4096 (0) | Drawing board only. | 0 = the shape of the picture. |
+| height | 0–4096 (0) | Drawing board only. | 0 = the shape of the picture. |
+| frames | 1–1024 (1) | 1 = the finished drag. | More = the way there as a video, for ControlNets on video models. |
+| timing | even speed / as drawn (even speed) | For more than one frame: constant speed, or the speed of your hand. | — |
+| mask | MASK, optional | Which edges may move. Needed for line; without it, region moves everything. | — |
+| **outputs** | edges, changed | The bent edge map (or a video of it), and which pixels changed. | — |
 
 ---------------------
 
@@ -3454,7 +4139,7 @@ These nodes are a native port of the official renderer: block packing, the box-o
 
 #### Box World Planner
 
-<!--zld-tags--><img alt="ZLD original" src="https://img.shields.io/badge/ZLD-original-7b3fe4?style=flat-square"> <img alt="node v1.2.0" src="https://img.shields.io/badge/node%20version-1.2.0-57606a?style=flat-square"><details><summary>Update history</summary><ul><li><b>1.2.0</b> (2026-12-20): Unreal-style Move / Turn / Scale gizmo, a 2D mode that draws camera-facing cards on the shot, image backdrop cards placed in front of the camera, and per-box Kind and LoRAs (read by Box World Regions). Rectangle is now B and Eraser X. Saved scenes load unchanged.</li><li><b>1.1.0</b> (2026-12-17): Boxes may carry optional <code>pitch</code> and <code>roll</code> besides <code>yaw</code> (used by Box Actor Program's limbs). Plans without them draw exactly as before.</li></ul></details><!--/zld-tags-->
+<!--zld-tags--><img alt="ZLD original" src="https://img.shields.io/badge/ZLD-original-7b3fe4?style=flat-square"> <img alt="node v1.3.0" src="https://img.shields.io/badge/node%20version-1.3.0-57606a?style=flat-square"><details><summary>Update history</summary><ul><li><b>1.3.0</b> (2026-12-30): A keyframed sun with live shadows (L), a <code>Casts a shadow</code> switch per box, and + Room. Ctrl+Z in the editor no longer also undoes the ComfyUI graph behind it, which could lose the edits. The editor's 3D library was missing from the GitHub download, so the editor didn't open there; fixed.</li><li><b>1.2.0</b> (2026-12-20): Unreal-style Move / Turn / Scale gizmo, a 2D mode that draws camera-facing cards on the shot, image backdrop cards placed in front of the camera, and per-box Kind and LoRAs (read by Box World Regions). Rectangle is now B and Eraser X. Saved scenes load unchanged.</li><li><b>1.1.0</b> (2026-12-17): Boxes may carry optional <code>pitch</code> and <code>roll</code> besides <code>yaw</code> (used by Box Actor Program's limbs). Plans without them draw exactly as before.</li></ul></details><!--/zld-tags-->
 
 **Example workflow:** [box-worlds.json](https://github.com/Z-L-D/comfyui-zld/blob/main/example_workflows/box-worlds.json)
 
@@ -3470,6 +4155,8 @@ These nodes are a native port of the official renderer: block packing, the box-o
 * **Point cloud:** wire in depth (Depth Anything 3 or GenMap Geometry) and its images to see the real scene in the planner, placed at its first camera, to line boxes up with a shot or to frame a SurfShot move.
 
 <img src="docs/diagrams/box-world-planner-editor.svg" alt="Box World Planner editor: toolbar, outliner, 3D viewport with the shot camera and the Move gizmo, box properties and timeline" width="100%">
+
+**Sun:** click **+ Sun** in the outliner, or press L to keyframe it at the current frame. The view then shows its light, its shadows and its path. *Sun crosses the sky* makes a full day in one click. See [CSVR guide videos](#csvr-guide-videos-box-world) for what to do with it.
 
 | Parameter | Range (default) | What it controls | Raising / lowering, on / off |
 |---|---|---|---|
@@ -3520,7 +4207,7 @@ These nodes are a native port of the official renderer: block packing, the box-o
 
 #### JiT-World Block Sampler (H3)
 
-<!--zld-tags--><img alt="node v1.0.0" src="https://img.shields.io/badge/node%20version-1.0.0-57606a?style=flat-square"><!--/zld-tags-->
+<!--zld-tags--><img alt="node v1.0.1" src="https://img.shields.io/badge/node%20version-1.0.1-57606a?style=flat-square"><details><summary>Update history</summary><ul><li><b>1.0.1</b> (2026-12-30): Fixed a CPU/CUDA device mix that stopped the sampler on GPUs (contributed by mr7thing).</li></ul></details><!--/zld-tags-->
 
 **Example workflow:** [box-worlds.json](https://github.com/Z-L-D/comfyui-zld/blob/main/example_workflows/box-worlds.json)
 
@@ -3712,6 +4399,19 @@ The same inputs and outputs as ComfyUI's MiniMax H3 Reference to Video, plus the
 
 What differs from the paper: CSVR encodes the guide in a separate pass, so guide tokens never look at the video being made; ComfyUI's LTX guides sit in the same sequence, and the weight applies both ways. The paper does not give its light direction, ambient level or ground colour, so they are inputs. The live streaming renderer is not ported. CSVR's code is under a non-commercial licence and none of it is copied here.
 
+**Moving sunlight.** Boxes can also direct the light. Add a **Sun** in the planner's outliner, keyframe its direction and height, and Box World Guide Render draws the sunlight and the shadows it throws, through every gap between the boxes. Give the render to MiniMax H3 reference-to-video as a reference video and add `light_prompt` to your prompt; it asks the model to put every bright patch and shadow where the guide has it. The idea comes from a [community post](https://www.reddit.com/r/StableDiffusion/comments/1ys6h4a/blocking_can_also_control_lighting/).
+
+* Use plain grey boxes and the white mesh style. Box colours leak into the result.
+* Rough boxes are enough, because the model draws its own furniture into the shadows.
+* **+ Room** adds a grey room with a window opening to start from. Switch off *Casts a shadow* for window glass.
+* Light doesn't bounce; the sun's *Light in the shade* sets how dark the shadows are.
+
+<img src="docs/images/box-world-sun.png" alt="Three frames of a white mesh guide: sunlight from a window crosses a room while a door opens" width="100%">
+
+<img src="docs/diagrams/box-world-sun.svg" alt="Moving sunlight from a box world wiring diagram" width="100%">
+
+**Example workflow:** [box-world-sun.json](https://github.com/Z-L-D/comfyui-zld/blob/main/example_workflows/box-world-sun.json)
+
 <img src="docs/diagrams/csvr-guides.svg" alt="CSVR guide videos wiring diagram" width="100%">
 
 **Example workflow:** [csvr-guides.json](https://github.com/Z-L-D/comfyui-zld/blob/main/example_workflows/csvr-guides.json)
@@ -3720,7 +4420,7 @@ What differs from the paper: CSVR encodes the guide in a separate pass, so guide
 
 #### Box World Guide Render
 
-<!--zld-tags--><img alt="node v1.2.0" src="https://img.shields.io/badge/node%20version-1.2.0-57606a?style=flat-square"><details><summary>Update history</summary><ul><li><b>1.2.0</b> (2026-12-20): Backdrop image cards from the planner are painted with their picture in the shaded coarse RGB style.</li><li><b>1.1.0</b> (2026-12-17): Boxes may carry optional <code>pitch</code> and <code>roll</code> besides <code>yaw</code> (used by Box Actor Program's limbs). Plans without them draw exactly as before.</li></ul></details><!--/zld-tags-->
+<!--zld-tags--><img alt="node v1.3.0" src="https://img.shields.io/badge/node%20version-1.3.0-57606a?style=flat-square"><details><summary>Update history</summary><ul><li><b>1.3.0</b> (2026-12-30): Optional <code>planner_sun</code> and <code>shadow_samples</code>: the planner's sun with soft shadows. New output <code>light_prompt</code> with <code>video_number</code> and <code>picture_number</code>. Plans without a sun draw exactly as before.</li><li><b>1.2.0</b> (2026-12-20): Backdrop image cards from the planner are painted with their picture in the shaded coarse RGB style.</li><li><b>1.1.0</b> (2026-12-17): Boxes may carry optional <code>pitch</code> and <code>roll</code> besides <code>yaw</code> (used by Box Actor Program's limbs). Plans without them draw exactly as before.</li></ul></details><!--/zld-tags-->
 
 **Example workflow:** [csvr-guides.json](https://github.com/Z-L-D/comfyui-zld/blob/main/example_workflows/csvr-guides.json)
 
@@ -3735,7 +4435,11 @@ What differs from the paper: CSVR encodes the guide in a separate pass, so guide
 | light_elevation | 0–90 (50) | Height of the light. | Lower gives longer shading gradients. |
 | ambient | 0–1 (0.35) | Light on faces turned away. | Lower gives stronger shape cues, darker backs. |
 | ground_color, sky_color | hex (#8c8a84, #b9c7d6) | Ground and sky colours. | — |
-| **outputs** | guide_video, depth, boxes_mask | The guide frames, inverse depth (normalised), and where boxes are. | — |
+| planner_sun | on / off (on) | Use the planner's keyframed sun with shadows, in the shaded and white mesh styles. It replaces light_azimuth, light_elevation and ambient. | No effect if the plan has no sun. |
+| shadow_samples | 1–64 (8) | Rays per pixel toward the sun. | More gives smoother shadow edges and is slower. 1 = hard edges. |
+| video_number | 1–9 (1) | Which reference video this guide is in your workflow, for light_prompt. | — |
+| picture_number | 0–9 (0) | Which reference picture shows the place. Adds a line that takes its layout and materials, but not its light. | 0 = leave the line out. |
+| **outputs** | guide_video, depth, boxes_mask, light_prompt | The guide frames, inverse depth (normalised), where boxes are, and the prompt lines for the light (empty without a sun). | — |
 
 ---------------------
 
@@ -4104,7 +4808,7 @@ Tested on tiny random models, not yet on real checkpoints.
 
 #### Drag Paths
 
-<!--zld-tags--><img alt="NEW" src="https://img.shields.io/badge/NEW-2ea043?style=flat-square"> <img alt="node v1.2.0" src="https://img.shields.io/badge/node%20version-1.2.0-57606a?style=flat-square"><details><summary>Update history</summary><ul><li><b>1.2.0</b> (2026-12-24): A timeline with one track per path and limb, a playhead and keyframes you can drag; a ring that rotates a patch; undo and redo. The turn slider became keyframes; saved ones are converted.</li><li><b>1.1.0</b> (2026-12-24): Limbs with joints that pivot and bend, with poses over time; a turn slider for paths; still points now stay off the moving object (<code>free_zone</code>, and the whole <code>object_mask</code>). The board takes the size of the connected latent or the shape of the connected picture (<code>width</code> and <code>height</code> 0).</li></ul></details><!--/zld-tags-->
+<!--zld-tags--><img alt="node v1.2.0" src="https://img.shields.io/badge/node%20version-1.2.0-57606a?style=flat-square"><details><summary>Update history</summary><ul><li><b>1.2.0</b> (2026-12-24): A timeline with one track per path and limb, a playhead and keyframes you can drag; a ring that rotates a patch; undo and redo. The turn slider became keyframes; saved ones are converted.</li><li><b>1.1.0</b> (2026-12-24): Limbs with joints that pivot and bend, with poses over time; a turn slider for paths; still points now stay off the moving object (<code>free_zone</code>, and the whole <code>object_mask</code>). The board takes the size of the connected latent or the shape of the connected picture (<code>width</code> and <code>height</code> 0).</li></ul></details><!--/zld-tags-->
 
 `ZLD/conditioning`. A drawing board inside the node. Connect the first frame to see it behind the paths: the board takes the picture's shape, whatever its size, and Apply DragAV scales the tracks to the video. (If the node before it shows no picture, run once and it appears.) Shift + click pins a point that must stay still. <!--zld-tags-->Added in pack 1.5.0.<!--/zld-tags-->
 
@@ -4143,7 +4847,7 @@ Tested on tiny random models, not yet on real checkpoints.
 
 #### Box Plan Tracks
 
-<!--zld-tags--><img alt="NEW" src="https://img.shields.io/badge/NEW-2ea043?style=flat-square"> <img alt="ZLD original" src="https://img.shields.io/badge/ZLD-original-7b3fe4?style=flat-square"> <img alt="node v1.0.1" src="https://img.shields.io/badge/node%20version-1.0.1-57606a?style=flat-square"><details><summary>Update history</summary><ul><li><b>1.0.1</b> (2026-12-24): The tracks carry their picture size, so Apply DragAV can scale them.</li></ul></details><!--/zld-tags-->
+<!--zld-tags--><img alt="ZLD original" src="https://img.shields.io/badge/ZLD-original-7b3fe4?style=flat-square"> <img alt="node v1.0.1" src="https://img.shields.io/badge/node%20version-1.0.1-57606a?style=flat-square"><details><summary>Update history</summary><ul><li><b>1.0.1</b> (2026-12-24): The tracks carry their picture size, so Apply DragAV can scale them.</li></ul></details><!--/zld-tags-->
 
 `ZLD/conditioning`. Turns a [Box World Planner](#box-world-planner) plan into tracks that are right in 3D: points on a box follow the box, all others follow the camera, and points are hidden while something passes in front of them. Make the first frame from the same plan, so that picture and boxes line up. <!--zld-tags-->Added in pack 1.5.0.<!--/zld-tags-->
 
@@ -4165,7 +4869,7 @@ Tested on tiny random models, not yet on real checkpoints.
 
 #### Load Tracks (.npz)
 
-<!--zld-tags--><img alt="NEW" src="https://img.shields.io/badge/NEW-2ea043?style=flat-square"> <img alt="node v1.0.1" src="https://img.shields.io/badge/node%20version-1.0.1-57606a?style=flat-square"><details><summary>Update history</summary><ul><li><b>1.0.1</b> (2026-12-24): The tracks carry their picture size, so Apply DragAV can scale them.</li></ul></details><!--/zld-tags-->
+<!--zld-tags--><img alt="node v1.0.1" src="https://img.shields.io/badge/node%20version-1.0.1-57606a?style=flat-square"><details><summary>Update history</summary><ul><li><b>1.0.1</b> (2026-12-24): The tracks carry their picture size, so Apply DragAV can scale them.</li></ul></details><!--/zld-tags-->
 
 `ZLD/conditioning`. Reads the track files of the DragAV project from ComfyUI's input folder. Files with pickled content are refused. <!--zld-tags-->Added in pack 1.5.0.<!--/zld-tags-->
 
@@ -4186,7 +4890,7 @@ Tested on tiny random models, not yet on real checkpoints.
 
 #### Apply DragAV (MiniMax H3)
 
-<!--zld-tags--><img alt="NEW" src="https://img.shields.io/badge/NEW-2ea043?style=flat-square"> <img alt="node v1.0.1" src="https://img.shields.io/badge/node%20version-1.0.1-57606a?style=flat-square"><details><summary>Update history</summary><ul><li><b>1.0.1</b> (2026-12-24): Tracks from Drag Paths, Box Plan Tracks and Load Tracks are scaled to the latent; the console says how many tracks move and how far.</li></ul></details><!--/zld-tags-->
+<!--zld-tags--><img alt="node v1.0.1" src="https://img.shields.io/badge/node%20version-1.0.1-57606a?style=flat-square"><details><summary>Update history</summary><ul><li><b>1.0.1</b> (2026-12-24): Tracks from Drag Paths, Box Plan Tracks and Load Tracks are scaled to the latent; the console says how many tracks move and how far.</li></ul></details><!--/zld-tags-->
 
 `ZLD/model_patches`. Loads the adapter, encodes the tracks as a video of coloured dots, and adds them to the model as extra clean rows. In five blocks, picture tokens under a track are pulled toward the first-frame token the track came from. Only the sound reads the motion's speed and direction changes. <!--zld-tags-->Added in pack 1.5.0.<!--/zld-tags-->
 
@@ -4209,7 +4913,7 @@ Tested on tiny random models, not yet on real checkpoints.
 
 ### Workspace Loop
 
-<!--zld-tags--><img alt="NEW" src="https://img.shields.io/badge/NEW-2ea043?style=flat-square"> <img alt="node v1.0.0" src="https://img.shields.io/badge/node%20version-1.0.0-57606a?style=flat-square"><!--/zld-tags-->
+<!--zld-tags--><img alt="node v1.0.0" src="https://img.shields.io/badge/node%20version-1.0.0-57606a?style=flat-square"><!--/zld-tags-->
 
 `ZLD/model_patches`. [A Place to Think](https://arxiv.org/abs/2612.32314) finds that a video model works out *what will happen* in a band of middle blocks during the first steps. This node runs that band several times in a row, while the first and last frames are reset before each extra pass. It differs from [Loop Blocks](#loop-blocks-hidden-state-refinement), which repeats every block on its own. <!--zld-tags-->Added in pack 1.5.0.<!--/zld-tags-->
 
@@ -4229,6 +4933,599 @@ Tested on tiny random models, not yet on real checkpoints.
 | reset_end_frames | on / off (on) | Set the first and last latent frame back to their state at the start of the band before each extra pass, as in the paper; only the frames between carry the thought on. No effect on images. | — |
 | blocks | text (auto), optional | auto uses band_start / band_end. Or give a range such as 9-14. | — |
 | **outputs** | MODEL | The patched model. | — |
+
+---------------------
+
+### Anchor Frame Bridge
+
+`ZLD/conditioning`. Clips made from a first and a last frame often lose the subject somewhere in between. [Anchor Frame Bridge](https://arxiv.org/abs/2612.38254) (ICLR 2026) fixes this without training: run the clip backwards, find where the forward clip is least steady, and pin a good frame from the backwards run at that spot.
+
+1. Make a draft with the frames swapped (last frame first) and a prompt that tells the action in reverse. Stopping at step 15 of 50 is enough.
+2. **Anchor Frame Pick** finds the weak spot and picks the picture that can hold it.
+3. **Anchor Frame Conditioning** pins it in the final run, together with your first and last frame.
+
+**With only one given frame** there is no second end to run backwards from, so the paper's trick has nothing to borrow. The modes `first frame only` and `last frame only` do something simpler, which is not in the paper: take the last steady frame of a draft before it breaks, pull its colours back to the given picture, and pin that. Drift is then limited to the stretch after the anchor.
+
+The paper measures steadiness with LPIPS, which ComfyUI doesn't ship. Here it is edges and local contrast at four scales, or CLIP vision features if connected. Tested on tiny random models, not yet on real checkpoints.
+
+<img src="docs/diagrams/anchor-frame-bridge.svg" alt="Anchor Frame Bridge wiring diagram" width="100%">
+
+**Example workflow:** [anchor-frame-bridge.json](https://github.com/Z-L-D/comfyui-zld/blob/main/example_workflows/anchor-frame-bridge.json)
+
+---------------------
+
+#### Anchor Frame Pick
+
+<!--zld-tags--><img alt="node v1.0.0" src="https://img.shields.io/badge/node%20version-1.0.0-57606a?style=flat-square"><!--/zld-tags-->
+
+Finds the least steady place of a draft and gives the picture and frame number to pin. <!--zld-tags-->Added in pack 1.6.0.<!--/zld-tags-->
+
+**Example workflow:** [anchor-frame-bridge.json](https://github.com/Z-L-D/comfyui-zld/blob/main/example_workflows/anchor-frame-bridge.json)
+
+| Parameter | Range (default) | What it controls | Raising / lowering, on / off |
+|---|---|---|---|
+| draft | IMAGE | A quick draft of the clip, in the order it was made. For 'first and last frame' and 'last frame only', make it backwards: last frame as the start, first frame (if any) as the end, prompt told in reverse. It may stop at about a third of the steps; decode the sampler's denoised_output. | — |
+| mode | first and last frame (paper) / first frame only / last frame only (first and last frame (paper)) | Which frames you were given. With both ends the anchor is borrowed from the backwards draft, where it is still close to its start (the paper). With one end it is the last steady frame before the draft breaks, with its colours pulled back to the given frame. | — |
+| anchors | 1–5 (1) | Paper: 1 for clips of about 5 seconds, 2 or 3 for 10 seconds. | More ties the motion down. |
+| clip_vision | CLIP_VISION, optional | Judge frames by CLIP vision features instead of edges and contrast. Closer to the paper's LPIPS measure of what people notice. | — |
+| margin | 0.01–0.45 (0.1) | Share of the clip at each end where no break is looked for. Not in the paper. | — |
+| match_colors | on / off (on) | One given frame only: pull the anchor's brightness and colours back to it. | — |
+| final_length | 0–100000 (0) | Length of the final clip if it differs from the draft. | 0 = the same. |
+| **outputs** | anchors, frames, first_frame_number, plot | The chosen pictures, their frame numbers for Anchor Frame Conditioning, the first number on its own, and a plot of where the draft is unsteady. | — |
+
+---------------------
+
+#### Anchor Frame Conditioning
+
+<!--zld-tags--><img alt="node v1.0.0" src="https://img.shields.io/badge/node%20version-1.0.0-57606a?style=flat-square"><!--/zld-tags-->
+
+Pins any pictures at any frames, not just anchors. It uses each model's own method: the concat image and mask on Wan image-to-video, native guides on MiniMax H3 and LTX-2. On Wan, frames in the middle snap to the start of a latent frame (every 4th picture). <!--zld-tags-->Added in pack 1.6.0.<!--/zld-tags-->
+
+**Example workflow:** [anchor-frame-bridge.json](https://github.com/Z-L-D/comfyui-zld/blob/main/example_workflows/anchor-frame-bridge.json)
+
+| Parameter | Range (default) | What it controls | Raising / lowering, on / off |
+|---|---|---|---|
+| positive | CONDITIONING | Positive prompt. | — |
+| negative | CONDITIONING | Negative prompt. | — |
+| vae | VAE | The video VAE of the model. | — |
+| latent | LATENT | The empty video latent. Wan image-to-video and first-last-frame models, MiniMax H3 and LTX-2 are told apart by it. | — |
+| frames | text (empty) | Frame number of each anchor picture, e.g. 41 or 28, 56. From Anchor Frame Pick. Negative numbers count from the end. | — |
+| anchors | IMAGE, optional | The pictures to pin. | — |
+| start_image | IMAGE, optional | First frame, if the clip has one. | — |
+| end_image | IMAGE, optional | Last frame, if the clip has one. | — |
+| strength | 0–1 (1) | LTX only: how firmly the pictures are held. | — |
+| **outputs** | positive, negative, latent, report | Conditioning and latent for the sampler, and which frames were pinned. | — |
+
+---------------------
+
+### Box Joint (Door, Lid, Drawer)
+
+<!--zld-tags--><img alt="ZLD original" src="https://img.shields.io/badge/ZLD-original-7b3fe4?style=flat-square"> <img alt="node v1.0.0" src="https://img.shields.io/badge/node%20version-1.0.0-57606a?style=flat-square"><!--/zld-tags-->
+
+`ZLD/conditioning`. Opens and closes doors, lids, flaps and drawers in a [box world](#box-worlds-jit-world). Name the box, choose where it hinges or which way it slides, and say when. Handles and anything else listed in `attached` move with it. A door in a wall that moves keeps swinging on its hinge. <!--zld-tags-->Added in pack 1.6.0.<!--/zld-tags-->
+
+The motion is written into the plan as ordinary keys, so every node that reads a plan sees it. The joint description (hinge or slide, axis, pivot, range) follows [RISE](https://arxiv.org/abs/2612.38588), which recovers such joints from generated rooms with trained models; those are not part of this node.
+
+<img src="docs/diagrams/box-world-sun.svg" alt="Box Joint (Door, Lid, Drawer) wiring diagram" width="100%">
+
+**Example workflow:** [box-world-sun.json](https://github.com/Z-L-D/comfyui-zld/blob/main/example_workflows/box-world-sun.json)
+
+| Parameter | Range (default) | What it controls | Raising / lowering, on / off |
+|---|---|---|---|
+| plan | BOX_PLAN | From Box World Planner. Chain several Box Joint nodes for several doors. | — |
+| box | text (door) | Id of the box that moves, in its closed position. | — |
+| joint | door, hinge on its left / door, hinge on its right / lid, hinge at the back / oven door, hinge at the bottom / flap, hinge at the top / drawer, slides to the front / slides to the back / sliding door, to the left / sliding door, to the right / slides up / slides down (door, hinge on its left) | Where it hinges or which way it slides. Left, right and front are seen from the box's front (-y side, the side facing the planner's default camera). | — |
+| angle | -180–180 (90) | Hinges: how far it opens, in degrees. | Positive opens toward the front or upward, negative the other way. |
+| distance | -20–20 (0.4) | Slides: how far it moves, in metres. | — |
+| start_frame | 0–100000 (0) | It starts to open here. | — |
+| end_frame | -1–100000 (-1) | It is fully open here. | -1 = last frame. |
+| close_start | -1–100000 (-1) | It starts to close again here. | -1 = it stays open. |
+| close_end | -1–100000 (-1) | It is closed again here. | -1 = last frame. |
+| attached | text (empty), optional | Ids of boxes that move with it, separated by commas: a handle, a sign, things lying in a drawer. | — |
+| **outputs** | plan, preview, joint_info | The plan with the motion in it, a small preview, and the joint as JSON (type, range, frames). | — |
+
+---------------------
+
+### Box World to WorldVerse Scene
+
+<!--zld-tags--><img alt="node v1.0.0" src="https://img.shields.io/badge/node%20version-1.0.0-57606a?style=flat-square"><!--/zld-tags-->
+
+`ZLD/utils`. Tencent's [WorldVerse](https://arxiv.org/abs/2612.39578) renders long camera moves through a persistent scene. It already runs in ComfyUI with [Comfyui-WorldVerse-T8](https://github.com/T8mars/Comfyui-WorldVerse-T8), so this pack doesn't repeat it. This node writes a planned box world, its camera path and your first frame as the scene folder that pack loads. Pictures from [Box World Surface Memory](#box-world-surface-memory) can replace the plain box colours. <!--zld-tags-->Added in pack 1.6.0.<!--/zld-tags-->
+
+<img src="docs/diagrams/box-world-worldverse.svg" alt="Box World to WorldVerse Scene wiring diagram" width="100%">
+
+**Example workflow:** [box-world-worldverse.json](https://github.com/Z-L-D/comfyui-zld/blob/main/example_workflows/box-world-worldverse.json)
+
+| Parameter | Range (default) | What it controls | Raising / lowering, on / off |
+|---|---|---|---|
+| plan | BOX_PLAN | The box world and its camera path. The first camera must be the view of first_frame. | — |
+| first_frame | IMAGE | A picture of the scene from the plan's first camera, at the plan's size. | — |
+| prompt | text (empty) | The scene description, saved with the scene. | — |
+| name | text (box_world) | Folder name under output/worldverse_scenes. A number is added if it exists. | — |
+| guide | on / off (on) | Also write the boxes as the 3D guide (colour, depth, opacity). | Off = cameras and pictures only. |
+| colors | IMAGE, optional | Real colours for the guide, one picture per plan frame: the canvas of Box World Surface Memory. | Without it the guide shows the plain box colours, which WorldVerse was not trained on. |
+| coverage | MASK, optional | Coverage that belongs to colors. Uncovered pixels are left out of the guide. | — |
+| keep_colors | on / off (off) | Mark covered pixels as must-keep. WorldVerse's own default is off: imperfect colours are then repaired instead of copied. | — |
+| references | IMAGE, optional | More pictures of the scene at the plan's size, taken from the plan's camera at reference_frames. | — |
+| reference_frames | text (empty), optional | Plan frame of each reference picture, e.g. 40, 80. | — |
+| scale | 0.001–10000 (5) | Camera positions are divided by this. | 5 = WorldVerse's value for scenes in metres. |
+| **outputs** | scene_folder | Path of the scene folder. | — |
+
+---------------------
+
+### Pose Rank Positions
+
+<!--zld-tags--><img alt="node v1.0.0" src="https://img.shields.io/badge/node%20version-1.0.0-57606a?style=flat-square"><!--/zld-tags-->
+
+`ZLD/model_patches`. An experiment. Video models place frames in time only, so a camera that returns to a spot after ten seconds is far away from its first visit. [WorldVerse](https://arxiv.org/abs/2612.39578) trains a model whose frame positions follow the camera's place instead. This node tries a small share of that on ordinary Wan and MiniMax H3 models: frames that stand in the same place get closer positions in the early steps. <!--zld-tags-->Added in pack 1.6.0.<!--/zld-tags-->
+
+A full swap would take the model's sense of time away, so keep `blend` low. Tested on tiny random models, not yet on real checkpoints.
+
+<img src="docs/diagrams/pose-rank-positions.svg" alt="Pose Rank Positions wiring diagram" width="100%">
+
+**Example workflow:** [pose-rank-positions.json](https://github.com/Z-L-D/comfyui-zld/blob/main/example_workflows/pose-rank-positions.json)
+
+| Parameter | Range (default) | What it controls | Raising / lowering, on / off |
+|---|---|---|---|
+| model | MODEL | Wan family or MiniMax H3. | — |
+| blend | 0–1 (0.2) | How far each frame's position in time is replaced by where its camera stands. | 0 = off. 1 = the paper's trained setting, which an untrained model is not ready for. |
+| start_percent | 0–1 (0) | Where in the run it begins. | 0 = from the first step. |
+| end_percent | 0–1 (0.4) | Only the early steps, where the layout is decided. | — |
+| plan | BOX_PLAN, optional | Camera path from Box World Planner. | — |
+| path | SURFSHOT_PATH, optional | Or a camera path from SurfShot Camera Path. Needs frames. | — |
+| da3_geometry | DA3_GEOMETRY, optional | Or measured cameras of a reference video (Depth Anything 3 multi-view, GenMap). | — |
+| frames | 2–100000 (81) | Length of the clip in pictures, for path. | — |
+| tolerance | 0–1 (1e-05) | Poses closer than this count as the same (positions are scaled so that the farthest is 1). | Paper: 0.00001. Try 0.02 with measured cameras, which never return to the exact spot. |
+| **outputs** | MODEL | The patched model. | — |
+
+---------------------
+
+### MAGI-2
+
+`ZLD/sampling/samplers`, `ZLD/sampling`, `ZLD/conditioning`. [MAGI-2](https://github.com/SandAI-org/MAGI-2) (SandAI) makes video with sound. ComfyUI has no loader of its own for it yet; [alisson-anjos/MAGI-2-ComfyUI](https://github.com/alisson-anjos/MAGI-2-ComfyUI) runs it with its own model type. These nodes connect this pack to that one.
+
+* **Samplers and noise:** most of this pack's samplers work through MAGI-2 Sampler Bridge, among them Fast-Driver, Structured Noise Driver, SA-RF and RF-Solver, LookAhead, Secant Teleport, CAT-Flow, NR-SMC, Memory Anchor Canvas and the velocity variation pair.
+* **Box worlds:** a planned shot goes in as a reference video.
+* **Not possible:** guiders and samplers that need a negative prompt, because MAGI-2 runs without classifier-free guidance; and model patches such as caches and sparse attention, because its model isn't a ComfyUI MODEL. That pack has its own speed options.
+
+**Licence:** the MAGI Model Community License doesn't allow commercial use of the model or of what it makes without a written agreement with SandAI.
+
+The bridge is tested against a stand-in with the same interface, not on the real model.
+
+<img src="docs/diagrams/magi-2.svg" alt="MAGI-2 wiring diagram" width="100%">
+
+**Example workflow:** [magi-2.json](https://github.com/Z-L-D/comfyui-zld/blob/main/example_workflows/magi-2.json)
+
+---------------------
+
+#### MAGI-2 Sampler Bridge
+
+<!--zld-tags--><img alt="ZLD original" src="https://img.shields.io/badge/ZLD-original-7b3fe4?style=flat-square"> <img alt="node v1.0.0" src="https://img.shields.io/badge/node%20version-1.0.0-57606a?style=flat-square"><!--/zld-tags-->
+
+Tells a sampler which part of MAGI-2's latent is picture and which is sound, and hands the result back in MAGI-2's own layout. Always the last node before the MAGI-2 sampler's `sampler` input. <!--zld-tags-->Added in pack 1.6.0.<!--/zld-tags-->
+
+**Example workflow:** [magi-2.json](https://github.com/Z-L-D/comfyui-zld/blob/main/example_workflows/magi-2.json)
+
+| Parameter | Range (default) | What it controls | Raising / lowering, on / off |
+|---|---|---|---|
+| sampler | SAMPLER | Any sampler: ComfyUI's own (KSamplerSelect) or one from this pack. Put this node last, right before the MAGI-2 sampler node's sampler input. | — |
+| noise | NOISE, optional | Optional noise node for the picture part, for example Structured Noise Driver or a noise bank. Sound keeps the MAGI-2 node's own noise. It replaces that node's seed for the picture. | — |
+| **outputs** | SAMPLER | For the MAGI-2 sampler node. | — |
+
+---------------------
+
+#### MAGI-2 Sigmas
+
+<!--zld-tags--><img alt="ZLD original" src="https://img.shields.io/badge/ZLD-original-7b3fe4?style=flat-square"> <img alt="node v1.0.0" src="https://img.shields.io/badge/node%20version-1.0.0-57606a?style=flat-square"><!--/zld-tags-->
+
+The official schedule: 16 steps with a shift of 7. <!--zld-tags-->Added in pack 1.6.0.<!--/zld-tags-->
+
+**Example workflow:** [magi-2.json](https://github.com/Z-L-D/comfyui-zld/blob/main/example_workflows/magi-2.json)
+
+| Parameter | Range (default) | What it controls | Raising / lowering, on / off |
+|---|---|---|---|
+| steps | 1–200 (16) | MAGI-2 was released for 16. | — |
+| shift | 0.1–50 (7) | Picture shift. | Official: 7. Higher spends more steps on layout and motion, lower on detail. Set the same video_shift on the MAGI-2 sampler node, which derives the sound schedule from it. |
+| **outputs** | SIGMAS | The schedule. | — |
+
+---------------------
+
+#### MAGI-2 Reference Video
+
+<!--zld-tags--><img alt="ZLD original" src="https://img.shields.io/badge/ZLD-original-7b3fe4?style=flat-square"> <img alt="node v1.0.0" src="https://img.shields.io/badge/node%20version-1.0.0-57606a?style=flat-square"><!--/zld-tags-->
+
+Brings frames to the rate, size and length at which MAGI-2 reads references, and turns the `<Video 1>` names of a MiniMax H3 prompt into MAGI-2's `ref_1`. <!--zld-tags-->Added in pack 1.6.0.<!--/zld-tags-->
+
+**Example workflow:** [magi-2.json](https://github.com/Z-L-D/comfyui-zld/blob/main/example_workflows/magi-2.json)
+
+| Parameter | Range (default) | What it controls | Raising / lowering, on / off |
+|---|---|---|---|
+| images | IMAGE | Frames to use as a reference: a box-world guide, a depth video, a draft from another model. | — |
+| fps | 1–240 (24) | Frame rate of these frames. The planner uses 24. | — |
+| reference_number | 1–70 (1) | This video's place in your list of MAGI-2 references. The prompt calls it ref_N. | — |
+| prompt | STRING, optional | A prompt written for MiniMax H3, for example light_prompt from Box World Guide Render. <Video N> and <Picture N> become MAGI-2's ref_N names. | — |
+| picture_number | 0–70 (0) | Place of the reference picture in the same list, for <Picture N> in the prompt. | 0 = none. |
+| **outputs** | video, frames, prompt, width, height, seconds, report | The reference as a video and as frames, the rewritten prompt, the closest MAGI-2 output size and length, and a summary. | — |
+
+---------------------
+
+### Gaussian splat tools
+
+`ZLD/utils`. Turn a few pictures with depth into splats, improve them without a training run, and render them along any camera move. They work with ComfyUI's own splat nodes (load, transform, merge, save), so a scene can come from anywhere. Everything is solved directly on the processor or GPU in seconds to minutes.
+
+1. **Geometry Fence** removes unreliable depth pixels.
+2. **Geometry to Splat** lays flat splats on the surfaces.
+3. **Splat Color Solve** finds the colours that reproduce the pictures best.
+4. **Splat Detail Layer** adds a second layer for what is still missing.
+5. **Splat Render** shows the result; **Splat Photo Detail** puts real photo detail back in.
+
+On a synthetic test room the colour solve raised the match with the input pictures from 13.0 to 19.7 dB and the detail layer from 19.3 to 21.9 dB. A picture that wasn't used went from 16.0 to 20.5 dB with both.
+
+These are the training-free parts of several papers, named with each node. The papers' trained networks for depth and shape are not included; use Depth Anything 3 or [GenMap Geometry](#genmap-geometry-surfshot).
+
+<img src="docs/diagrams/splat-tools.svg" alt="Gaussian splat tools wiring diagram" width="100%">
+
+**Example workflow:** [splat-tools.json](https://github.com/Z-L-D/comfyui-zld/blob/main/example_workflows/splat-tools.json)
+
+---------------------
+
+#### Geometry Fence
+
+<!--zld-tags--><img alt="node v1.0.0" src="https://img.shields.io/badge/node%20version-1.0.0-57606a?style=flat-square"><!--/zld-tags-->
+
+After [SelfFence](https://arxiv.org/abs/2612.38340). Depth maps are least reliable where a surface is seen from the side and at the edges of objects. The limits are measured on each picture (median plus two standard deviations), not fixed. <!--zld-tags-->Added in pack 1.6.0.<!--/zld-tags-->
+
+**Example workflow:** [splat-tools.json](https://github.com/Z-L-D/comfyui-zld/blob/main/example_workflows/splat-tools.json)
+
+| Parameter | Range (default) | What it controls | Raising / lowering, on / off |
+|---|---|---|---|
+| da3_geometry | DA3_GEOMETRY | Depth from Depth Anything 3 or GenMap. | — |
+| deviations | 0–10 (2) | How far above a picture's typical angle a pixel may lie, in standard deviations. | Paper: 2. Lower removes more. |
+| fallback_angle | 10–90 (80) | Used when the measured limit is above 90 degrees and means nothing. | Paper: 80. |
+| normals | IMAGE, optional | Normal maps of the same pictures from a normal model, camera space, as usual colours. Pixels where they disagree with the depth are dropped. | Without them a smoothed surface is the second opinion. |
+| normal_test | on / off (on) | Also run the second test, normals against depth. | — |
+| images | IMAGE, optional | The pictures, if their size differs from the depth. | — |
+| **outputs** | da3_geometry, keep, report | The cleaned geometry, the pixels that were kept, and how many went. | — |
+
+---------------------
+
+#### Geometry to Splat
+
+<!--zld-tags--><img alt="ZLD original" src="https://img.shields.io/badge/ZLD-original-7b3fe4?style=flat-square"> <img alt="node v1.0.0" src="https://img.shields.io/badge/node%20version-1.0.0-57606a?style=flat-square"><!--/zld-tags-->
+
+One flat splat per few pixels, facing the way the surface does. Splats from different views that land on the same spot are merged. <!--zld-tags-->Added in pack 1.6.0.<!--/zld-tags-->
+
+**Example workflow:** [splat-tools.json](https://github.com/Z-L-D/comfyui-zld/blob/main/example_workflows/splat-tools.json)
+
+| Parameter | Range (default) | What it controls | Raising / lowering, on / off |
+|---|---|---|---|
+| images | IMAGE | The pictures or frames. | — |
+| da3_geometry | DA3_GEOMETRY | Depth and cameras of the same pictures: Depth Anything 3 in multi-view mode, or GenMap. Pass it through Geometry Fence first. | — |
+| stride | 1–32 (2) | One splat for every stride x stride pixels. | 1 = finest and heaviest. |
+| merge | 0–10 (1) | Where pictures overlap, keep one splat per small cube, the finest. Size of the cube in splat widths. | 0 = keep all. |
+| mask | MASK, optional | Only build splats where this is white (one mask per picture, or one for all). | — |
+| size | 0.1–5 (1) | Size of the splats. | Larger closes gaps, smaller is sharper. |
+| mono_fov | 10–150 (60) | Horizontal field of view if the geometry has no cameras. | — |
+| **outputs** | splat, report | The splats, and a summary. | — |
+
+---------------------
+
+#### Splat Color Solve
+
+<!--zld-tags--><img alt="node v1.0.0" src="https://img.shields.io/badge/node%20version-1.0.0-57606a?style=flat-square"><!--/zld-tags-->
+
+The solver from [VCSplat](https://arxiv.org/abs/2612.38456): with shapes fixed, the best colours are a plain least-squares problem. It can also solve view-dependent colour, and several phases of a moving scene in one go. <!--zld-tags-->Added in pack 1.6.0.<!--/zld-tags-->
+
+**Example workflow:** [splat-tools.json](https://github.com/Z-L-D/comfyui-zld/blob/main/example_workflows/splat-tools.json)
+
+| Parameter | Range (default) | What it controls | Raising / lowering, on / off |
+|---|---|---|---|
+| splat | SPLAT | Splats in the space of the geometry's cameras. | — |
+| images | IMAGE | The pictures or frames. | — |
+| da3_geometry | DA3_GEOMETRY | Cameras of the pictures. | — |
+| keep_old_colors | 0.0001–100 (0.1) | Pull toward the colours the splats have now. | Paper: 0.1. Higher is safer with few pictures, lower follows the pictures more closely. |
+| view_dependence | 0–3 (0) | 0 = one colour per splat, what most viewers and ComfyUI's Render Splat show. | 1 to 3 = colours that change with the viewing angle (paper: 3); shown by Splat Render and by viewers with spherical harmonics. Needs many pictures. |
+| steps | 1–500 (16) | Solver steps. | Paper: 16. |
+| mask | MASK, optional | Only learn from white areas, e.g. without moving people. | — |
+| phases | 1–256 (1) | More than 1: the pictures are split into this many equal parts in time and each gets its own colours on the same splats, for changing light. The output is then a batch of splats, one per part. | — |
+| blend | as in 3DGS / linear light (Render Splat) (as in 3DGS) | How the viewer mixes splats. as in 3DGS: Splat Render and most viewers. linear light: ComfyUI's own Render Splat; works with view_dependence 0. | — |
+| solve_size | 64–4096 (640) | Longest side of the pictures while solving. | Larger is sharper and needs more memory. |
+| mono_fov | 10–150 (60) | Horizontal field of view if the geometry has no cameras. | — |
+| **outputs** | splat, report | The splats with new colours, and the error before and after. | — |
+
+---------------------
+
+#### Splat Detail Layer
+
+<!--zld-tags--><img alt="node v1.0.0" src="https://img.shields.io/badge/node%20version-1.0.0-57606a?style=flat-square"><!--/zld-tags-->
+
+After [Painter's GS](https://arxiv.org/abs/2612.37777). Splats in front hide splats behind them, so small fixes get lost. This layer is drawn on its own and added to the picture, and may also darken it. The paper trains the layer; here it is solved. <!--zld-tags-->Added in pack 1.6.0.<!--/zld-tags-->
+
+**Example workflow:** [splat-tools.json](https://github.com/Z-L-D/comfyui-zld/blob/main/example_workflows/splat-tools.json)
+
+| Parameter | Range (default) | What it controls | Raising / lowering, on / off |
+|---|---|---|---|
+| splat | SPLAT | The base splats, best after Splat Color Solve. | — |
+| images | IMAGE | The pictures or frames. | — |
+| da3_geometry | DA3_GEOMETRY | Cameras of the pictures. | — |
+| count | 100–2000000 (40000) | Splats in the detail layer. | — |
+| edges | 0–50 (0) | Prefer edges in the pictures and use finer splats there (idea from SPAR-GS, which uses 7 with object outlines). | 0 = place by error alone (Painter's GS). |
+| children | 1–16 (4) | Detail splats that share the place of one base splat. | — |
+| view_dependence | 0–3 (1) | Lets highlights and reflections move with the camera. Use 0 with few pictures. | — |
+| restraint | 0.0001–100 (0.1) | Higher keeps the correction small and safer from new angles. | — |
+| mask | MASK, optional | Pixels to use, from Geometry Fence. | — |
+| solve_size | 64–4096 (960) | Longest side of the pictures while solving. The layer can't be finer than this. | — |
+| mono_fov | 10–150 (60) | Horizontal field of view if the geometry has no cameras. | — |
+| **outputs** | detail_layer, report | The extra layer for Splat Render, and the error before and after. | — |
+
+---------------------
+
+#### Splat Render
+
+<!--zld-tags--><img alt="ZLD original" src="https://img.shields.io/badge/ZLD-original-7b3fe4?style=flat-square"> <img alt="node v1.0.0" src="https://img.shields.io/badge/node%20version-1.0.0-57606a?style=flat-square"><!--/zld-tags-->
+
+Renders from the cameras of a geometry, or along a SurfShot path. Reads view-dependent colour, the detail layer and a batch of phases. <!--zld-tags-->Added in pack 1.6.0.<!--/zld-tags-->
+
+**Example workflow:** [splat-tools.json](https://github.com/Z-L-D/comfyui-zld/blob/main/example_workflows/splat-tools.json)
+
+| Parameter | Range (default) | What it controls | Raising / lowering, on / off |
+|---|---|---|---|
+| splat | SPLAT | The splats to draw. | — |
+| da3_geometry | DA3_GEOMETRY | Cameras the splats were made with. | — |
+| width | 16–8192 (832) | Width in pixels. | — |
+| height | 16–8192 (480) | Height in pixels. | — |
+| background | 0–1 (0) | Grey level where there are no splats. | — |
+| detail_layer | SPLAT_LAYER, optional | From Splat Detail Layer. | — |
+| path | SURFSHOT_PATH, optional | A new camera move starting at the first camera: SurfShot Camera Path or Box World Planner. | Without it the pictures' own cameras are used. |
+| frames | 1–100000 (81) | Length of the new move. Not used without a path. | — |
+| mono_fov | 10–150 (60) | Horizontal field of view if the geometry has no cameras. | — |
+| **outputs** | images, coverage, depth, views | The pictures, where splats cover them, the depth, and the views for Splat Photo Detail. | — |
+
+---------------------
+
+#### Splat Photo Detail
+
+<!--zld-tags--><img alt="node v1.0.0" src="https://img.shields.io/badge/node%20version-1.0.0-57606a?style=flat-square"><!--/zld-tags-->
+
+After the last step of [GoForward](https://arxiv.org/abs/2612.38685). The nearest photos are moved into the new view and mixed in where their depth and colour agree with the splats. <!--zld-tags-->Added in pack 1.6.0.<!--/zld-tags-->
+
+**Example workflow:** [splat-tools.json](https://github.com/Z-L-D/comfyui-zld/blob/main/example_workflows/splat-tools.json)
+
+| Parameter | Range (default) | What it controls | Raising / lowering, on / off |
+|---|---|---|---|
+| views | SPLAT_VIEWS | From Splat Render. | — |
+| photos | IMAGE | The pictures the splats were made from, at full size. | — |
+| da3_geometry | DA3_GEOMETRY | Cameras of the photos. | — |
+| nearest | 1–8 (2) | Photos used per view, closest first. Two are needed to notice that something moved. | — |
+| color_tolerance | 0–1 (0.1) | How much the photos may differ on a spot and still count as showing the same still thing. Not given in the paper. | — |
+| depth_tolerance | 0–1 (0.05) | How far apart the surfaces may be, as a share of the distance. | Paper: 5% plus one metre, for streets. |
+| strength | 0–1 (1) | How much of the photo detail is mixed in. | 0 = none. |
+| use_single_photo | on / off (off) | Also use spots only one photo saw. Sharper, but nothing checks for movement. | — |
+| mono_fov | 10–150 (60) | Horizontal field of view if the geometry has no cameras. | — |
+| **outputs** | images, from_photos | The pictures with photo detail, and how much came from the photos. | — |
+
+---------------------
+
+### Pick Anchor Views
+
+<!--zld-tags--><img alt="node v1.0.0" src="https://img.shields.io/badge/node%20version-1.0.0-57606a?style=flat-square"><!--/zld-tags-->
+
+`ZLD/utils`. Picks the few pictures that together show a place best, after [ZPressor++](https://arxiv.org/abs/2612.38455). It starts with the most typical view and then keeps adding the one least like those it already has. With `count` 0 it also decides how many are worth keeping. Use it to cut a long clip down to reference pictures, or to feed fewer views to a slow multi-view model. <!--zld-tags-->Added in pack 1.6.0.<!--/zld-tags-->
+
+<img src="docs/diagrams/pick-anchor-views.svg" alt="Pick Anchor Views wiring diagram" width="100%">
+
+**Example workflow:** [pick-anchor-views.json](https://github.com/Z-L-D/comfyui-zld/blob/main/example_workflows/pick-anchor-views.json)
+
+| Parameter | Range (default) | What it controls | Raising / lowering, on / off |
+|---|---|---|---|
+| images | IMAGE | Many views or video frames of one place. | — |
+| count | 0–1000 (0) | How many to keep. | 0 = decide by how different the views are. |
+| max_count | 1–1000 (10) | Upper limit when count is 0. | Paper: 10. |
+| clip_vision | CLIP_VISION, optional | Compare what the views show by CLIP vision features, closer to the paper. | Without it, by coarse colour and edges. |
+| richness | 0–20 (0) | Views kept per effective view when count is 0. | 0 = the paper's value: 2.5 with CLIP vision, 4 without. |
+| **outputs** | images, indices, count, report | The kept views, their numbers, how many there are, and which views each one stands for. | — |
+
+---------------------
+
+### Drift Report and Drift Correct
+
+`ZLD/utils`. Videos made clip by clip slowly change: colours slide, blacks get crushed, texture sharpens or blurs. These nodes measure that, stop the run before a bad clip becomes the start of the next one, and take the step out of a join. The idea comes from [ComfyUI-VideoFlow-Guard](https://github.com/kageya982955/ComfyUI-VideoFlow-Guard).
+
+They compare the frames that two clips share, so a pan into a dark corner isn't mistaken for drift. They also fit a line over all clips, because a small slide in every clip passes each single check. The limits are starting points, not published values.
+
+<img src="docs/diagrams/drift-guard.svg" alt="Drift Report and Drift Correct wiring diagram" width="100%">
+
+**Example workflow:** [drift-guard.json](https://github.com/Z-L-D/comfyui-zld/blob/main/example_workflows/drift-guard.json)
+
+---------------------
+
+#### Drift Report
+
+<!--zld-tags--><img alt="NEW" src="https://img.shields.io/badge/NEW-2ea043?style=flat-square"> <img alt="node v1.0.0" src="https://img.shields.io/badge/node%20version-1.0.0-57606a?style=flat-square"><!--/zld-tags-->
+
+Give it the joined video with `clip_frames`, or one new clip with the clip before it in `previous`. <!--zld-tags-->Added in pack 1.7.0.<!--/zld-tags-->
+
+**Example workflow:** [drift-guard.json](https://github.com/Z-L-D/comfyui-zld/blob/main/example_workflows/drift-guard.json)
+
+| Parameter | Range (default) | What it controls | Raising / lowering, on / off |
+|---|---|---|---|
+| images | IMAGE | The joined video, or one new clip with the clip before it in previous. | — |
+| clip_frames | 0–100000 (0) | Frames per clip, to find the joins. | 0 = one clip. |
+| overlap | 0–1000 (0) | How many frames at the start of a clip repeat the end of the clip before. Repeated frames show the same thing, so any difference is drift; without them the two sides of the join are compared. | — |
+| limit | 0.1–100 (3) | Colour or brightness change (CIE Lab units) at a join that counts as drift. Around 2 is just visible side by side. | Lower = stricter. |
+| texture_limit | 1–1000 (25) | Change of fine texture at a join, in percent, that counts as drift (sharpening or blurring). | — |
+| slope_limit | 0.05–100 (1) | Slow slide per clip over the whole video that counts as drift, in Lab units. Catches small steps that add up. | — |
+| stop | on / off (off) | When drift is found, stop everything that hangs on the images output, so the next clip isn't built on a bad one. | — |
+| previous | IMAGE, optional | The clip before, when images holds only the new clip. | — |
+| mask | MASK, optional | Measure only here, e.g. on the background or a face. | — |
+| ignore | text (empty), optional | Frames to leave out, e.g. 120-140 for a planned light change. | — |
+| **outputs** | images, graph, report, measurements, drift | The images unchanged, a graph over time, the findings in words, the measurements as JSON, and whether drift was found. | — |
+
+---------------------
+
+#### Drift Correct
+
+<!--zld-tags--><img alt="NEW" src="https://img.shields.io/badge/NEW-2ea043?style=flat-square"> <img alt="node v1.0.0" src="https://img.shields.io/badge/node%20version-1.0.0-57606a?style=flat-square"><!--/zld-tags-->
+
+Uses one fixed curve for a clip, never a new match per frame, so it can't flicker. If the clip also has to meet footage at its end, it slides from one curve to the other. <!--zld-tags-->Added in pack 1.7.0.<!--/zld-tags-->
+
+**Example workflow:** [drift-guard.json](https://github.com/Z-L-D/comfyui-zld/blob/main/example_workflows/drift-guard.json)
+
+| Parameter | Range (default) | What it controls | Raising / lowering, on / off |
+|---|---|---|---|
+| images | IMAGE | The clip to correct. | — |
+| overlap | 0–1000 (1) | How many frames it shares with the end of previous (and the start of following). | 0 = they only touch. |
+| strength | 0–1 (1) | 1 = meet the other clip fully, 0 = off. | — |
+| max_change | 0–100 (10) | Most that any brightness or colour level may be moved, in Lab units. Keeps a wrong match from doing harm. | — |
+| let_go | 0–100000 (0) | Fade the correction out over this many frames. | 0 = keep it for the whole clip. Use it when the light is meant to change. |
+| previous | IMAGE, optional | The clip before; this clip's start is matched to its end. | — |
+| following | IMAGE, optional | Footage that comes after; this clip's end is matched to its start. | — |
+| mask | MASK, optional | Measure only here. The correction still covers the whole picture. | — |
+| **outputs** | images, report | The corrected clip, and what was changed. | — |
+
+---------------------
+
+### Seamless Latent Upscale (LTX-2)
+
+<!--zld-tags--><img alt="NEW" src="https://img.shields.io/badge/NEW-2ea043?style=flat-square"> <img alt="node v1.0.0" src="https://img.shields.io/badge/node%20version-1.0.0-57606a?style=flat-square"><!--/zld-tags-->
+
+`ZLD/latent`. Runs LTX-2's own latent upscaler so that a looping video still loops and a 360 degree video still closes, after [OmniEnv360](https://arxiv.org/abs/2612.44450). Wrapping alone would change the statistics inside the upscaler and shift the colours; here every normalisation layer keeps the values of the ordinary run. The result can't close better than the latent you put in. Tested on tiny random models, not yet on real checkpoints. <!--zld-tags-->Added in pack 1.7.0.<!--/zld-tags-->
+
+<img src="docs/diagrams/seamless-latent-upscale.svg" alt="Seamless Latent Upscale (LTX-2) wiring diagram" width="100%">
+
+**Example workflow:** [seamless-latent-upscale.json](https://github.com/Z-L-D/comfyui-zld/blob/main/example_workflows/seamless-latent-upscale.json)
+
+| Parameter | Range (default) | What it controls | Raising / lowering, on / off |
+|---|---|---|---|
+| samples | LATENT | An LTX-2.x video latent. A joint latent works too; only its video is enlarged. | — |
+| upscale_model | LATENT_UPSCALE_MODEL | LTX-2's spatial latent upscaler. | — |
+| vae | VAE | The LTX-2 video VAE. | — |
+| wrap_time | on / off (on) | The last frame leads into the first (a looping video). | — |
+| wrap_width | on / off (on) | The right edge continues at the left (a 360 degree panorama or a tiling texture). | — |
+| **outputs** | LATENT | The latent at twice the width and height. | — |
+
+---------------------
+
+### Align Depth Views (TerraAlign)
+
+<!--zld-tags--><img alt="NEW" src="https://img.shields.io/badge/NEW-2ea043?style=flat-square"> <img alt="node v1.0.0" src="https://img.shields.io/badge/node%20version-1.0.0-57606a?style=flat-square"><!--/zld-tags-->
+
+`ZLD/utils`. Depth maps of several views never agree exactly on where a wall is, so a scene built from them has double surfaces. This node bends each depth map gently until matching points meet in space, after [TerraWeld](https://arxiv.org/abs/2612.42213). The cameras stay as they are. Put it between Depth Anything 3 (multi-view mode) or [GenMap Geometry](#genmap-geometry-surfshot) and [Geometry to Splat](#geometry-to-splat). <!--zld-tags-->Added in pack 1.7.0.<!--/zld-tags-->
+
+The report gives the error before and after, measured on matches the fit has not seen. TerraWeld's other two parts, a network that predicts splats and one that repairs renders, are trained and not public, so they are not included. The matches come from optical flow or a built-in patch matcher instead of the paper's RoMa v2.
+
+<img src="docs/diagrams/align-depth-views.svg" alt="Align Depth Views (TerraAlign) wiring diagram" width="100%">
+
+**Example workflow:** [align-depth-views.json](https://github.com/Z-L-D/comfyui-zld/blob/main/example_workflows/align-depth-views.json)
+
+| Parameter | Range (default) | What it controls | Raising / lowering, on / off |
+|---|---|---|---|
+| da3_geometry | DA3_GEOMETRY | Depth and cameras of two or more overlapping views: Depth Anything 3 in multi-view mode, or GenMap Geometry. | — |
+| images | IMAGE | The same views. | — |
+| grid | 4–256 (64) | How fine the correction is: cells along the longer side. | Higher follows small errors, and noise too. |
+| steps | 10–5000 (300) | Fitting steps. | More = closer agreement; it levels off. |
+| strength | 0–1 (1) | How much of the correction is applied. | — |
+| neighbours | 1–32 (4) | How many other views each view is matched with. | More = steadier, slower. |
+| optical_flow | OPTICAL_FLOW, optional | ComfyUI's optical flow model (RAFT). Finds matches where plain patch matching fails. | Without it, a built-in patch matcher is used. |
+| seed | 0–4294967295 (0) | Which matches are held back to measure the result. | — |
+| **outputs** | da3_geometry, report | The aligned geometry, and the error before and after on matches that were held back. | — |
+
+---------------------
+
+### Object sound: one track per object
+
+`ZLD/conditioning`, `ZLD/sampling/guiders`, `ZLD/utils`. LTX-2 makes one sound track for the whole picture. After [OmniEnv360](https://arxiv.org/abs/2612.44450), these nodes give every object its own track in the same run, in time with what it does, and place it around the listener. The picture and the ordinary sound stay exactly as they were.
+
+1. Add one **Object Sound** for each source: a sentence, and a mask of where it is, for example from SAM 3 on a first version of the video with the same seed. Add one of kind *background* for everything else.
+2. **Object Sound Guider** replaces your guider.
+3. **Object Sound Mix** decodes the tracks into a stereo mix, a 4-channel ambisonic mix for 360 degree players, and dry tracks for your own mix.
+
+Only the sound half of the model runs again for each object, so a track costs much less than a full run. The paper finds the objects by itself from the prompt; here you give the masks, which also lets sounds follow moving objects. Tested on tiny random models, not yet on real checkpoints.
+
+<img src="docs/diagrams/object-sound.svg" alt="Object sound: one track per object wiring diagram" width="100%">
+
+**Example workflow:** [object-sound.json](https://github.com/Z-L-D/comfyui-zld/blob/main/example_workflows/object-sound.json)
+
+---------------------
+
+#### Object Sound
+
+<!--zld-tags--><img alt="NEW" src="https://img.shields.io/badge/NEW-2ea043?style=flat-square"> <img alt="node v1.0.0" src="https://img.shields.io/badge/node%20version-1.0.0-57606a?style=flat-square"><!--/zld-tags-->
+
+Describe only this object's sound in the sentence. <!--zld-tags-->Added in pack 1.7.0.<!--/zld-tags-->
+
+**Example workflow:** [object-sound.json](https://github.com/Z-L-D/comfyui-zld/blob/main/example_workflows/object-sound.json)
+
+| Parameter | Range (default) | What it controls | Raising / lowering, on / off |
+|---|---|---|---|
+| positive | CONDITIONING | One sentence with only this object's sound, e.g. 'a dog barking twice, close, dry'. Encode it like the main prompt, including LTXV Conditioning. | — |
+| name | text (dog) | For the report. | — |
+| kind | object / background (object) | object: hears what its mask covers and is placed there. background: hears what no object covers and comes from all around. | — |
+| level_db | -60–24 (0) | Loudness in the mix. | — |
+| yaw | -180–180 (0) | Direction when there is no mask: degrees to the right. | — |
+| pitch | -90–90 (0) | Direction when there is no mask: degrees up. | — |
+| mask | MASK, optional | Where the object is, one frame or a video, e.g. from SAM 3. | Without it the track hears the whole picture. |
+| objects | OBJECT_SOUNDS, optional | Other objects, to use several. | — |
+| **outputs** | objects | The objects so far. | — |
+
+---------------------
+
+#### Object Sound Guider
+
+<!--zld-tags--><img alt="NEW" src="https://img.shields.io/badge/NEW-2ea043?style=flat-square"> <img alt="node v1.0.0" src="https://img.shields.io/badge/node%20version-1.0.0-57606a?style=flat-square"><!--/zld-tags-->
+
+Works in two-stage workflows too: connect the first stage's result to `previous` in the second. <!--zld-tags-->Added in pack 1.7.0.<!--/zld-tags-->
+
+**Example workflow:** [object-sound.json](https://github.com/Z-L-D/comfyui-zld/blob/main/example_workflows/object-sound.json)
+
+| Parameter | Range (default) | What it controls | Raising / lowering, on / off |
+|---|---|---|---|
+| model | MODEL | An LTX-2.x audio-video model. | — |
+| positive | CONDITIONING | The prompt for the whole scene. | — |
+| objects | OBJECT_SOUNDS | From Object Sound. Each adds a sound track, not a full model call. | — |
+| video_cfg | 0–30 (3) | Guidance of the picture. | 1 for distilled models. |
+| audio_cfg | 0–30 (7) | Guidance of the ordinary sound track. | 1 for distilled models. |
+| object_cfg | 0–30 (7) | Guidance of the object tracks. | Higher = closer to the sentence, less room and nuance. 1 for distilled models. |
+| mask_bias | 0–4 (1) | How much more a track listens to the middle of a soft mask than to its edge. | 0 = the same everywhere above 0.1. |
+| negative | CONDITIONING, optional | Not needed when all three cfg values are 1. | — |
+| previous | LATENT, optional | Second stage: the latent that the first stage's sampler returned, so that every track continues from its own result. | — |
+| **outputs** | GUIDER | For SamplerCustomAdvanced. | — |
+
+---------------------
+
+#### Object Sound Mix
+
+<!--zld-tags--><img alt="NEW" src="https://img.shields.io/badge/NEW-2ea043?style=flat-square"> <img alt="node v1.0.0" src="https://img.shields.io/badge/node%20version-1.0.0-57606a?style=flat-square"><!--/zld-tags-->
+
+Reads the sampler's output directly. The first two parts of that latent are the ordinary video and sound; LTXV Separate AV Latent still works on it. <!--zld-tags-->Added in pack 1.7.0.<!--/zld-tags-->
+
+**Example workflow:** [object-sound.json](https://github.com/Z-L-D/comfyui-zld/blob/main/example_workflows/object-sound.json)
+
+| Parameter | Range (default) | What it controls | Raising / lowering, on / off |
+|---|---|---|---|
+| samples | LATENT | The output of the sampler that used Object Sound Guider. | — |
+| audio_vae | VAE | The LTX-2 audio VAE. | — |
+| objects | OBJECT_SOUNDS | The same objects as in the guider. | — |
+| view | 360 panorama / flat picture (flat picture) | How a place in the mask becomes a direction. | 360 panorama: the picture wraps around the listener. flat picture: it is a window in front. |
+| field_of_view | 10–170 (90) | flat picture: how many degrees the width covers. Wider = sounds spread further left and right. | — |
+| follow | on / off (on) | Sounds move with their masks. | Off = one fixed place per object, calmer when masks flicker. |
+| **outputs** | stereo, ambisonic, tracks, report | The stereo mix, the 4-channel mix, the dry tracks as a batch, and where every object was placed. | — |
+
+---------------------
+
+#### Save Ambisonic WAV
+
+<!--zld-tags--><img alt="NEW" src="https://img.shields.io/badge/NEW-2ea043?style=flat-square"> <img alt="node v1.0.0" src="https://img.shields.io/badge/node%20version-1.0.0-57606a?style=flat-square"><!--/zld-tags-->
+
+The file has the channels W, Y, Z, X (AmbiX), which players for 360 degree video and most audio workstations read. <!--zld-tags-->Added in pack 1.7.0.<!--/zld-tags-->
+
+**Example workflow:** [object-sound.json](https://github.com/Z-L-D/comfyui-zld/blob/main/example_workflows/object-sound.json)
+
+| Parameter | Range (default) | What it controls | Raising / lowering, on / off |
+|---|---|---|---|
+| audio | AUDIO | The ambisonic output of Object Sound Mix. Any number of channels is written as it is. | — |
+| filename_prefix | text (audio/ambisonic) | Place and name in the output folder. | — |
+| **outputs** |  | None. The file is written to the output folder. | — |
 
 ---------------------
 
@@ -4591,7 +5888,7 @@ Church modes map to the major or minor key with the same signature, since the sc
 
 ### Similarity-Guided Inpaint Sampler / Similarity Gap
 
-<!--zld-tags--><img alt="NEW" src="https://img.shields.io/badge/NEW-2ea043?style=flat-square"> <img alt="node v1.0.0" src="https://img.shields.io/badge/node%20version-1.0.0-57606a?style=flat-square"><!--/zld-tags-->
+<!--zld-tags--><img alt="node v1.0.0" src="https://img.shields.io/badge/node%20version-1.0.0-57606a?style=flat-square"><!--/zld-tags-->
 
 `ZLD/sampling/samplers` and `ZLD/latent`. Fills long gaps in music by listening to similar places in the same recording, after SimDPS ([paper](https://zenodo.org/records/25466492), ISMIR 2026). Ordinary inpainting invents a passage that fits the edges; this also asks how the piece continued the last time it sounded like this. It works on pictures and video as well: there the search runs along the axes in which the mask changes. <!--zld-tags-->Added in pack 1.5.0.<!--/zld-tags-->
 
@@ -4633,6 +5930,74 @@ The paper's mode sends gradients through the model, which needs roughly the memo
 | context | 1–512 (25) | How far around the gap places are compared, in latent steps. | — |
 | source | LATENT, optional | Optional second place to look for the match. | — |
 | **outputs** | masked, copied, report | The latent with its gap masked, the latent with the gap filled by a copy, and where the best matches are. | — |
+
+---------------------
+
+### Stem Fission: a song in parts
+
+`ZLD/utils`. Meta's [Stem Fission](https://github.com/facebookresearch/stem-fission) models (MIT) inside ComfyUI: split a song into vocals, drums, bass and the rest, or take the room out of a voice. Dry vocals make a better reference for voice, lip-sync and audio-driven video.
+
+Download the folder of the model you want from [facebook/stem-fission](https://huggingface.co/facebook/stem-fission) into `models/stem_fission`. No extra Python packages are needed. The small model gives the same result as Meta's own code; the large one uses the same code and has not been run here.
+
+<img src="docs/diagrams/stem-fission.svg" alt="Stem Fission: a song in parts wiring diagram" width="100%">
+
+**Example workflow:** [stem-fission.json](https://github.com/Z-L-D/comfyui-zld/blob/main/example_workflows/stem-fission.json)
+
+---------------------
+
+#### Stem Fission
+
+<!--zld-tags--><img alt="NEW" src="https://img.shields.io/badge/NEW-2ea043?style=flat-square"> <img alt="node v1.0.0" src="https://img.shields.io/badge/node%20version-1.0.0-57606a?style=flat-square"><!--/zld-tags-->
+
+The four parts have the length and sample rate of the song you put in. <!--zld-tags-->Added in pack 1.7.0.<!--/zld-tags-->
+
+**Example workflow:** [stem-fission.json](https://github.com/Z-L-D/comfyui-zld/blob/main/example_workflows/stem-fission.json)
+
+| Parameter | Range (default) | What it controls | Raising / lowering, on / off |
+|---|---|---|---|
+| audio | AUDIO | A song, mono or stereo, any sample rate. | — |
+| model | v1-Small / v1-Large (v1-Small) | Small: 1.8 GB of files, about 4 GB of video memory. Large: 4.1 GB and about 7 GB, cleaner. From huggingface.co/facebook/stem-fission into models/stem_fission. | — |
+| quality | default / medium / high / highest (default) | More passes and more overlap between the pieces. Each level is slower and a little cleaner. | — |
+| **outputs** | vocals, drums, bass, other | One track each. | — |
+
+---------------------
+
+#### Stem Fission Dereverb
+
+<!--zld-tags--><img alt="NEW" src="https://img.shields.io/badge/NEW-2ea043?style=flat-square"> <img alt="node v1.0.0" src="https://img.shields.io/badge/node%20version-1.0.0-57606a?style=flat-square"><!--/zld-tags-->
+
+A separate model, `dereverb-v1-Large`. It works best on a voice alone. <!--zld-tags-->Added in pack 1.7.0.<!--/zld-tags-->
+
+**Example workflow:** [stem-fission.json](https://github.com/Z-L-D/comfyui-zld/blob/main/example_workflows/stem-fission.json)
+
+| Parameter | Range (default) | What it controls | Raising / lowering, on / off |
+|---|---|---|---|
+| audio | AUDIO | Singing or speech with room sound. Split vocals from the music first. | — |
+| quality | default / medium / high / highest (default) | More passes and more overlap between the pieces. Each level is slower and a little cleaner. | — |
+| **outputs** | vocals, reverb | The dry voice, and what was taken out. | — |
+
+---------------------
+
+### ACE Lyric Length
+
+<!--zld-tags--><img alt="NEW" src="https://img.shields.io/badge/NEW-2ea043?style=flat-square"> <img alt="node v1.0.0" src="https://img.shields.io/badge/node%20version-1.0.0-57606a?style=flat-square"><!--/zld-tags-->
+
+`ZLD/conditioning`. For ACE Music Flash. ComfyUI hands the planner at most 4,096 characters of style and lyrics and drops the rest without a word. This node raises that limit, as [LyricStretch](https://github.com/pand0r/LyricStretch) does for the desktop app, and tells you whether the song fits. <!--zld-tags-->Added in pack 1.7.0.<!--/zld-tags-->
+
+A second limit can't be raised: the part of the model that sings reads the first 2,048 tokens of the lyrics. The report shows the line where that falls, and how fast the words have to go by for the length you chose.
+
+<img src="docs/diagrams/ace-lyric-length.svg" alt="ACE Lyric Length wiring diagram" width="100%">
+
+**Example workflow:** [ace-lyric-length.json](https://github.com/Z-L-D/comfyui-zld/blob/main/example_workflows/ace-lyric-length.json)
+
+| Parameter | Range (default) | What it controls | Raising / lowering, on / off |
+|---|---|---|---|
+| caption | text (empty) | The style text of the song. | — |
+| lyrics | text (empty) | The lyrics, with [verse] and [chorus] tags. | — |
+| seconds | 0–1200 (180) | Length of the song, to judge the pace. | — |
+| max_characters | 4096–12288 (8192) | How much of the caption and lyrics the planner may read. ComfyUI stops at 4096 and drops the rest without a word. | — |
+| clip | CLIP, optional | ACE Music Flash's text encoder. The returned one reads max_characters; connecting it also gives exact counts. | — |
+| **outputs** | clip, report, fits, caption, lyrics | The text encoder with the higher limit, the report, whether the song fits, and both texts passed through. | — |
 
 ---------------------
 
@@ -4782,7 +6147,7 @@ Checks: coverage selection skips duplicate frames; on a synthetic clip, only the
 
 ### Box World Write-Back Request / Apply
 
-<!--zld-tags--><img alt="NEW" src="https://img.shields.io/badge/NEW-2ea043?style=flat-square"> <img alt="node v1.0.0" src="https://img.shields.io/badge/node%20version-1.0.0-57606a?style=flat-square"><!--/zld-tags-->
+<!--zld-tags--><img alt="node v1.0.0" src="https://img.shields.io/badge/node%20version-1.0.0-57606a?style=flat-square"><!--/zld-tags-->
 
 `ZLD/retrieval`. A memory for box worlds. A generated clip shows things the plan never had: a kiosk behind the corner, a second car. If they are not written down, they are gone when the camera returns. After [Code as Memory](https://arxiv.org/abs/2612.36366), which keeps the scene as a script that an agent extends after every clip, these two nodes add what the clip revealed to the [Box World Planner](#box-world-planner) plan. <!--zld-tags-->Added in pack 1.5.0.<!--/zld-tags-->
 
@@ -4818,6 +6183,226 @@ The paper's scene is a Blender script, which also stores shape and material. Box
 | max_overlap | 0.05–1 (0.5) | A new box that shares more than this with an existing one counts as already known and is skipped. | — |
 | next_plan | BOX_PLAN, optional | The plan for the next clip (its camera path). All remembered boxes are put into it; moving boxes carry on from where they stopped. | — |
 | **outputs** | plan, report, scene_json | The new plan, what was added or skipped and why, and the plan as JSON. | — |
+
+---------------------
+
+### Memory Anchor Canvas
+
+<!--zld-tags--><img alt="node v1.0.0" src="https://img.shields.io/badge/node%20version-1.0.0-57606a?style=flat-square"><!--/zld-tags-->
+
+`ZLD/sampling/samplers`. Makes a place look the way it did before when the camera returns, after the sampling half of [MemAnchor](https://arxiv.org/abs/2612.40151). In the first, noisiest steps the latent is pulled toward a canvas: earlier pictures of the place, moved into the new view. After about a tenth of the run the model is on its own, so it can fix errors in the canvas. <!--zld-tags-->Added in pack 1.6.0.<!--/zld-tags-->
+
+The canvas can come from [Box World Surface Memory](#box-world-surface-memory), [World Memory View](#world-memory-view), SurfShot Reproject, or any warped video. The paper trains a model with this step; it also reports about +0.9 dB on returning views without that training, and this is what the node does. Tested on tiny random models, not yet on real checkpoints.
+
+<img src="docs/diagrams/memory-anchor.svg" alt="Memory Anchor Canvas wiring diagram" width="100%">
+
+**Example workflow:** [memory-anchor.json](https://github.com/Z-L-D/comfyui-zld/blob/main/example_workflows/memory-anchor.json)
+
+| Parameter | Range (default) | What it controls | Raising / lowering, on / off |
+|---|---|---|---|
+| sampler | SAMPLER | The sampler to wrap. | — |
+| canvas | LATENT | Earlier pictures of the place, moved into the new camera view and encoded with this model's VAE. From Box World Surface Memory, SurfShot Reproject or World Memory Panorama. | — |
+| strength | 0–1 (1) | How much of the canvas replaces the latent on the first step. | The paper does not state its value. |
+| until_sigma | 0–0.999 (0.952) | The canvas fades out down to this noise level and is gone below it. | Paper: 0.952. Few-step schedules may have only one step above it; lower it for a firmer hold, at the risk of copying the canvas's mistakes. |
+| coverage | MASK, optional | Which pixels of the canvas are real (white). | Without it the whole canvas is used. |
+| min_cover | 0–1 (0.95) | A latent cell takes part when at least this share of its pixels is covered. | — |
+| fade | 0.1–8 (1) | Shape of the fade: 1 = straight, higher = drops faster. | — |
+| canvas_noise | fresh / same as run (fresh) | Noise put on the canvas at each step. fresh = new noise (the paper). same as run = the run's own starting noise, steadier with deterministic samplers. | — |
+| **outputs** | SAMPLER | The wrapped sampler. | — |
+
+---------------------
+
+### Box World Surface Memory
+
+<!--zld-tags--><img alt="node v1.0.0" src="https://img.shields.io/badge/node%20version-1.0.0-57606a?style=flat-square"><!--/zld-tags-->
+
+`ZLD/retrieval`. Remembers what a generated clip looked like, surface by surface, after [WorldGPT](https://arxiv.org/abs/2612.41293). Give it the finished clip, the box plan it was made from and the plan of the next shot. Each pixel of the new shot looks up the box surface under it and takes the colour from an earlier frame that saw the same point. A box that has moved or turned takes its look along. <!--zld-tags-->Added in pack 1.6.0.<!--/zld-tags-->
+
+Chain it over many shots with `earlier_canvas` and `earlier_coverage`. Things that stick out of their box are not remembered.
+
+**Example workflow:** [memory-anchor.json](https://github.com/Z-L-D/comfyui-zld/blob/main/example_workflows/memory-anchor.json)
+
+| Parameter | Range (default) | What it controls | Raising / lowering, on / off |
+|---|---|---|---|
+| images | IMAGE | The clip you already have, all frames. | — |
+| history_plan | BOX_PLAN | The box world and camera path that clip was made from. | — |
+| next_plan | BOX_PLAN | The same box world with the next camera path. Boxes are matched by their name, so moved boxes keep their look. | — |
+| pick | earliest (paper) / best view (earliest (paper)) | earliest = the first frame that showed a surface decides its look for good, so errors don't pile up. best view = the frame that showed it largest and most head-on. | — |
+| fill | box render / smooth / grey (box render) | What goes where nothing is remembered. box render = plain white boxes (the paper). smooth = a soft continuation, kinder to the VAE at the edges. grey = flat. | — |
+| earlier_canvas | IMAGE, optional | Canvas of another Surface Memory node, made from an even earlier clip for the same next plan. It wins where it covers. | — |
+| earlier_coverage | MASK, optional | The coverage that belongs to earlier_canvas. | — |
+| depth_tolerance | 0–0.5 (0.02) | How far apart the two views may place a point and still call it the same one, as a share of its distance. | — |
+| max_angle | 10–90 (80) | Surfaces seen more sideways than this are not remembered: there is too little picture on them. | — |
+| max_views | 1–1000 (24) | Frames of the clip that are searched, evenly spaced. | More is slower and covers more. |
+| ground | on / off (on) | Remember the ground too. | — |
+| **outputs** | canvas, coverage, report | The remembered picture for every frame of the next shot, which pixels it really knows, and a summary. | — |
+
+---------------------
+
+### World memory panorama
+
+`ZLD/retrieval`. Edit a place once and keep the edit from every side, after [WorldShop](https://arxiv.org/abs/2612.41455). The frames of a turning camera are merged into one panorama. You change that picture with any image model, and the change is written back into every frame and into the latent. Whatever continues the clip then remembers the edit, also when the camera turns away and comes back.
+
+The camera may turn but not walk. Connect a planned path, or let the node measure the turn. Tested on tiny random models, not yet on real checkpoints.
+
+<img src="docs/diagrams/world-memory-panorama.svg" alt="World memory panorama wiring diagram" width="100%">
+
+**Example workflow:** [world-memory-panorama.json](https://github.com/Z-L-D/comfyui-zld/blob/main/example_workflows/world-memory-panorama.json)
+
+---------------------
+
+#### World Memory Panorama
+
+<!--zld-tags--><img alt="node v1.0.0" src="https://img.shields.io/badge/node%20version-1.0.0-57606a?style=flat-square"><!--/zld-tags-->
+
+Merges the frames. At every spot the most central view wins, so nothing ghosts. <!--zld-tags-->Added in pack 1.6.0.<!--/zld-tags-->
+
+**Example workflow:** [world-memory-panorama.json](https://github.com/Z-L-D/comfyui-zld/blob/main/example_workflows/world-memory-panorama.json)
+
+| Parameter | Range (default) | What it controls | Raising / lowering, on / off |
+|---|---|---|---|
+| images | IMAGE | Frames of a camera that turns without walking far. Things close by smear if it moves. | — |
+| fov | 10–150 (60) | Horizontal field of view of the frames in degrees. A connected plan brings its own. | — |
+| width | 512–16384 (2880) | Width of the full circle in pixels; only the part that was seen is handed out. | Paper: 2880. |
+| plan | BOX_PLAN, optional | Camera turns from the box world the clip was made from. | — |
+| path | SURFSHOT_PATH, optional | Or camera turns from SurfShot Camera Path. With neither, the turns are measured in the pictures (left and right only). | — |
+| **outputs** | panorama, seen, memory, report | The merged picture, which parts were seen, the memory for the next nodes, and a summary with the measured turn. | — |
+
+---------------------
+
+#### World Memory Write-Back
+
+<!--zld-tags--><img alt="node v1.0.0" src="https://img.shields.io/badge/node%20version-1.0.0-57606a?style=flat-square"><!--/zld-tags-->
+
+Projects the edited panorama into the frames. Latent frames the edit doesn't touch stay exactly as they were. <!--zld-tags-->Added in pack 1.6.0.<!--/zld-tags-->
+
+**Example workflow:** [world-memory-panorama.json](https://github.com/Z-L-D/comfyui-zld/blob/main/example_workflows/world-memory-panorama.json)
+
+| Parameter | Range (default) | What it controls | Raising / lowering, on / off |
+|---|---|---|---|
+| memory | PANO_MEMORY | From World Memory Panorama. | — |
+| edited | IMAGE | The panorama after your edit. Another size is fine as long as nothing was cropped. | — |
+| area | what changed / everything seen (what changed) | what changed = only pixels the edit really touched are written back. everything seen = for a new style, weather or time of day. | — |
+| threshold | 0–1 (0.06) | How different a pixel must be to count as changed. Raise it if the image model shifts the whole picture a little. Not given in the paper. | — |
+| grow | 0–256 (12) | Widen the changed area by this many panorama pixels, to forgive small misalignment. | — |
+| soften | 0–256 (8) | Soft edge in panorama pixels. | — |
+| region | MASK, optional | Your own mask on the panorama, used instead of the measured change. Best for removals: paint over the whole old object and its shadow. | — |
+| vae | VAE, optional | With latent: also write the edit into the latent the frames were decoded from. | — |
+| latent | LATENT, optional | Only latent frames the edit touches are changed, by the difference between the encodings. The rest stays exactly as it was. | — |
+| **outputs** | images, changed, latent, panorama_mask | Every frame with the edit, where it changed, the updated latent, and the edit mask on the panorama. | — |
+
+---------------------
+
+#### World Memory View
+
+<!--zld-tags--><img alt="node v1.0.0" src="https://img.shields.io/badge/node%20version-1.0.0-57606a?style=flat-square"><!--/zld-tags-->
+
+Shows the (edited) memory along a new camera path, for [Memory Anchor Canvas](#memory-anchor-canvas) or as a guide video. <!--zld-tags-->Added in pack 1.6.0.<!--/zld-tags-->
+
+**Example workflow:** [world-memory-panorama.json](https://github.com/Z-L-D/comfyui-zld/blob/main/example_workflows/world-memory-panorama.json)
+
+| Parameter | Range (default) | What it controls | Raising / lowering, on / off |
+|---|---|---|---|
+| memory | PANO_MEMORY | From World Memory Panorama or World Memory Write-Back. | — |
+| width | 64–8192 (832) | Width in pixels. | — |
+| height | 64–8192 (480) | Height in pixels. | — |
+| frames | 1–100000 (81) | Number of frames to make. | — |
+| plan | BOX_PLAN, optional | Next camera path. Its first view is taken as the first view of the memory. | — |
+| path | SURFSHOT_PATH, optional | Or a camera path. | — |
+| start_yaw | -360–360 (0) | Where the new clip starts, in degrees to the right of the memory's first frame. | — |
+| edited | IMAGE, optional | Use this edited panorama instead of the remembered one. | — |
+| **outputs** | canvas, coverage | The memory along the new path, and which pixels it knows. | — |
+
+---------------------
+
+### World Ledger
+
+`ZLD/retrieval`. Keeps track of a story over many clips: where things are, what state they are in, who holds what, and what goes on while nobody looks. After [EverMem](https://arxiv.org/abs/2612.37775). A bath left running is fuller when the story comes back to it.
+
+Every step that needs a language model is a prompt for ComfyUI's own Generate Text node, so you choose the model and can correct an answer by hand. Answers are checked before anything is stored. The ledger is a folder of small JSON versions and pictures in `output/zld_ledger`; to go back, ask for an older version.
+
+1. **Ask** (plan the next clip) and **Plan** give the prompt and the reference pictures for the next clip.
+2. Make the clip with any model that takes reference pictures.
+3. **Ask** (record a clip) and **Record** store what really happened.
+
+<img src="docs/diagrams/world-ledger.svg" alt="World Ledger wiring diagram" width="100%">
+
+**Example workflow:** [world-ledger.json](https://github.com/Z-L-D/comfyui-zld/blob/main/example_workflows/world-ledger.json)
+
+---------------------
+
+#### World Ledger Ask
+
+<!--zld-tags--><img alt="node v1.0.0" src="https://img.shields.io/badge/node%20version-1.0.0-57606a?style=flat-square"><!--/zld-tags-->
+
+Writes the question for the language model from the current state. For recording, it also picks the frames to show. <!--zld-tags-->Added in pack 1.6.0.<!--/zld-tags-->
+
+**Example workflow:** [world-ledger.json](https://github.com/Z-L-D/comfyui-zld/blob/main/example_workflows/world-ledger.json)
+
+| Parameter | Range (default) | What it controls | Raising / lowering, on / off |
+|---|---|---|---|
+| name | text (my_story) | The story's ledger, a folder under output/zld_ledger. A new name starts an empty one. | — |
+| task | plan the next clip / record a clip / record a side clip (plan the next clip) | plan the next clip: before generating. record a clip: after generating, with the clip connected. record a side clip: the same for the off-screen clip. | — |
+| event | text (empty) | Planning: what happens next. Recording: what the clip was meant to show. | — |
+| version | -1–100000 (-1) | -1 = the newest state. Another number goes back to the world after that clip; recording then overwrites what followed. | — |
+| clip | IMAGE, optional | The generated clip, for the two record tasks. | — |
+| frames_to_show | 1–32 (6) | Frames handed to the vision model, evenly spaced. | — |
+| **outputs** | prompt, frames, ledger, contents | The question for Generate Text, the frames that go with it, the ledger for the next node, and its contents in words. | — |
+
+---------------------
+
+#### World Ledger Plan
+
+<!--zld-tags--><img alt="node v1.0.0" src="https://img.shields.io/badge/node%20version-1.0.0-57606a?style=flat-square"><!--/zld-tags-->
+
+Reads the plan. If something goes on out of sight, it also gives the prompt and start picture of a short side clip, which you make, record and never show. <!--zld-tags-->Added in pack 1.6.0.<!--/zld-tags-->
+
+**Example workflow:** [world-ledger.json](https://github.com/Z-L-D/comfyui-zld/blob/main/example_workflows/world-ledger.json)
+
+| Parameter | Range (default) | What it controls | Raising / lowering, on / off |
+|---|---|---|---|
+| ledger | WORLD_LEDGER | From World Ledger Ask. | — |
+| reply | text (empty) | The language model's answer to 'plan the next clip'. | — |
+| max_pictures | 1–16 (4) | Most reference pictures to hand on, the most important first. | — |
+| width | 64–4096 (832) | Size of the reference pictures. They are fitted in, not cropped. | — |
+| height | 64–4096 (480) | Height in pixels. | — |
+| **outputs** | prompt, references, has_side_clip, side_prompt, side_start, report | The clip's prompt and references, the off-screen side clip if there is one, and a summary. | — |
+
+---------------------
+
+#### World Ledger Record
+
+<!--zld-tags--><img alt="node v1.0.0" src="https://img.shields.io/badge/node%20version-1.0.0-57606a?style=flat-square"><!--/zld-tags-->
+
+Stores the next version. What the model didn't mention stays as it was. <!--zld-tags-->Added in pack 1.6.0.<!--/zld-tags-->
+
+**Example workflow:** [world-ledger.json](https://github.com/Z-L-D/comfyui-zld/blob/main/example_workflows/world-ledger.json)
+
+| Parameter | Range (default) | What it controls | Raising / lowering, on / off |
+|---|---|---|---|
+| ledger | WORLD_LEDGER | From the World Ledger Ask node that asked. | — |
+| reply | text (empty) | The vision model's answer to 'record a clip' or 'record a side clip'. | — |
+| clip | IMAGE | The same clip, all frames. Reference pictures are cut from it. | — |
+| **outputs** | report, contents | What changed, and the ledger's new contents. | — |
+
+---------------------
+
+#### World Ledger Picture
+
+<!--zld-tags--><img alt="node v1.0.0" src="https://img.shields.io/badge/node%20version-1.0.0-57606a?style=flat-square"><!--/zld-tags-->
+
+Sets a reference picture by hand, for example of the main character before the first clip. <!--zld-tags-->Added in pack 1.6.0.<!--/zld-tags-->
+
+**Example workflow:** [world-ledger.json](https://github.com/Z-L-D/comfyui-zld/blob/main/example_workflows/world-ledger.json)
+
+| Parameter | Range (default) | What it controls | Raising / lowering, on / off |
+|---|---|---|---|
+| name | text (my_story) | The ledger's name, as in World Ledger Ask. | — |
+| entry | text (empty) | The entry's short name as the ledger lists it, e.g. kitchen. | — |
+| image | IMAGE | A new reference picture: redrawn by an image model, or your own. | — |
+| kind | thing / character / scene (thing) | Used when the entry is new. | — |
+| state | text (empty), optional | Optional: how it is now, in a sentence. Needed for a new entry. | — |
+| **outputs** | contents | The ledger's new contents. | — |
 
 ---------------------
 
@@ -5081,6 +6666,32 @@ A model trained with loops reads every depth from one pass. Loop Blocks loops a 
 
 ---------------------
 
+### Sampler Check
+
+<!--zld-tags--><img alt="NEW" src="https://img.shields.io/badge/NEW-2ea043?style=flat-square"> <img alt="node v1.0.0" src="https://img.shields.io/badge/node%20version-1.0.0-57606a?style=flat-square"><!--/zld-tags-->
+
+`ZLD/utils`. When a picture looks wrong, is it the model or the sampler? This node runs a sampler on small problems with a known exact answer, and checks the schedule. It takes seconds and loads no model. The problems are adapted from [flowveer](https://github.com/krishna-bairagi/flowveer) (Apache-2.0). <!--zld-tags-->Added in pack 1.7.0.<!--/zld-tags-->
+
+* **Does it arrive?** With a single fixed picture as the answer, a correct sampler lands on it at any number of steps.
+* **Does it get better with more steps?** The error should shrink at the rate the sampler promises.
+* **Does added noise keep the right spread?** For ancestral and SDE samplers, the spread of many results is compared with the known one.
+* **Is the schedule sound?** Order, end point, repeats, jumps, and whether the model's time shift was applied twice.
+
+Samplers that change the result on purpose, such as detail boosters, will show a difference. That is no fault by itself.
+
+<img src="docs/diagrams/sampler-check.svg" alt="Sampler Check wiring diagram" width="100%">
+
+**Example workflow:** [sampler-check.json](https://github.com/Z-L-D/comfyui-zld/blob/main/example_workflows/sampler-check.json)
+
+| Parameter | Range (default) | What it controls | Raising / lowering, on / off |
+|---|---|---|---|
+| sampler | SAMPLER, optional | Run on problems whose exact answer is known: one fixed picture, a straight line and bell curves. Takes seconds and no model. | — |
+| sigmas | SIGMAS, optional | Checked for order, end point, repeated values and steps that are far larger than the rest. | — |
+| model | MODEL, optional | Only its time shift is read, to compare with the schedule's. | — |
+| **outputs** | report, ok | The findings in words, and whether everything passed. | — |
+
+---------------------
+
 ## LTX Cinema Workflows
 
 Four complete LTX-2 text-to-video workflows, in [example_workflows/](example_workflows): [high](https://github.com/Z-L-D/comfyui-zld/blob/main/example_workflows/ltx-cinema-t2v-v1-hq.json), [medium](https://github.com/Z-L-D/comfyui-zld/blob/main/example_workflows/ltx-cinema-t2v-v1-mq.json), [low](https://github.com/Z-L-D/comfyui-zld/blob/main/example_workflows/ltx-cinema-t2v-v1-lq.json) and [fast](https://github.com/Z-L-D/comfyui-zld/blob/main/example_workflows/ltx-cinema-t2v-v1-fast.json). Besides this pack they use ComfyUI-LTXVideo, KJNodes (Set/Get) and Impact Pack.
@@ -5230,6 +6841,38 @@ Fifteen nodes take an optional `log_tag`: Speed Timer, Speed Error Probe, AGPR L
 | Code as Memory | Chen, Zhu, Chen, 2026 | [2612.36366](https://arxiv.org/abs/2612.36366) |
 | POT-RAG: Patch-Level Optimal Transport for Retrieval-Augmented Long Video Generation | Zeng et al., 2026 | [2612.37429](https://arxiv.org/abs/2612.37429) |
 | SimDPS: Music Inpainting with Similarity-Guided Latent Diffusion | Turland, Moliner, Välimäki, ISMIR 2026 | [Zenodo 25466492](https://zenodo.org/records/25466492) |
+| TES-Attn: sparse attention with two-ended summaries | 2026 | [2612.39026](https://arxiv.org/abs/2612.39026) |
+| Astra-Attn: online per-head sparse attention | 2026 | [2612.40216](https://arxiv.org/abs/2612.40216) · [code](https://github.com/yuang-chen/Astra-Attn) |
+| Fast-Driver Sampling (A Favorable Regime Between ODE and SDE for Few-Step Diffusion Sampling) | NeurIPS 2026 | [2612.41046](https://arxiv.org/abs/2612.41046) |
+| PAIRADD: pair correction for SDE sampling of straightened flows | 2026 | [2612.40989](https://arxiv.org/abs/2612.40989) |
+| MemAnchor | 2026 | [2612.40151](https://arxiv.org/abs/2612.40151) |
+| WorldGPT | 2026 | [2612.41293](https://arxiv.org/abs/2612.41293) |
+| WorldVerse | Tencent, 2026 | [2612.39578](https://arxiv.org/abs/2612.39578) |
+| Anchor Frame Bridge | ICLR 2026 | [2612.38254](https://arxiv.org/abs/2612.38254) |
+| WorldShop | 2026 | [2612.41455](https://arxiv.org/abs/2612.41455) |
+| EverMem | 2026 | [2612.37775](https://arxiv.org/abs/2612.37775) |
+| SelfFence | 2026 | [2612.38340](https://arxiv.org/abs/2612.38340) |
+| Painter's GS | 2026 | [2612.37777](https://arxiv.org/abs/2612.37777) |
+| VCSplat | 2026 | [2612.38456](https://arxiv.org/abs/2612.38456) |
+| ZPressor++ | 2026 | [2612.38455](https://arxiv.org/abs/2612.38455) |
+| GoForward | 2026 | [2612.38685](https://arxiv.org/abs/2612.38685) |
+| RISE | SIGGRAPH Asia 2026 | [2612.38588](https://arxiv.org/abs/2612.38588) |
+| ENCORE | ICLR 2027 | [code](https://github.com/jinwoo0302/ENCORE) |
+| Velocity-variation-guided non-uniform sampling for flow matching | 2026 | [code](https://github.com/cangyingpa/Flow-Matching-Sampling) |
+| REG: resolution-equivariant guidance | 2026 | [2612.42348](https://arxiv.org/abs/2612.42348) |
+| InL | 2026 | [2612.44509](https://arxiv.org/abs/2612.44509) · [code](https://github.com/bc-li/InL) |
+| MOSAIC: variety from a mix of settings | 2026 | [2612.44956](https://arxiv.org/abs/2612.44956) · [code](https://github.com/IemProg/MOSAIC) |
+| CacheAdapter | 2026 | [2612.43732](https://arxiv.org/abs/2612.43732) |
+| FreeID | 2026 | [2612.43222](https://arxiv.org/abs/2612.43222) |
+| CausalFlow (Split-GN) | 2026 | [2612.43195](https://arxiv.org/abs/2612.43195) |
+| LumiOmini | 2026 | [2612.43471](https://arxiv.org/abs/2612.43471) · [weights](https://huggingface.co/jiuhao/LumiOmini) |
+| CannyDrag | 2026 | [2612.43825](https://arxiv.org/abs/2612.43825) |
+| TerraWeld (TerraAlign) | 2026 | [2612.42213](https://arxiv.org/abs/2612.42213) |
+| OmniEnv360 | 2026 | [2612.44450](https://arxiv.org/abs/2612.44450) |
+| Direction-Corrected Adaptive Cache (DCA²) | 2026 | [code](https://github.com/Yangmrl-nlp/Direction-Corrected-Adaptive-Cache) |
+| Looped Diffusion | 2026 | [code](https://github.com/Tanmaypatil123/looped-diffusion) |
+| Stem Fission | 2026 | [code](https://github.com/facebookresearch/stem-fission) |
+| flowveer | 2026 | [code](https://github.com/krishna-bairagi/flowveer) |
 
 ---
 

@@ -1,5 +1,5 @@
 {
-  "_about": "Release tags for README.md, applied by tools/tag_readme.py. One entry per node key (NODE_CLASS_MAPPINGS). 'section' is the README heading that documents the node. 'original': true = a ZLD method (designed here, not a port of a paper or repo); shown as a permanent badge. 'added': the pack version (pyproject.toml) that first shipped the node; a node is tagged NEW while 'added' equals the current version. '0.x' = shipped before the first registry release. 'version': the node's own version (semver). Bump the patch number for a fix, the minor number for a new option that keeps old workflows working (new optional inputs at the end), the major number for a change that breaks saved workflows (inputs or outputs reordered or removed). 'history': newest last, one entry per bump: {version, date, change}. The README shows the version and a collapsible update history under each node, and __init__.py adds the version to each node's description in ComfyUI. 'pack' on a history entry: the pack version (pyproject.toml) that first ships that change. The pack's own release-by-release list is CHANGELOG.md.",
+  "_about": "Release tags for README.md, applied by tools/tag_readme.py. One entry per node key (NODE_CLASS_MAPPINGS). 'section' is the README heading that documents the node. 'original': true = a ZLD method (designed here, not a port of a paper or repo); shown as a permanent badge. 'added': the pack version (pyproject.toml) that first shipped the node; a node is tagged NEW while 'added' is later than 'new_since' (the last release on GitHub), or, without 'new_since', equals the current version. '0.x' = shipped before the first registry release. 'version': the node's own version (semver). Bump the patch number for a fix, the minor number for a new option that keeps old workflows working (new optional inputs at the end), the major number for a change that breaks saved workflows (inputs or outputs reordered or removed). 'history': newest last, one entry per bump: {version, date, change}. The README shows the version and a collapsible update history under each node, and __init__.py adds the version to each node's description in ComfyUI. 'pack' on a history entry: the pack version (pyproject.toml) that first ships that change. The pack's own release-by-release list is CHANGELOG.md.",
   "nodes": {
     "EMAGGuider": {
       "section": "EMAG Guider",
@@ -911,7 +911,7 @@
       "section": "Box World Planner",
       "original": true,
       "added": "1.1.0",
-      "version": "1.2.0",
+      "version": "1.3.0",
       "history": [
         {
           "version": "1.1.0",
@@ -924,6 +924,12 @@
           "date": "2026-12-20",
           "change": "Unreal-style Move / Turn / Scale gizmo, a 2D mode that draws camera-facing cards on the shot, image backdrop cards placed in front of the camera, and per-box Kind and LoRAs (read by Box World Regions). Rectangle is now B and Eraser X. Saved scenes load unchanged.",
           "pack": "1.4.0"
+        },
+        {
+          "version": "1.3.0",
+          "date": "2026-12-30",
+          "change": "A keyframed sun with live shadows (L), a `Casts a shadow` switch per box, and + Room. Ctrl+Z in the editor no longer also undoes the ComfyUI graph behind it, which could lose the edits. The editor's 3D library was missing from the GitHub download, so the editor didn't open there; fixed.",
+          "pack": "1.6.0"
         }
       ]
     },
@@ -957,7 +963,15 @@
       "section": "JiT-World Block Sampler (H3)",
       "original": false,
       "added": "1.1.0",
-      "version": "1.0.0"
+      "version": "1.0.1",
+      "history": [
+        {
+          "version": "1.0.1",
+          "date": "2026-12-30",
+          "change": "Fixed a CPU/CUDA device mix that stopped the sampler on GPUs (contributed by mr7thing).",
+          "pack": "1.6.0"
+        }
+      ]
     },
     "JiTWorldExportRecording": {
       "section": "JiT-World Export Recording",
@@ -1005,7 +1019,7 @@
       "section": "Box World Guide Render",
       "original": false,
       "added": "1.1.0",
-      "version": "1.2.0",
+      "version": "1.3.0",
       "history": [
         {
           "version": "1.1.0",
@@ -1018,6 +1032,12 @@
           "date": "2026-12-20",
           "change": "Backdrop image cards from the planner are painted with their picture in the shaded coarse RGB style.",
           "pack": "1.4.0"
+        },
+        {
+          "version": "1.3.0",
+          "date": "2026-12-30",
+          "change": "Optional `planner_sun` and `shadow_samples`: the planner's sun with soft shadows. New output `light_prompt` with `video_number` and `picture_number`. Plans without a sun draw exactly as before.",
+          "pack": "1.6.0"
         }
       ]
     },
@@ -1241,7 +1261,15 @@
       "section": "Budget Cache (PRICE + Holt)",
       "original": false,
       "added": "1.5.0",
-      "version": "1.0.0"
+      "version": "1.1.0",
+      "history": [
+        {
+          "version": "1.1.0",
+          "date": "2026-12-30",
+          "change": "Optional `max_consecutive`: a cap on skipped steps in a row. At 0 nothing changes.",
+          "pack": "1.7.0"
+        }
+      ]
     },
     "HoldScheduleCache": {
       "section": "Hold Schedule Cache (DARTCache / Fresh-or-Hold)",
@@ -1382,6 +1410,355 @@
       "original": false,
       "added": "1.5.0",
       "version": "1.0.0"
+    },
+    "FastDriverSampler": {
+      "section": "Fast-Driver Sampler",
+      "original": false,
+      "added": "1.6.0",
+      "version": "1.0.0"
+    },
+    "StructuredNoiseDriver": {
+      "section": "Structured Noise Driver",
+      "original": false,
+      "added": "1.6.0",
+      "version": "1.0.0"
+    },
+    "VelocityVariationProbe": {
+      "section": "Velocity Variation Probe",
+      "original": false,
+      "added": "1.6.0",
+      "version": "1.0.0"
+    },
+    "VelocityVariationScheduler": {
+      "section": "Velocity Variation Scheduler",
+      "original": false,
+      "added": "1.6.0",
+      "version": "1.0.0"
+    },
+    "ENCORECalibrate": {
+      "section": "ENCORE Calibrate",
+      "original": false,
+      "added": "1.6.0",
+      "version": "1.0.0"
+    },
+    "ENCORESampler": {
+      "section": "ENCORE Sampler",
+      "original": false,
+      "added": "1.6.0",
+      "version": "1.0.0"
+    },
+    "TESSparseAttention": {
+      "section": "TES Sparse Attention",
+      "original": false,
+      "added": "1.6.0",
+      "version": "1.0.0"
+    },
+    "AstraSparseAttention": {
+      "section": "Astra Sparse Attention",
+      "original": false,
+      "added": "1.6.0",
+      "version": "1.0.0"
+    },
+    "AnchorFramePick": {
+      "section": "Anchor Frame Pick",
+      "original": false,
+      "added": "1.6.0",
+      "version": "1.0.0"
+    },
+    "AnchorFrameConditioning": {
+      "section": "Anchor Frame Conditioning",
+      "original": false,
+      "added": "1.6.0",
+      "version": "1.0.0"
+    },
+    "BoxWorldJoint": {
+      "section": "Box Joint (Door, Lid, Drawer)",
+      "original": true,
+      "added": "1.6.0",
+      "version": "1.0.0"
+    },
+    "BoxWorldToWorldVerse": {
+      "section": "Box World to WorldVerse Scene",
+      "original": false,
+      "added": "1.6.0",
+      "version": "1.0.0"
+    },
+    "PoseRankPositions": {
+      "section": "Pose Rank Positions",
+      "original": false,
+      "added": "1.6.0",
+      "version": "1.0.0"
+    },
+    "MAGI2SamplerBridge": {
+      "section": "MAGI-2 Sampler Bridge",
+      "original": true,
+      "added": "1.6.0",
+      "version": "1.0.0"
+    },
+    "MAGI2Sigmas": {
+      "section": "MAGI-2 Sigmas",
+      "original": true,
+      "added": "1.6.0",
+      "version": "1.0.0"
+    },
+    "MAGI2ReferenceVideo": {
+      "section": "MAGI-2 Reference Video",
+      "original": true,
+      "added": "1.6.0",
+      "version": "1.0.0"
+    },
+    "GeometryFence": {
+      "section": "Geometry Fence",
+      "original": false,
+      "added": "1.6.0",
+      "version": "1.0.0"
+    },
+    "GeometryToSplat": {
+      "section": "Geometry to Splat",
+      "original": true,
+      "added": "1.6.0",
+      "version": "1.0.0"
+    },
+    "SplatColorSolve": {
+      "section": "Splat Color Solve",
+      "original": false,
+      "added": "1.6.0",
+      "version": "1.0.0"
+    },
+    "SplatDetailLayer": {
+      "section": "Splat Detail Layer",
+      "original": false,
+      "added": "1.6.0",
+      "version": "1.0.0"
+    },
+    "SplatRender": {
+      "section": "Splat Render",
+      "original": true,
+      "added": "1.6.0",
+      "version": "1.0.0"
+    },
+    "SplatPhotoDetail": {
+      "section": "Splat Photo Detail",
+      "original": false,
+      "added": "1.6.0",
+      "version": "1.0.0"
+    },
+    "PickAnchorViews": {
+      "section": "Pick Anchor Views",
+      "original": false,
+      "added": "1.6.0",
+      "version": "1.0.0"
+    },
+    "MemoryAnchorCanvas": {
+      "section": "Memory Anchor Canvas",
+      "original": false,
+      "added": "1.6.0",
+      "version": "1.0.0"
+    },
+    "BoxWorldSurfaceMemory": {
+      "section": "Box World Surface Memory",
+      "original": false,
+      "added": "1.6.0",
+      "version": "1.0.0"
+    },
+    "WorldMemoryPanorama": {
+      "section": "World Memory Panorama",
+      "original": false,
+      "added": "1.6.0",
+      "version": "1.0.0"
+    },
+    "WorldMemoryWriteBack": {
+      "section": "World Memory Write-Back",
+      "original": false,
+      "added": "1.6.0",
+      "version": "1.0.0"
+    },
+    "WorldMemoryView": {
+      "section": "World Memory View",
+      "original": false,
+      "added": "1.6.0",
+      "version": "1.0.0"
+    },
+    "WorldLedgerAsk": {
+      "section": "World Ledger Ask",
+      "original": false,
+      "added": "1.6.0",
+      "version": "1.0.0"
+    },
+    "WorldLedgerPlan": {
+      "section": "World Ledger Plan",
+      "original": false,
+      "added": "1.6.0",
+      "version": "1.0.0"
+    },
+    "WorldLedgerRecord": {
+      "section": "World Ledger Record",
+      "original": false,
+      "added": "1.6.0",
+      "version": "1.0.0"
+    },
+    "WorldLedgerPicture": {
+      "section": "World Ledger Picture",
+      "original": false,
+      "added": "1.6.0",
+      "version": "1.0.0"
+    },
+    "NativeAnchorGuider": {
+      "section": "Native Anchor Guider (REG)",
+      "original": false,
+      "added": "1.7.0",
+      "version": "1.0.0"
+    },
+    "InLApply": {
+      "section": "InL Apply",
+      "original": false,
+      "added": "1.7.0",
+      "version": "1.0.0"
+    },
+    "InLTrain": {
+      "section": "InL Train",
+      "original": false,
+      "added": "1.7.0",
+      "version": "1.0.0"
+    },
+    "VarietyRecord": {
+      "section": "Variety Record",
+      "original": false,
+      "added": "1.7.0",
+      "version": "1.0.0"
+    },
+    "VarietyPlan": {
+      "section": "Variety Plan (MOSAIC)",
+      "original": false,
+      "added": "1.7.0",
+      "version": "1.0.0"
+    },
+    "VarietyMix": {
+      "section": "Variety Mix",
+      "original": false,
+      "added": "1.7.0",
+      "version": "1.0.0"
+    },
+    "DCA2Cache": {
+      "section": "DCA2 Cache (Corrected Reuse)",
+      "original": false,
+      "added": "1.7.0",
+      "version": "1.0.0"
+    },
+    "CacheAdapter": {
+      "section": "Cache Adapter",
+      "original": false,
+      "added": "1.7.0",
+      "version": "1.0.0"
+    },
+    "SharedBlocks": {
+      "section": "Shared Blocks (Looped Diffusion)",
+      "original": false,
+      "added": "1.7.0",
+      "version": "1.0.0"
+    },
+    "IdentityLinkBias": {
+      "section": "Identity Link Bias (FreeID)",
+      "original": false,
+      "added": "1.7.0",
+      "version": "1.0.0"
+    },
+    "SplitGNVAEDecode": {
+      "section": "Split-GN VAE Decode",
+      "original": false,
+      "added": "1.7.0",
+      "version": "1.0.0"
+    },
+    "LumiOminiLamp": {
+      "section": "LumiOmini Lamp",
+      "original": false,
+      "added": "1.7.0",
+      "version": "1.0.0"
+    },
+    "LumiOminiRelight": {
+      "section": "LumiOmini Relight",
+      "original": false,
+      "added": "1.7.0",
+      "version": "1.0.0"
+    },
+    "DragEdges": {
+      "section": "Drag Edges (CannyDrag)",
+      "original": false,
+      "added": "1.7.0",
+      "version": "1.0.0"
+    },
+    "DriftReport": {
+      "section": "Drift Report",
+      "original": false,
+      "added": "1.7.0",
+      "version": "1.0.0"
+    },
+    "DriftCorrect": {
+      "section": "Drift Correct",
+      "original": false,
+      "added": "1.7.0",
+      "version": "1.0.0"
+    },
+    "SeamlessLatentUpscale": {
+      "section": "Seamless Latent Upscale (LTX-2)",
+      "original": false,
+      "added": "1.7.0",
+      "version": "1.0.0"
+    },
+    "AlignDepthViews": {
+      "section": "Align Depth Views (TerraAlign)",
+      "original": false,
+      "added": "1.7.0",
+      "version": "1.0.0"
+    },
+    "ObjectSound": {
+      "section": "Object Sound",
+      "original": false,
+      "added": "1.7.0",
+      "version": "1.0.0"
+    },
+    "ObjectSoundGuider": {
+      "section": "Object Sound Guider",
+      "original": false,
+      "added": "1.7.0",
+      "version": "1.0.0"
+    },
+    "ObjectSoundMix": {
+      "section": "Object Sound Mix",
+      "original": false,
+      "added": "1.7.0",
+      "version": "1.0.0"
+    },
+    "SaveAmbisonicWAV": {
+      "section": "Save Ambisonic WAV",
+      "original": false,
+      "added": "1.7.0",
+      "version": "1.0.0"
+    },
+    "StemFission": {
+      "section": "Stem Fission",
+      "original": false,
+      "added": "1.7.0",
+      "version": "1.0.0"
+    },
+    "StemFissionDereverb": {
+      "section": "Stem Fission Dereverb",
+      "original": false,
+      "added": "1.7.0",
+      "version": "1.0.0"
+    },
+    "ACELyricLength": {
+      "section": "ACE Lyric Length",
+      "original": false,
+      "added": "1.7.0",
+      "version": "1.0.0"
+    },
+    "SamplerCheck": {
+      "section": "Sampler Check",
+      "original": false,
+      "added": "1.7.0",
+      "version": "1.0.0"
     }
-  }
+  },
+  "new_since": "1.6.0"
 }

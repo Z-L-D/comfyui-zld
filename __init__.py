@@ -1,10 +1,11 @@
 # __init__.py
 
-try:  # models/genmap for GenMap Geometry checkpoints
+try:  # model folders: GenMap Geometry, InL, Stem Fission
     import os as _os
     import folder_paths as _fp
-    if "genmap" not in _fp.folder_names_and_paths:
-        _fp.folder_names_and_paths["genmap"] = ([_os.path.join(_fp.models_dir, "genmap")], {".safetensors", ".pth"})
+    for _n, _e in (("genmap", {".safetensors", ".pth"}), ("inl", {".safetensors", ".pt", ".pth"}), ("stem_fission", {".safetensors", ".pt"})):
+        if _n not in _fp.folder_names_and_paths:
+            _fp.folder_names_and_paths[_n] = ([_os.path.join(_fp.models_dir, _n)], _e)
 except Exception:
     pass
 
