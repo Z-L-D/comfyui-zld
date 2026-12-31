@@ -50,6 +50,16 @@ class GuiderProxy:
         setattr(self.__dict__["_g"], name, value)
 
 
+def masked(model_wrap, sigmas, noise, latent_image, denoise_mask):
+    """The guider with ComfyUI's own noise-mask handling, for samplers that run their own loop. Where the mask is 0 (an
+    inpainting surround, locked audio) the model sees the source at the current noise level and predicts the source."""
+    if denoise_mask is None or latent_image is None:
+        return model_wrap
+    k = comfy.samplers.KSamplerX0Inpaint(model_wrap, sigmas)
+    k.latent_image, k.noise = latent_image, noise
+    return GuiderProxy(model_wrap, lambda g, x, sigma, mo, seed: k(x, sigma, denoise_mask, model_options=mo, seed=seed))
+
+
 class WrappedSampler(comfy.samplers.Sampler):
     def __init__(self, inner):
         self.inner = inner

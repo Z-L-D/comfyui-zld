@@ -456,6 +456,8 @@ class MIDSSampler(comfy.samplers.Sampler):
         gen = torch.Generator(device="cpu").manual_seed(seed + 4243)
         stats = {"nfe": 0, "dsre_steps": 0, "accepted": 0, "events": []}
         first_noise = split(noise, shapes)[0]
+        from .sampler_wrappers import masked
+        model_wrap = masked(model_wrap, sigmas, noise, latent_image, denoise_mask)
         cands = [noise]
         info = None
         if self.N > 1:

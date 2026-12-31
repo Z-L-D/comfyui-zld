@@ -697,10 +697,10 @@
       "outputs": [],
       "title": "About this workflow",
       "widgets_values": [
-        "### Gaussian splat tools\n*From pictures to splats without training*\n\nExample workflow from **ZLD Nodes** (comfyui-zld).\n\nThe loader nodes hold placeholder file names. Pick your own model, text encoder and VAE files before you run it, and swap the empty latent for the one your model uses.\n\nEvery control is explained in the README: [Gaussian splat tools](https://github.com/Z-L-D/comfyui-zld#gaussian-splat-tools)"
+        "### Gaussian splat tools\n*From pictures to splats without training*\n\nExample workflow from **ZLD Nodes** (comfyui-zld).\n\nThe loader nodes hold placeholder file names. Pick your own model, text encoder and VAE files before you run it, and swap the empty latent for the one your model uses.\n\nEvery control is explained in the README: [Gaussian splat tools](https://github.com/Z-L-D/comfyui-zld/blob/main/docs/nodes/video-and-audio-video.md#gaussian-splat-tools)"
       ],
       "widgets_values_named": {
-        "text": "### Gaussian splat tools\n*From pictures to splats without training*\n\nExample workflow from **ZLD Nodes** (comfyui-zld).\n\nThe loader nodes hold placeholder file names. Pick your own model, text encoder and VAE files before you run it, and swap the empty latent for the one your model uses.\n\nEvery control is explained in the README: [Gaussian splat tools](https://github.com/Z-L-D/comfyui-zld#gaussian-splat-tools)"
+        "text": "### Gaussian splat tools\n*From pictures to splats without training*\n\nExample workflow from **ZLD Nodes** (comfyui-zld).\n\nThe loader nodes hold placeholder file names. Pick your own model, text encoder and VAE files before you run it, and swap the empty latent for the one your model uses.\n\nEvery control is explained in the README: [Gaussian splat tools](https://github.com/Z-L-D/comfyui-zld/blob/main/docs/nodes/video-and-audio-video.md#gaussian-splat-tools)"
       },
       "color": "#432",
       "bgcolor": "#653"

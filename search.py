@@ -276,6 +276,8 @@ class NRSMCSampler(comfy.samplers.Sampler):
         for i in range(self.N):
             z = noise if i == 0 else fresh_noise(noise, seed + 1000003 * i)
             xs.append(ms.noise_scaling(sigmas[0], z, lat, True))
+        from .sampler_wrappers import masked
+        model_wrap = masked(model_wrap, sigmas, noise, latent_image, denoise_mask)
         checks = sorted(set(k for k in range(n - 1) if (k + 1) % self.every == 0
                             and self.start <= k / max(1, n - 1) <= self.end))
         last_check = checks[-1] if checks else None

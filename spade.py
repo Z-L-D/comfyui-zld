@@ -126,6 +126,7 @@ class SpadeState(QuasarState):
                     vb, _, _ = _blockify(v, self.bk)
                     tail = anchored(info["kb"], vb, info["kvalid"].view(info["nK"], self.bk), r, scale)
                 info["tail"] = tail
+                self.fitted(info, q, k, v, scale, extra_k, extra_v)
                 out, used = attend(info)
                 if not self.check or info["K"] >= nK:
                     return out, used, info

@@ -227,7 +227,15 @@
       "section": "VicoEdit Guider",
       "original": false,
       "added": "0.x",
-      "version": "1.0.0"
+      "version": "1.1.0",
+      "history": [
+        {
+          "version": "1.1.0",
+          "date": "2026-12-30",
+          "change": "Optional `method`: shared state (GRAPE), with `max_step_scale`. The default method is unchanged.",
+          "pack": "1.7.1"
+        }
+      ]
     },
     "DivideDenoiseGuider": {
       "section": "Divide-and-Denoise Guider",
@@ -295,7 +303,15 @@
       "section": "NR-SMC Sampler",
       "original": false,
       "added": "0.x",
-      "version": "1.0.0"
+      "version": "1.0.1",
+      "history": [
+        {
+          "version": "1.0.1",
+          "date": "2026-12-30",
+          "change": "Fixed: a noise mask on the latent (inpainting, locked sound) is now respected. Before, the masked part was sampled as well.",
+          "pack": "1.7.1"
+        }
+      ]
     },
     "SearchRecycler": {
       "section": "Search Recycler (GEARS)",
@@ -399,7 +415,15 @@
       "section": "QUASAR Sparse Attention",
       "original": false,
       "added": "1.0.0",
-      "version": "1.0.0"
+      "version": "1.1.0",
+      "history": [
+        {
+          "version": "1.1.0",
+          "date": "2026-12-30",
+          "change": "Optional `blockfit`: adjusts the block summaries to a few fully computed queries (BlockFit). Off by default; nothing changes then.",
+          "pack": "1.7.1"
+        }
+      ]
     },
     "GroupedResidualCache": {
       "section": "Grouped Residual Cache (LiteCa)",
@@ -547,7 +571,15 @@
       "section": "Steered Noise Sampler",
       "original": false,
       "added": "1.0.0",
-      "version": "1.0.0"
+      "version": "1.0.1",
+      "history": [
+        {
+          "version": "1.0.1",
+          "date": "2026-12-30",
+          "change": "Fixed: a noise mask on the latent (inpainting, locked sound) is now respected. Before, the masked part was sampled as well.",
+          "pack": "1.7.1"
+        }
+      ]
     },
     "X0LiftSampler": {
       "section": "X0 Lift Sampler",
@@ -753,7 +785,15 @@
       "section": "MIDS Sampler",
       "original": false,
       "added": "1.0.0",
-      "version": "1.0.0"
+      "version": "1.0.1",
+      "history": [
+        {
+          "version": "1.0.1",
+          "date": "2026-12-30",
+          "change": "Fixed: a noise mask on the latent (inpainting, locked sound) is now respected. Before, the masked part was sampled as well.",
+          "pack": "1.7.1"
+        }
+      ]
     },
     "RoSIEEncode": {
       "section": "RoSIE Encode",
@@ -929,7 +969,7 @@
           "version": "1.3.0",
           "date": "2026-12-30",
           "change": "A keyframed sun with live shadows (L), a `Casts a shadow` switch per box, and + Room. Ctrl+Z in the editor no longer also undoes the ComfyUI graph behind it, which could lose the edits. The editor's 3D library was missing from the GitHub download, so the editor didn't open there; fixed.",
-          "pack": "1.6.0"
+          "pack": "1.7.0"
         }
       ]
     },
@@ -969,7 +1009,7 @@
           "version": "1.0.1",
           "date": "2026-12-30",
           "change": "Fixed a CPU/CUDA device mix that stopped the sampler on GPUs (contributed by mr7thing).",
-          "pack": "1.6.0"
+          "pack": "1.7.0"
         }
       ]
     },
@@ -1037,7 +1077,7 @@
           "version": "1.3.0",
           "date": "2026-12-30",
           "change": "Optional `planner_sun` and `shadow_samples`: the planner's sun with soft shadows. New output `light_prompt` with `video_number` and `picture_number`. Plans without a sun draw exactly as before.",
-          "pack": "1.6.0"
+          "pack": "1.7.0"
         }
       ]
     },
@@ -1281,7 +1321,15 @@
       "section": "SPADE Sparse Attention",
       "original": false,
       "added": "1.5.0",
-      "version": "1.0.0"
+      "version": "1.1.0",
+      "history": [
+        {
+          "version": "1.1.0",
+          "date": "2026-12-30",
+          "change": "Optional `blockfit`: adjusts the block summaries to a few fully computed queries (BlockFit). Off by default; nothing changes then.",
+          "pack": "1.7.1"
+        }
+      ]
     },
     "ResidueFreeEditGuider": {
       "section": "Residue-Free Edit Guider (Dual-PAG)",
@@ -1414,193 +1462,201 @@
     "FastDriverSampler": {
       "section": "Fast-Driver Sampler",
       "original": false,
-      "added": "1.6.0",
+      "added": "1.7.0",
       "version": "1.0.0"
     },
     "StructuredNoiseDriver": {
       "section": "Structured Noise Driver",
       "original": false,
-      "added": "1.6.0",
+      "added": "1.7.0",
       "version": "1.0.0"
     },
     "VelocityVariationProbe": {
       "section": "Velocity Variation Probe",
       "original": false,
-      "added": "1.6.0",
+      "added": "1.7.0",
       "version": "1.0.0"
     },
     "VelocityVariationScheduler": {
       "section": "Velocity Variation Scheduler",
       "original": false,
-      "added": "1.6.0",
+      "added": "1.7.0",
       "version": "1.0.0"
     },
     "ENCORECalibrate": {
       "section": "ENCORE Calibrate",
       "original": false,
-      "added": "1.6.0",
+      "added": "1.7.0",
       "version": "1.0.0"
     },
     "ENCORESampler": {
       "section": "ENCORE Sampler",
       "original": false,
-      "added": "1.6.0",
+      "added": "1.7.0",
       "version": "1.0.0"
     },
     "TESSparseAttention": {
       "section": "TES Sparse Attention",
       "original": false,
-      "added": "1.6.0",
+      "added": "1.7.0",
       "version": "1.0.0"
     },
     "AstraSparseAttention": {
       "section": "Astra Sparse Attention",
       "original": false,
-      "added": "1.6.0",
-      "version": "1.0.0"
+      "added": "1.7.0",
+      "version": "1.1.0",
+      "history": [
+        {
+          "version": "1.1.0",
+          "date": "2026-12-30",
+          "change": "Optional `blockfit`: adjusts the block summaries to a few fully computed queries (BlockFit). Off by default; nothing changes then.",
+          "pack": "1.7.1"
+        }
+      ]
     },
     "AnchorFramePick": {
       "section": "Anchor Frame Pick",
       "original": false,
-      "added": "1.6.0",
+      "added": "1.7.0",
       "version": "1.0.0"
     },
     "AnchorFrameConditioning": {
       "section": "Anchor Frame Conditioning",
       "original": false,
-      "added": "1.6.0",
+      "added": "1.7.0",
       "version": "1.0.0"
     },
     "BoxWorldJoint": {
       "section": "Box Joint (Door, Lid, Drawer)",
       "original": true,
-      "added": "1.6.0",
+      "added": "1.7.0",
       "version": "1.0.0"
     },
     "BoxWorldToWorldVerse": {
       "section": "Box World to WorldVerse Scene",
       "original": false,
-      "added": "1.6.0",
+      "added": "1.7.0",
       "version": "1.0.0"
     },
     "PoseRankPositions": {
       "section": "Pose Rank Positions",
       "original": false,
-      "added": "1.6.0",
+      "added": "1.7.0",
       "version": "1.0.0"
     },
     "MAGI2SamplerBridge": {
       "section": "MAGI-2 Sampler Bridge",
       "original": true,
-      "added": "1.6.0",
+      "added": "1.7.0",
       "version": "1.0.0"
     },
     "MAGI2Sigmas": {
       "section": "MAGI-2 Sigmas",
       "original": true,
-      "added": "1.6.0",
+      "added": "1.7.0",
       "version": "1.0.0"
     },
     "MAGI2ReferenceVideo": {
       "section": "MAGI-2 Reference Video",
       "original": true,
-      "added": "1.6.0",
+      "added": "1.7.0",
       "version": "1.0.0"
     },
     "GeometryFence": {
       "section": "Geometry Fence",
       "original": false,
-      "added": "1.6.0",
+      "added": "1.7.0",
       "version": "1.0.0"
     },
     "GeometryToSplat": {
       "section": "Geometry to Splat",
       "original": true,
-      "added": "1.6.0",
+      "added": "1.7.0",
       "version": "1.0.0"
     },
     "SplatColorSolve": {
       "section": "Splat Color Solve",
       "original": false,
-      "added": "1.6.0",
+      "added": "1.7.0",
       "version": "1.0.0"
     },
     "SplatDetailLayer": {
       "section": "Splat Detail Layer",
       "original": false,
-      "added": "1.6.0",
+      "added": "1.7.0",
       "version": "1.0.0"
     },
     "SplatRender": {
       "section": "Splat Render",
       "original": true,
-      "added": "1.6.0",
+      "added": "1.7.0",
       "version": "1.0.0"
     },
     "SplatPhotoDetail": {
       "section": "Splat Photo Detail",
       "original": false,
-      "added": "1.6.0",
+      "added": "1.7.0",
       "version": "1.0.0"
     },
     "PickAnchorViews": {
       "section": "Pick Anchor Views",
       "original": false,
-      "added": "1.6.0",
+      "added": "1.7.0",
       "version": "1.0.0"
     },
     "MemoryAnchorCanvas": {
       "section": "Memory Anchor Canvas",
       "original": false,
-      "added": "1.6.0",
+      "added": "1.7.0",
       "version": "1.0.0"
     },
     "BoxWorldSurfaceMemory": {
       "section": "Box World Surface Memory",
       "original": false,
-      "added": "1.6.0",
+      "added": "1.7.0",
       "version": "1.0.0"
     },
     "WorldMemoryPanorama": {
       "section": "World Memory Panorama",
       "original": false,
-      "added": "1.6.0",
+      "added": "1.7.0",
       "version": "1.0.0"
     },
     "WorldMemoryWriteBack": {
       "section": "World Memory Write-Back",
       "original": false,
-      "added": "1.6.0",
+      "added": "1.7.0",
       "version": "1.0.0"
     },
     "WorldMemoryView": {
       "section": "World Memory View",
       "original": false,
-      "added": "1.6.0",
+      "added": "1.7.0",
       "version": "1.0.0"
     },
     "WorldLedgerAsk": {
       "section": "World Ledger Ask",
       "original": false,
-      "added": "1.6.0",
+      "added": "1.7.0",
       "version": "1.0.0"
     },
     "WorldLedgerPlan": {
       "section": "World Ledger Plan",
       "original": false,
-      "added": "1.6.0",
+      "added": "1.7.0",
       "version": "1.0.0"
     },
     "WorldLedgerRecord": {
       "section": "World Ledger Record",
       "original": false,
-      "added": "1.6.0",
+      "added": "1.7.0",
       "version": "1.0.0"
     },
     "WorldLedgerPicture": {
       "section": "World Ledger Picture",
       "original": false,
-      "added": "1.6.0",
+      "added": "1.7.0",
       "version": "1.0.0"
     },
     "NativeAnchorGuider": {
@@ -1643,7 +1699,15 @@
       "section": "DCA2 Cache (Corrected Reuse)",
       "original": false,
       "added": "1.7.0",
-      "version": "1.0.0"
+      "version": "1.1.0",
+      "history": [
+        {
+          "version": "1.1.0",
+          "date": "2026-12-30",
+          "change": "Closer to the paper: the first block's reference is now always the last full step, so slow drift is noticed (before, every reused step moved it). `full_first` is 4 instead of 5 for new nodes. Optional `tokens`: keep testing the same 64 tokens, as in the paper, or draw new ones each step.",
+          "pack": "1.7.1"
+        }
+      ]
     },
     "CacheAdapter": {
       "section": "Cache Adapter",
@@ -1758,7 +1822,55 @@
       "original": false,
       "added": "1.7.0",
       "version": "1.0.0"
+    },
+    "DisplacementCalibrate": {
+      "section": "Displacement Calibrate",
+      "original": false,
+      "added": "1.7.1",
+      "version": "1.0.0"
+    },
+    "DisplacementSampler": {
+      "section": "Displacement Sampler",
+      "original": false,
+      "added": "1.7.1",
+      "version": "1.0.0"
+    },
+    "SolAttn2": {
+      "section": "Sol-Attn2 Sparse Attention",
+      "original": false,
+      "added": "1.7.1",
+      "version": "1.0.0"
+    },
+    "OGFlowWarp": {
+      "section": "OGFlow Warp",
+      "original": false,
+      "added": "1.7.1",
+      "version": "1.0.0"
+    },
+    "OGFlowSampler": {
+      "section": "OGFlow Sampler",
+      "original": false,
+      "added": "1.7.1",
+      "version": "1.0.0"
+    },
+    "OGFlowFinish": {
+      "section": "OGFlow Finish",
+      "original": false,
+      "added": "1.7.1",
+      "version": "1.0.0"
+    },
+    "PixelWorldWorkspace": {
+      "section": "PixelWorld Workspace",
+      "original": false,
+      "added": "1.7.1",
+      "version": "1.0.0"
+    },
+    "PixelWorldVideo": {
+      "section": "PixelWorld Video",
+      "original": false,
+      "added": "1.7.1",
+      "version": "1.0.0"
     }
   },
-  "new_since": "1.6.0"
+  "new_since": "1.1.0"
 }

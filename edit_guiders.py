@@ -6,6 +6,7 @@
 #   VicoEditGuider  VicoEdit (arXiv 2604.04487): inversion-free (FlowEdit-style)
 #                   editing that gives the target pass an extra visual-context
 #                   image, plus a mask term that keeps the background.
+#                   method "shared state": GRAPE (arXiv 2612.46980, github.com/useok-choi/GRAPE, MIT) instead of FlowEdit.
 #   StylusGuider    Stylus (arXiv 2411.15913): training-free style transfer by
 #                   swapping self-attention keys/values with those recorded
 #                   while inverting a style latent (made for mel-spectrogram
@@ -56,9 +57,15 @@ class VicoEditGuider(comfy.samplers.CFGGuider):
         V_k = v_tar(z_tar_s | target prompt + context image) - v_src(z_src_s | source prompt)
     V = mean_k V_k;  z_FE += (s' - s) (V + alpha * grad)
     grad = -2 * keep * (z_src - z0_hat),  z0_hat = z_FE - s V    (mask term; latent space here)
+
+    shared = True is GRAPE. Both prompts are read at one state z_s = (1 - s) z + s eps, so one unconditional call serves
+    both (3 calls per draw), and the step is lengthened when the edit is behind schedule:
+        u = v_src - v_tar,  d = (z_s - s v_tar) - z_src,  l = s - s'
+        gap = <z_src + (1 - s') d - (z + l u), d>;  gap > 0 and <u, d> > 0:  l += gap / <u, d>, at most max_step * l
+    max_step = 1 leaves the ordinary step (the paper's "gradient-aligned field"). The mask term keeps the ordinary length.
     """
 
-    def __init__(self, model_patcher, cfg_source, samples, skip_steps, keep_strength, seed):
+    def __init__(self, model_patcher, cfg_source, samples, skip_steps, keep_strength, seed, shared=False, max_step=3.0):
         super().__init__(model_patcher)
         self.cfg_source = cfg_source
         self.K = max(1, int(samples))
@@ -66,6 +73,16 @@ class VicoEditGuider(comfy.samplers.CFGGuider):
         self.alpha = keep_strength
         self.seed = int(seed)
         self.edit_mask = None
+        self.shared, self.max_step = bool(shared), max(1.0, float(max_step))
+
+    def _pair(self, x, sig, pos, neg, spos, sneg, mo):
+        """Clean estimates (source prompt, target prompt) at one state, sharing the unconditional when both use the same."""
+        need_t, need_s = neg is not None and self.cfg != 1.0, sneg is not None and self.cfg_source != 1.0
+        conds = [spos, pos] + ([neg] if need_t or (need_s and sneg is neg) else []) + ([sneg] if need_s and sneg is not neg else [])
+        out = comfy.samplers.calc_cond_batch(self.inner_model, conds, x, sig, mo)
+        cs, ct = out[:2]
+        us = out[-1] if need_s else None
+        return (us + self.cfg_source * (cs - us) if need_s else cs), (out[2] + self.cfg * (ct - out[2]) if need_t else ct)
 
     def inner_sample(self, noise, latent_image, device, sampler, sigmas, denoise_mask, callback, disable_pbar, seed,
                      latent_shapes=None):
@@ -95,14 +112,21 @@ class VicoEditGuider(comfy.samplers.CFGGuider):
         z = z_src.clone()
         s_in = z.new_ones([z.shape[0]])
         n = len(sigmas) - 1
+        scales = []
         for i in range(min(self.skip, n), n):
             s, s_next = float(sigmas[i]), float(sigmas[i + 1])
             if s <= 0:
                 break
             sig = sigmas[i] * s_in
             V = torch.zeros_like(z)
+            aim = torch.zeros_like(z)
             for _ in range(self.K):
                 eps = torch.randn(z.shape, generator=gen).to(z.device, z.dtype)
+                if self.shared:
+                    x0s, x0t = self._pair(ms.noise_scaling(sigmas[i], eps, z), sig, pos, neg, spos, sneg, mo)
+                    V += (x0s - x0t) / s
+                    aim += x0t / self.K
+                    continue
                 zs = ms.noise_scaling(sigmas[i], eps, z_src)
                 zt = z + zs - z_src
                 x0s = _guided(self.inner_model, spos, sneg, self.cfg_source, zs, sig, mo)
@@ -113,10 +137,28 @@ class VicoEditGuider(comfy.samplers.CFGGuider):
             z0_hat = z - s * V
             if keep is not None:
                 step = step + self.alpha * (-2.0 * keep * (z_src - z0_hat))
-            z = z + (s_next - s) * step
+            z_new = z + (s_next - s) * step
+            if self.shared and self.max_step > 1.0:
+                extra = extra_step(z, z_src, -V, aim, s, s_next, self.max_step)
+                z_new = z_new - extra * V
+                scales.append(1.0 + float(extra.mean()) / max(s - s_next, 1e-12))
+            z = z_new
             if callback is not None:
                 callback(i, z0_hat, z, n)
+        if scales:
+            print(f"{LOG} VicoEdit (GRAPE): step lengths x{min(scales):.2f} to x{max(scales):.2f}, mean x{sum(scales) / len(scales):.2f}")
         return z
+
+
+def extra_step(z, z_src, u, aim, s, s_next, cap, eps=1e-6):
+    """GRAPE's addition to the step length l = s - s_next, per picture, shaped to broadcast over z."""
+    l = s - s_next
+    flat = lambda t: t.float().flatten(1)
+    d = flat(aim - z_src)
+    gap = ((1.0 - s_next) * d - flat(z - z_src) - l * flat(u)).mul(d).sum(1)
+    ud = (flat(u) * d).sum(1)
+    add = torch.where((gap > 0) & (ud > eps), gap / (ud + eps), torch.zeros_like(gap)).clamp(max=(cap - 1.0) * l)
+    return add.view(-1, *[1] * (z.ndim - 1)).to(z.dtype)
 
 
 # ----------------------------------------------------------------------------

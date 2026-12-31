@@ -576,10 +576,10 @@
       "outputs": [],
       "title": "About this workflow",
       "widgets_values": [
-        "### SurfShot Lift\n*SurfShot Lift: put invented surfaces back into 3D, then reshoot further (progressive orbit)*\n\nExample workflow from **ZLD Nodes** (comfyui-zld).\n\nThe loader nodes hold placeholder file names. Pick your own model, text encoder and VAE files before you run it, and swap the empty latent for the one your model uses.\n\nEvery control is explained in the README: [SurfShot Lift](https://github.com/Z-L-D/comfyui-zld#surfshot-lift)"
+        "### SurfShot Lift\n*SurfShot Lift: put invented surfaces back into 3D, then reshoot further (progressive orbit)*\n\nExample workflow from **ZLD Nodes** (comfyui-zld).\n\nThe loader nodes hold placeholder file names. Pick your own model, text encoder and VAE files before you run it, and swap the empty latent for the one your model uses.\n\nEvery control is explained in the README: [SurfShot Lift](https://github.com/Z-L-D/comfyui-zld/blob/main/docs/nodes/video-and-audio-video.md#surfshot-lift)"
       ],
       "widgets_values_named": {
-        "text": "### SurfShot Lift\n*SurfShot Lift: put invented surfaces back into 3D, then reshoot further (progressive orbit)*\n\nExample workflow from **ZLD Nodes** (comfyui-zld).\n\nThe loader nodes hold placeholder file names. Pick your own model, text encoder and VAE files before you run it, and swap the empty latent for the one your model uses.\n\nEvery control is explained in the README: [SurfShot Lift](https://github.com/Z-L-D/comfyui-zld#surfshot-lift)"
+        "text": "### SurfShot Lift\n*SurfShot Lift: put invented surfaces back into 3D, then reshoot further (progressive orbit)*\n\nExample workflow from **ZLD Nodes** (comfyui-zld).\n\nThe loader nodes hold placeholder file names. Pick your own model, text encoder and VAE files before you run it, and swap the empty latent for the one your model uses.\n\nEvery control is explained in the README: [SurfShot Lift](https://github.com/Z-L-D/comfyui-zld/blob/main/docs/nodes/video-and-audio-video.md#surfshot-lift)"
       },
       "color": "#432",
       "bgcolor": "#653"

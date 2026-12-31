@@ -1,12 +1,13 @@
 # dca_cache.py
 #
-# DCA2 Cache: direction-corrected adaptive caching, also called Corrected Cache Reuse.
+# DCA2 Cache: direction-corrected adaptive caching, also called Corrected Cache Reuse (DCA^2, arXiv 2612.46222).
 #
-# Mechanism from the public description and code of Direction-Corrected-Adaptive-Cache; that repository has no licence
-# and its paper was not out on 2026-12-29, so this is a reimplementation for ComfyUI and no code is copied.
+# Mechanism from the paper and the public repository Direction-Corrected-Adaptive-Cache. The repository has no licence, so
+# this is a reimplementation for ComfyUI and no code is copied.
 #
 #   full step      every block runs; the raw output of each block's attention and feed-forward module is kept
-#   gate           block 0 runs on every step. Before it does, its output is also predicted from its own kept features
+#   gate           block 0 runs on every step. Before it does, its output is also predicted from its own features of the
+#                  last full step (never corrected, not refreshed by reused steps, so drift adds up until it is noticed)
 #                  under this step's modulation; score = rms(real change - predicted change) / rms(real change) * sigma,
 #                  on 64 random tokens. score >= threshold: full step. The first stream (cond or uncond) to arrive
 #                  decides for all streams of the step.
@@ -17,13 +18,15 @@
 #                  y + strength * (beta * y + bias), i.e. the feature moved ahead along the direction it has been
 #                  drifting. The step's own output is not touched.
 #
-# Defaults are the repository's: threshold 0.1 (quality) or 0.2 (fast), strength 0.75, ridge 0.3 x the mean channel
-# variance, steps 0-4 and the last one always full, correction from step 4 on.
+# Defaults are the paper's: threshold 0.1 (quality) or 0.2 (fast; on MiniMax H3 1.39x and 1.94x, but on FLUX.1-dev 0.2
+# costs visible quality), strength 0.75, ridge 0.3 x the mean channel variance, steps 0-3 and the last one always full,
+# correction from step 4 on.
 #
 # Ours (not in the source): which modules to keep on models it does not cover (KEEP below); models whose blocks have no
 # separate attention / feed-forward modules (MOSS, ACE-Step, YuE 2) keep one residual per block instead, which has no
 # fresh modulation; the 64 gate tokens are drawn from the second half of the sequence, where the packed models hold
-# their picture or video tokens; max_reuse, an optional cap on reused steps in a row; keeping the features in system RAM.
+# their picture or video tokens; max_reuse, an optional cap on reused steps in a row;
+# drawing new gate tokens every step (the paper keeps one set for the whole run: tokens = "fixed (paper)"); keeping the features in system RAM.
 
 import torch
 
@@ -59,13 +62,14 @@ def _gated(x, kept, gate, dims):
 
 
 class DCAState:
-    def __init__(self, threshold=0.1, strength=0.75, ridge=0.3, full_first=5, full_last=1, full_extra="", correct_from=4,
-                 max_reuse=0, store="model device", seed=0, log_tag=""):
+    def __init__(self, threshold=0.1, strength=0.75, ridge=0.3, full_first=4, full_last=1, full_extra="", correct_from=4,
+                 max_reuse=0, store="model device", seed=0, log_tag="", tokens="new every step"):
         self.threshold, self.strength, self.ridge = float(threshold), float(strength), float(ridge)
         self.first, self.last = max(1, int(full_first)), max(0, int(full_last))
         self.extra = {int(p) for p in str(full_extra or "").replace(" ", "").split(",") if p.lstrip("-").isdigit()}
         self.correct_from, self.max_reuse = int(correct_from), int(max_reuse)
         self.cpu, self.seed, self.log_tag = store == "system RAM", int(seed), str(log_tag or "")
+        self.fixed_tokens = str(tokens).startswith("fixed")
         self.clock = StepClock(self.reset)
         self.kinds = {}
         self.cur = None
@@ -111,12 +115,21 @@ class DCAState:
     def put(self, j, name, k, v):
         key, i = (self.cur["key"], self.cur["pass"], j, name, k), self.cur["step"]
         new = v.detach()
+        if j == 0:                      # the gate's reference: raw, and only replaced when the step turns out to be full
+            self.cur.setdefault("anchor", {})[key] = new.cpu() if self.cpu else new.clone()
+            return
         old = self.kept.get(key)
         if (old is not None and self.strength > 0 and i >= self.correct_from and i < self.cur["n"] - 1 and old.shape == new.shape):
             new = correct(old.to(new.device), new, self.strength, self.ridge)
         else:
             new = new.clone()
         self.kept[key] = new.cpu() if self.cpu else new
+
+    def settle(self):
+        """After block 0: keep its features if this step runs in full, drop them otherwise."""
+        new = self.cur.pop("anchor", None)
+        if new and self.full.get(self.cur["step"]):
+            self.kept.update(new)
 
     def nbytes(self):
         return sum(v.numel() * v.element_size() for v in self.kept.values())
@@ -126,7 +139,7 @@ class DCAState:
     def gate(self, x0, real, pred):
         cur = self.cur
         num = den = 0.0
-        g = torch.Generator().manual_seed(self.seed + cur["step"])
+        g = torch.Generator().manual_seed(self.seed + (0 if self.fixed_tokens else cur["step"]))
         for a, r, p in zip(x0[:1], real[:1], pred[:1]):       # Flux: the picture stream; one-tensor models: the sequence
             L = a.shape[-2]
             lo = 0 if len(x0) > 1 else L // 2
@@ -281,8 +294,10 @@ def _block_forward(st, j, n, block, kind):
                     st.full[i] = True
                 else:
                     st.full[i] = st.gate(x0, o, pred) >= st.threshold
-                return out
-            return real(call, tensors, args, kwargs, True)[0]
+            else:
+                out = real(call, tensors, args, kwargs, True)[0]
+            st.settle()
+            return out
         if st.full.get(i, True) or j == n - 1:
             return real(call, tensors, args, kwargs, j != n - 1)[0]
         out = predict(call, tensors, args, kwargs, where)

@@ -440,10 +440,10 @@
       "outputs": [],
       "title": "About this workflow",
       "widgets_values": [
-        "### MAGI-2\n*MAGI-2: samplers, schedule and reference video*\n\nExample workflow from **ZLD Nodes** (comfyui-zld).\n\nThe loader nodes hold placeholder file names. Pick your own model, text encoder and VAE files before you run it, and swap the empty latent for the one your model uses.\n\nEvery control is explained in the README: [MAGI-2](https://github.com/Z-L-D/comfyui-zld#magi-2)"
+        "### MAGI-2\n*MAGI-2: samplers, schedule and reference video*\n\nExample workflow from **ZLD Nodes** (comfyui-zld).\n\nThe loader nodes hold placeholder file names. Pick your own model, text encoder and VAE files before you run it, and swap the empty latent for the one your model uses.\n\nEvery control is explained in the README: [MAGI-2](https://github.com/Z-L-D/comfyui-zld/blob/main/docs/nodes/video-and-audio-video.md#magi-2)"
       ],
       "widgets_values_named": {
-        "text": "### MAGI-2\n*MAGI-2: samplers, schedule and reference video*\n\nExample workflow from **ZLD Nodes** (comfyui-zld).\n\nThe loader nodes hold placeholder file names. Pick your own model, text encoder and VAE files before you run it, and swap the empty latent for the one your model uses.\n\nEvery control is explained in the README: [MAGI-2](https://github.com/Z-L-D/comfyui-zld#magi-2)"
+        "text": "### MAGI-2\n*MAGI-2: samplers, schedule and reference video*\n\nExample workflow from **ZLD Nodes** (comfyui-zld).\n\nThe loader nodes hold placeholder file names. Pick your own model, text encoder and VAE files before you run it, and swap the empty latent for the one your model uses.\n\nEvery control is explained in the README: [MAGI-2](https://github.com/Z-L-D/comfyui-zld/blob/main/docs/nodes/video-and-audio-video.md#magi-2)"
       },
       "color": "#432",
       "bgcolor": "#653"

@@ -2,48 +2,61 @@
 
 The pack's version is `version` in `pyproject.toml`. Each node also has its own version (shown under its README heading, with an **Update history** where it has changed); `docs/node_tags.json` holds both. Pack versions follow semver: a minor release adds nodes or new options that keep saved workflows working, a patch release only fixes things, and a major release would break saved workflows.
 
-## 1.7.0 (unreleased)
+## 1.7.1 (2026-12-31)
 
-26 new nodes (251 in total) and one updated node. Saved 1.6.0 workflows load unchanged.
+8 new nodes (259 in total) and eight updated ones. Saved workflows load unchanged.
 
 ### New nodes
 
+- **Speed:** Sol-Attn2 Sparse Attention (runs NVIDIA's 4-bit kernel on RTX 5090 class cards when it is installed), Displacement Calibrate and Displacement Sampler (DDC: a long schedule with a third of its model calls).
+- **Editing:** OGFlow Warp, OGFlow Sampler and OGFlow Finish (move a contour in a photo exactly; the image model only fills in detail).
+- **Video:** PixelWorld Workspace and PixelWorld Video (a coding agent writes a program that draws the video).
+
+### Updated nodes
+
+- **DCA2 Cache 1.1.0:** the first block is always compared with the last full step, so slow drift is noticed. New nodes start with 4 full steps instead of 5. Optional `tokens`.
+- **VicoEdit Guider 1.1.0:** optional `method`: shared state (GRAPE), which changes less of the picture by accident.
+- **QUASAR, SPADE and Astra Sparse Attention 1.1.0:** optional `blockfit`, which corrects the block summaries on every call.
+
+### Fixed
+
+- **Steered Noise Sampler, NR-SMC Sampler and MIDS Sampler 1.0.1** ignored a noise mask on the latent: inpainting changed the whole picture, and locked sound was sampled again. The mask is now respected.
+
+## 1.7.0 (2026-12-30)
+
+The first release on GitHub since 1.1. It contains everything listed under 1.2.0 to 1.5.0 below, plus 58 new nodes: 105 nodes more than 1.1, 251 in total. Everything added since 1.1 carries a NEW badge in the README. Saved workflows from earlier versions load unchanged: every new input is optional, and its default keeps the earlier behaviour.
+
+### New nodes since 1.5.0
+
+- **Speed and memory:** TES Sparse Attention and Astra Sparse Attention (training-free sparse attention with a budget shared between the heads), DCA2 Cache (tests before it skips and corrects what it keeps), Cache Adapter (learns to repair reused steps), Shared Blocks (smaller models without training).
 - **Guidance:** Native Anchor Guider (REG) (correct layouts above the trained size), InL Apply and InL Train (guided quality at cfg 1 from one trained layer).
-- **Speed and memory:** DCA2 Cache (tests before it skips and corrects what it keeps), Cache Adapter (learns to repair reused steps), Shared Blocks (smaller models without training).
-- **Variety:** Variety Record, Variety Plan (MOSAIC), Variety Mix (share a grid of pictures out among settings).
+- **Few-step sampling:** Fast-Driver Sampler and Structured Noise Driver (bounded, structured noise instead of random noise; pair correction for distilled models), Velocity Variation Probe and Velocity Variation Scheduler (steps where the velocity changes fastest), ENCORE Calibrate and ENCORE Sampler (a learned correction at the end of a short run).
+- **Video:** Anchor Frame Pick and Anchor Frame Conditioning (pin a good frame where a clip loses its subject; with first and last frame, first frame only or last frame only), Pose Rank Positions (experiment).
+- **Long video and depth:** Drift Report and Drift Correct (for videos made clip by clip), Seamless Latent Upscale (LTX-2), Align Depth Views (TerraAlign).
+- **Box worlds:** Box Joint (Door, Lid, Drawer), Box World Surface Memory, Box World to WorldVerse Scene.
+- **Memory across shots:** Memory Anchor Canvas, World Memory Panorama, World Memory Write-Back, World Memory View, World Ledger Ask, World Ledger Plan, World Ledger Record, World Ledger Picture.
+- **MAGI-2:** MAGI-2 Sampler Bridge, MAGI-2 Sigmas, MAGI-2 Reference Video.
+- **Gaussian splats and views:** Geometry Fence, Geometry to Splat, Splat Color Solve, Splat Detail Layer, Splat Render, Splat Photo Detail, Pick Anchor Views.
 - **Editing:** Identity Link Bias (FreeID), Split-GN VAE Decode, LumiOmini Lamp and LumiOmini Relight (change the lamps in a photo), Drag Edges (CannyDrag).
-- **Video:** Drift Report and Drift Correct (for videos made clip by clip), Seamless Latent Upscale (LTX-2), Align Depth Views (TerraAlign).
+- **Variety:** Variety Record, Variety Plan (MOSAIC), Variety Mix (share a grid of pictures out among settings).
 - **Sound:** Object Sound, Object Sound Guider, Object Sound Mix, Save Ambisonic WAV (one track per object, in stereo or 360 degrees), Stem Fission, Stem Fission Dereverb, ACE Lyric Length.
 - **Diagnostics:** Sampler Check.
 
 ### Updated nodes
 
-- **Budget Cache 1.1.0:** optional `max_consecutive`, a cap on skipped steps in a row.
-
-## 1.6.0 (2026-12-30)
-
-The first release on GitHub since 1.1. It contains everything listed under 1.2.0 to 1.5.0 below, plus 32 new nodes: 79 nodes more than 1.1, 225 in total. Everything added since 1.1 carries a NEW badge in the README. Saved workflows from earlier versions load unchanged: every new input is optional, and its default keeps the earlier behaviour.
-
-### New nodes since 1.5.0
-
-- **Speed:** TES Sparse Attention and Astra Sparse Attention (training-free sparse attention with a budget shared between the heads).
-- **Few-step sampling:** Fast-Driver Sampler and Structured Noise Driver (bounded, structured noise instead of random noise; pair correction for distilled models), Velocity Variation Probe and Velocity Variation Scheduler (steps where the velocity changes fastest), ENCORE Calibrate and ENCORE Sampler (a learned correction at the end of a short run).
-- **Video:** Anchor Frame Pick and Anchor Frame Conditioning (pin a good frame where a clip loses its subject; with first and last frame, first frame only or last frame only), Pose Rank Positions (experiment).
-- **Box worlds:** Box Joint (Door, Lid, Drawer), Box World Surface Memory, Box World to WorldVerse Scene.
-- **Memory across shots:** Memory Anchor Canvas, World Memory Panorama, World Memory Write-Back, World Memory View, World Ledger Ask, World Ledger Plan, World Ledger Record, World Ledger Picture.
-- **MAGI-2:** MAGI-2 Sampler Bridge, MAGI-2 Sigmas, MAGI-2 Reference Video.
-- **Gaussian splats and views:** Geometry Fence, Geometry to Splat, Splat Color Solve, Splat Detail Layer, Splat Render, Splat Photo Detail, Pick Anchor Views.
-
-### Updated nodes
-
 - **Box World Planner 1.3.0:** a keyframed sun with live shadows, a *Casts a shadow* switch per box, and a ready-made room with a window.
 - **Box World Guide Render 1.3.0:** renders the planner's sun with soft shadows (`planner_sun`, `shadow_samples`). A new fourth output, `light_prompt`, holds the prompt lines that go with it.
+- **Budget Cache 1.1.0:** optional `max_consecutive`, a cap on skipped steps in a row.
 
 ### Fixed
 
 - **Box World Planner:** the 3D library the editor needs (`web/lib/three`) was missing from the GitHub repository, so the editor didn't open when the pack was installed from there.
 - **Box World Planner:** Ctrl+Z in the editor also undid the ComfyUI graph behind it, which could lose the edits.
 - **JiT-World Block Sampler (H3) 1.0.1:** a CPU / CUDA device mix that stopped the sampler on GPUs (contributed by mr7thing).
+
+### Documentation
+
+- The node reference moved from one long README to one page per category in `docs/nodes/`. GitHub shows only the first 500 KB of a README, so the later sections were cut off and their links led nowhere. The Contents list in the README links to every node.
 
 ## 1.5.0 (2026-12-24)
 

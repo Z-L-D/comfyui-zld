@@ -45,7 +45,7 @@ class QuasarState:
     def __init__(self, block_q=128, block_kv=128, keep_blocks=52, keep_fraction=0.0, recovery=True,
                  force_local=False, min_tokens=4096, dense_first=0.0, dense_last=0.0, dense_layers="",
                  backend="reference", chunk_mb=512, probe_every=0, probe_rows=256, log_tag="", fp32=False,
-                 timing=False):
+                 timing=False, blockfit=False, fit_probes=0, fit_ridge=0.0):
         self.bq = int(block_q)
         self.bk = int(block_kv)
         self.keep = int(keep_blocks)
@@ -63,6 +63,7 @@ class QuasarState:
         self.log_tag = str(log_tag or "").strip()
         self.fp32 = bool(fp32)
         self.timing = bool(timing)
+        self.blockfit, self.fit_probes, self.fit_ridge = bool(blockfit), int(fit_probes), float(fit_ridge)
         self.flex_failed = None
         self.new_run()
 
@@ -81,9 +82,16 @@ class QuasarState:
         pass
 
     def run(self, attend, q, k, v, scale, extra_k, extra_v, gen):
-        info = select_blocks(q, k, self, scale)
+        info = self.fitted(select_blocks(q, k, self, scale), q, k, v, scale, extra_k, extra_v)
         out, used = attend(info)
         return out, used, info
+
+    def fitted(self, info, q, k, v, scale, extra_k, extra_v):
+        """BlockFit (blockfit.py): adjusts the block summaries to a few fully computed queries, when switched on."""
+        if self.blockfit and self.recovery and info["nK"] > 1:
+            from .blockfit import fit
+            fit(self, info, q, k, v, scale, extra_k, extra_v)
+        return info
 
     def layer_of(self, to):
         bi = to.get("block_index", None)
@@ -133,6 +141,9 @@ class QuasarState:
                             "backend": self.backend, "min_tokens": self.min_tokens},
                "calls_sparse": st["sparse"], "calls_dense": st["dense"],
                "backend_used": st["backend_used"], "steps_seen": len(st["steps"])}
+        if st.get("fit"):
+            before, after = (float(sum(float(p[i]) for p in st["fit"])) for i in (0, 1))
+            out["blockfit_error_left"] = (after / before) ** 0.5 if before > 0 else 1.0
         if st["density"]:
             out["mean_kept_fraction"] = sum(st["density"]) / len(st["density"])
         if self.timing:
@@ -169,6 +180,8 @@ class QuasarState:
         msg = f"{self.label} {st['sparse']} calls sparse, {st['dense']} dense"
         if "mean_kept_fraction" in s:
             msg += f", kept {100 * s['mean_kept_fraction']:.1f}% of key blocks"
+        if "blockfit_error_left" in s:
+            msg += f"; BlockFit left {100 * s['blockfit_error_left']:.0f}% of the error on its own test queries"
         if "probe" in s:
             p = s["probe"]
             msg += (f"; probe n={p['n']} rel_err {p['rel_err']:.4f}"
@@ -186,6 +199,8 @@ class QuasarState:
                 kf = s.get("mean_kept_fraction", 1.0)
                 cf = (st["sparse"] * kf + st["dense"]) / n
             m = {"calls_sparse": st["sparse"], "calls_dense": st["dense"]}
+            if "blockfit_error_left" in s:
+                m["blockfit_error_left"] = s["blockfit_error_left"]
             if "mean_kept_fraction" in s:
                 m["kept_fraction"] = s["mean_kept_fraction"]
             if "probe" in s:
@@ -580,7 +595,8 @@ def make_override(st, prev=None):
         st.stats["sparse_s"] += time.perf_counter() - t0
         if st.probe_every > 0 and st.stats["sparse"] % st.probe_every == 0:
             try:
-                pr = (st.check(qd, kd, vd, od, scale, ek, ev, gen) if hasattr(st, "check") and callable(st.check)
+                pr = (st.check_call(qd, kd, vd, od, scale, ek, ev, gen) if hasattr(st, "check_call")
+                      else st.check(qd, kd, vd, od, scale, ek, ev, gen) if hasattr(st, "check") and callable(st.check)
                       else probe(qd, kd, vd, od, st, scale, info, ek, ev, gen))
                 pr["frac"], pr["layer"], pr["step"] = frac, layer, step
                 st.stats["probes"].append(pr)

@@ -2630,17 +2630,21 @@ class VicoEditGuider:
         }, "optional": {
             "source_negative": ("CONDITIONING", {"tooltip": "Negative for the source pass. Default: negative."}),
             "edit_mask": ("MASK", {"tooltip": "1 where the edit may happen (e.g. from RefAM Segment). Outside it the source is preserved."}),
+            "method": (["two states (FlowEdit)", "shared state (GRAPE)"], {"default": "two states (FlowEdit)",
+                "tooltip": "two states: the source and target prompts are read at two different noisy pictures (VicoEdit's own way). shared state: both are read at the same one, which saves a model call per draw, and steps are lengthened when the edit falls behind. Use samples 1 with it."}),
+            "max_step_scale": ("FLOAT", {"default": 3.0, "min": 1.0, "max": 12.0, "step": 0.1,
+                "tooltip": "shared state only. How much longer than normal a step may get (paper: 3, and 6 on FLUX.1-dev). Higher = the edit is completed more fully. 1 = normal steps."}),
         }}
 
     RETURN_TYPES = ("GUIDER",)
     FUNCTION = "get_guider"
     CATEGORY = "ZLD/sampling/guiders"
-    DESCRIPTION = "VicoEdit: inversion-free editing with an extra visual-context image (FlowEdit-style velocity difference averaged over K noise draws) plus background preservation. Runs its own loop: connect the source latent as latent_image; the sampler input is not used."
+    DESCRIPTION = "VicoEdit: inversion-free editing with an extra visual-context image (FlowEdit-style velocity difference averaged over K noise draws) plus background preservation. The shared-state method is GRAPE (arXiv 2612.46980). Runs its own loop: connect the source latent as latent_image; the sampler input is not used."
 
     def get_guider(self, model, positive, negative, source_positive, cfg, cfg_source, samples, skip_steps,
-                   keep_strength, seed, source_negative=None, edit_mask=None):
+                   keep_strength, seed, source_negative=None, edit_mask=None, method="two states (FlowEdit)", max_step_scale=3.0):
         from .edit_guiders import VicoEditGuider as Impl
-        g = Impl(model, cfg_source, samples, skip_steps, keep_strength, seed)
+        g = Impl(model, cfg_source, samples, skip_steps, keep_strength, seed, method.startswith("shared"), max_step_scale)
         conds = {"positive": positive, "negative": negative, "source_positive": source_positive}
         if source_negative is not None:
             conds["source_negative"] = source_negative
@@ -4920,6 +4924,9 @@ class QUASARSparseAttention:
         }, "optional": {
             "chunk_mb": ("INT", {"default": 512, "min": 16, "max": 65536, "tooltip": "reference backend: memory budget per chunk of query blocks."}),
             "fp32": ("BOOLEAN", {"default": False, "tooltip": "Compute the sparse attention in float32 (the paper merges in FP32). Slower; for checking."}),
+            "blockfit": ("BOOLEAN", {"default": False, "tooltip": "BlockFit: on every sparse call, compute a few spread-out queries in full and adjust each head's block summaries to them, keeping the change only where the error on those queries drops. Works with any backend. Needs recovery."}),
+            "fit_queries": ("INT", {"default": 0, "min": 0, "max": 4096, "tooltip": "BlockFit: how many queries per head are computed in full. 0 = as many as each query block has exact key blocks, the paper's choice."}),
+            "fit_ridge": ("FLOAT", {"default": 0.0, "min": 0.0, "max": 100.0, "step": 0.0001, "round": 0.0001, "tooltip": "BlockFit: how strongly changes are held back. 0 = chosen per head by predicting each test query from the others; heads that gain nothing stay unchanged. A fixed value uses the paper's own rule, but the paper doesn't say which value it used."}),
         }}
 
     RETURN_TYPES = ("MODEL",)
@@ -4928,13 +4935,14 @@ class QUASARSparseAttention:
     DESCRIPTION = "QUASAR sparse attention (arXiv 2612.14231): each video query block attends exactly to its top-K key blocks (pooled-score selection) and to the remaining blocks through their summaries (recovery). Training-free; paper: Wan2.1 720p 2.41x, MiniMax H3 1.55x end to end. Text, reference and audio rows stay exact on H3. Use probe_every and log_tag to tune it."
 
     def patch(self, model, keep_blocks, keep_fraction, block_q, block_kv, recovery, force_local, dense_first_percent,
-              dense_last_percent, dense_layers, min_tokens, backend, probe_every, log_tag, timing, chunk_mb=512, fp32=False):
+              dense_last_percent, dense_layers, min_tokens, backend, probe_every, log_tag, timing, chunk_mb=512, fp32=False,
+              blockfit=False, fit_queries=0, fit_ridge=0.0):
         from .quasar import patch_model
         m, _ = patch_model(model, block_q=block_q, block_kv=block_kv, keep_blocks=keep_blocks,
                            keep_fraction=keep_fraction, recovery=recovery, force_local=force_local,
                            min_tokens=min_tokens, dense_first=dense_first_percent, dense_last=dense_last_percent,
                            dense_layers=dense_layers, backend=backend, chunk_mb=chunk_mb, probe_every=probe_every,
-                           log_tag=log_tag, fp32=fp32, timing=timing)
+                           log_tag=log_tag, fp32=fp32, timing=timing, blockfit=blockfit, fit_probes=fit_queries, fit_ridge=fit_ridge)
         return (m,)
 
 
@@ -8944,6 +8952,7 @@ class SPADESparseAttention:
             "log_tag": _log_tag_input(),
             "timing": ("BOOLEAN", {"default": False, "tooltip": "Measure the time spent in attention."}),
             "chunk_mb": ("INT", {"default": 512, "min": 16, "max": 65536, "tooltip": "reference backend: memory per chunk."}),
+            "blockfit": ("BOOLEAN", {"default": False, "tooltip": "BlockFit: on every sparse call, compute a few spread-out queries in full and adjust each head's block summaries to them, keeping the change only where the error on those queries drops. Works with any backend."}),
         }}
 
     RETURN_TYPES = ("MODEL",)
@@ -8953,11 +8962,13 @@ class SPADESparseAttention:
                    "through summaries weighted toward what the head is looking for. No training; an optional check catches calls that go wrong.")
 
     def patch(self, model, sparsity, dense_first_percent, dense_layers, tiles, check, backend, min_tokens, block=64, anchor=1.0,
-              tolerance=0.4, max_failing=0.2, probe_every=0, log_tag="", timing=False, chunk_mb=512):
+              tolerance=0.4, max_failing=0.2, probe_every=0, log_tag="", timing=False, chunk_mb=512,
+              blockfit=False):
         from .spade import patch_spade
         return (patch_spade(model, sparsity=sparsity, block=block, anchor=anchor, tiles=tiles, check=check, tolerance=tolerance,
                             max_failing=max_failing, min_tokens=min_tokens, dense_first=dense_first_percent, dense_layers=dense_layers,
-                            backend=backend, chunk_mb=chunk_mb, probe_every=probe_every, log_tag=log_tag, timing=timing)[0],)
+                            backend=backend, chunk_mb=chunk_mb, probe_every=probe_every, log_tag=log_tag, timing=timing,
+                            blockfit=blockfit)[0],)
 
 
 NODE_CLASS_MAPPINGS["SPADESparseAttention"] = SPADESparseAttention
@@ -9023,6 +9034,7 @@ class AstraSparseAttention:
             "routing": ("BOOLEAN", {"default": True, "tooltip": "Prefer blocks whose average would be wrong (their keys spread along the query), not only blocks with much attention. Off = attention only."}),
             "block": ("INT", {"default": 64, "min": 16, "max": 1024, "step": 16, "tooltip": "Tokens per block. Paper: 64."}),
             **_sparse_common(),
+            "blockfit": ("BOOLEAN", {"default": False, "tooltip": "BlockFit: on every sparse call, compute a few spread-out queries in full and adjust each head's block summaries to them, keeping the change only where the error on those queries drops. Works with any backend."}),
         }}
 
     RETURN_TYPES = ("MODEL",)
@@ -9032,11 +9044,11 @@ class AstraSparseAttention:
                    "where it removes the most error. No training and no saved calibration.")
 
     def patch(self, model, sparsity, dense_first_percent, dense_layers, tiles, backend, min_tokens, routing=True, block=64,
-              probe_every=0, log_tag="", timing=False, chunk_mb=1024):
+              probe_every=0, log_tag="", timing=False, chunk_mb=1024, blockfit=False):
         from .astra_attn import patch_astra
         return (patch_astra(model, sparsity=sparsity, dense_first=dense_first_percent, dense_layers=dense_layers, tiles=tiles, backend=backend,
                             min_tokens=min_tokens, routing=routing, block=block, probe_every=probe_every, log_tag=log_tag, timing=timing,
-                            chunk_mb=chunk_mb)[0],)
+                            chunk_mb=chunk_mb, blockfit=blockfit)[0],)
 
 
 NODE_CLASS_MAPPINGS.update({"TESSparseAttention": TESSparseAttention, "AstraSparseAttention": AstraSparseAttention})
@@ -10135,7 +10147,7 @@ class DCA2Cache:
             "model": ("MODEL", {"tooltip": "Any transformer model with a block list. Flux, Qwen-Image, Krea 2, Wan, LTX-2 and MiniMax H3 keep the output of every attention and feed-forward layer; others keep one residual per block."}),
             "threshold": ("FLOAT", {"default": 0.1, "min": 0.0, "max": 2.0, "step": 0.01, "tooltip": "How wrong the prediction for the first block may be before a step runs in full. Raise for speed (0.2 is the author's fast setting), lower for a closer match. 0 = every step runs in full."}),
             "strength": ("FLOAT", {"default": 0.75, "min": 0.0, "max": 2.0, "step": 0.05, "tooltip": "How far kept features are moved ahead along the direction they have been drifting. 0 = plain reuse. Higher follows change better, but overshoots when the direction turns."}),
-            "full_first": ("INT", {"default": 5, "min": 1, "max": 100, "tooltip": "Steps at the start that always run in full. They set the layout, so lower this only on few-step schedules."}),
+            "full_first": ("INT", {"default": 4, "min": 1, "max": 100, "tooltip": "Steps at the start that always run in full (paper: 4). They set the layout, so lower this only on few-step schedules."}),
             "full_last": ("INT", {"default": 1, "min": 0, "max": 100, "tooltip": "Steps at the end that always run in full. More = cleaner fine detail, slower."}),
             "store": (["model device", "system RAM"], {"default": "model device", "tooltip": "Where the kept features live. They are large on video models (several GB on MiniMax H3): system RAM saves video memory and costs transfer time."}),
         }, "optional": {
@@ -10145,19 +10157,20 @@ class DCA2Cache:
             "full_extra": ("STRING", {"default": "", "tooltip": "Further steps that must run in full, counted from 0, e.g. 12, 20."}),
             "seed": ("INT", {"default": 0, "min": 0, "max": 0xffffffff, "tooltip": "Which 64 tokens the test looks at."}),
             "log_tag": _log_tag_input(),
+            "tokens": (["new every step", "fixed (paper)"], {"default": "new every step", "tooltip": "Which 64 tokens the test compares. new every step: a fresh random set each step, so no area stays unwatched. fixed (paper): one set for the whole run, so scores of different steps compare like with like, but a change elsewhere can go unseen."}),
         }}
 
     RETURN_TYPES = ("MODEL",)
     FUNCTION = "patch"
     CATEGORY = "ZLD/model_patches"
-    DESCRIPTION = ("Direction-corrected adaptive cache (Corrected Cache Reuse). The first block runs on every step and tests whether the kept features "
+    DESCRIPTION = ("DCA2, direction-corrected adaptive cache (Corrected Cache Reuse, arXiv 2612.46222). The first block runs on every step and tests whether the kept features "
                    "still predict it; if so, the other blocks replay their features under this step's own modulation. Kept features are moved ahead "
                    "along their drift, which plain reuse leaves out.")
 
-    def patch(self, model, threshold, strength, full_first, full_last, store, max_reuse=0, ridge=0.3, correct_from=4, full_extra="", seed=0, log_tag=""):
+    def patch(self, model, threshold, strength, full_first, full_last, store, max_reuse=0, ridge=0.3, correct_from=4, full_extra="", seed=0, log_tag="", tokens="new every step"):
         from .dca_cache import apply_dca
         return (apply_dca(model, threshold=threshold, strength=strength, ridge=ridge, full_first=full_first, full_last=full_last, full_extra=full_extra,
-                          correct_from=correct_from, max_reuse=max_reuse, store=store, seed=seed, log_tag=log_tag),)
+                          correct_from=correct_from, max_reuse=max_reuse, store=store, seed=seed, log_tag=log_tag, tokens=tokens),)
 
 
 class CacheAdapterNode:
@@ -10964,3 +10977,275 @@ NODE_CLASS_MAPPINGS.update({"StemFission": StemFission, "StemFissionDereverb": S
 NODE_DISPLAY_NAME_MAPPINGS.update({"StemFission": "Stem Fission", "StemFissionDereverb": "Stem Fission Dereverb", "ACELyricLength": "ACE Lyric Length",
                                    "ObjectSound": "Object Sound", "ObjectSoundGuider": "Object Sound Guider", "ObjectSoundMix": "Object Sound Mix",
                                    "SaveAmbisonicWAV": "Save Ambisonic WAV"})
+
+
+# :: ==========================================================================
+# :: ==========================================================================
+# ::
+# :: Displacement Calibrate and Displacement Sampler
+# ::
+# :: ==========================================================================
+# :: ==========================================================================
+
+class DisplacementCalibrate:
+    @classmethod
+    def INPUT_TYPES(cls):
+        return {"required": {
+            "guider": ("GUIDER", {"tooltip": "The guider of your normal run, with one of your prompts. Queue again with other prompts to add them."}),
+            "sigmas": ("SIGMAS", {"tooltip": "The full schedule, down to 0. The paper uses 30 or 50 steps."}),
+            "latent": ("LATENT", {"tooltip": "Empty latent of the size you use."}),
+            "name": ("STRING", {"default": "my_model_30_steps", "tooltip": "Name to save under (output/zld_displacement). Use one name per model, step count and size."}),
+            "model_steps": ("INT", {"default": 11, "min": 4, "max": 500, "tooltip": "How many of the steps call the model. Paper: 11 of 30, 12 of 50. Lower = faster and less faithful."}),
+            "seed": ("INT", {"default": 0, "min": 0, "max": 0xffffffffffffffff, "control_after_generate": True}),
+            "start_over": ("BOOLEAN", {"default": False, "tooltip": "On: forget the prompts measured under this name. Off: add this prompt to them. The paper uses 24 prompts."}),
+        }, "optional": {
+            "jump_noise": ("FLOAT", {"default": 0.20, "min": 0.0, "max": 1.0, "step": 0.01, "tooltip": "Noise added after each jump, as a share of the jump's size. The paper needs it: without it lettering breaks. Higher = more new detail, less like the full run. 0 = none."}),
+            "text_noise": ("FLOAT", {"default": 0.10, "min": 0.0, "max": 1.0, "step": 0.01, "tooltip": "Extra noise inside text_mask, where lettering goes. Unused without a mask."}),
+            "text_mask": ("MASK", {"tooltip": "White where the picture will have lettering. The paper finds this place from the model's attention; here you mark it."}),
+            "keep_anchors": ("BOOLEAN", {"default": False, "tooltip": "On: keep the steps chosen so far and only improve the jump shares with this prompt. Use it for the last few prompts."}),
+        }}
+
+    RETURN_TYPES = ("STRING", "STRING")
+    RETURN_NAMES = ("name", "report")
+    FUNCTION = "run"
+    OUTPUT_NODE = True
+    CATEGORY = "ZLD/sampling"
+    DESCRIPTION = ("Direct Displacement Calibration (arXiv 2612.46935): follows one full run and one short run from the same noise, picks the steps worth computing and "
+                   "measures how far to move on each jump between them. For Displacement Sampler.")
+
+    def run(self, guider, sigmas, latent, name, model_steps, seed, start_over, jump_noise=0.20, text_noise=0.10, text_mask=None, keep_anchors=False):
+        from .displacement import calibrate
+        rep = calibrate(guider, sigmas, latent, name, model_steps, seed, start_over, jump_noise, text_noise, text_mask, keep_anchors and not start_over)
+        return {"ui": {"text": [rep]}, "result": (name, rep)}
+
+
+class DisplacementSamplerNode:
+    @classmethod
+    def INPUT_TYPES(cls):
+        return {"required": {
+            "name": ("STRING", {"default": "my_model_30_steps", "tooltip": "The calibration to use. Connect Displacement Calibrate's name output, or type a saved name."}),
+            "strength": ("FLOAT", {"default": 1.0, "min": 0.0, "max": 2.0, "step": 0.05, "tooltip": "Scales the measured shares. 1 = as calibrated. 0 = straight jumps with the last velocity."}),
+        }, "optional": {
+            "jump_noise": ("FLOAT", {"default": -1.0, "min": -1.0, "max": 1.0, "step": 0.01, "tooltip": "-1 = the value used in calibration, which the shares were measured with. Lower = smoother, higher = more new detail."}),
+            "text_mask": ("MASK", {"tooltip": "White where the picture will have lettering: a little more noise goes there."}),
+        }}
+
+    RETURN_TYPES = ("SAMPLER", "STRING")
+    RETURN_NAMES = ("sampler", "report")
+    FUNCTION = "get"
+    CATEGORY = "ZLD/sampling/samplers"
+    DESCRIPTION = ("Runs a long schedule with about a third of its model calls (DDC, arXiv 2612.46935). Connect the same full schedule as in Displacement Calibrate: the "
+                   "sampler skips steps by itself.")
+
+    @classmethod
+    def IS_CHANGED(cls, name="", **kw):
+        import os
+        from .displacement import folder
+        p = os.path.join(folder(name), "displacement.json") if name else ""
+        return os.path.getmtime(p) if p and os.path.exists(p) else 0.0
+
+    def get(self, name, strength, jump_noise=-1.0, text_mask=None):
+        from .displacement import DisplacementSampler, load
+        r = load(name)
+        a = r["anchors"]
+        noise = r["noise"] if jump_noise < 0 else jump_noise
+        rep = f"{len(a) - 1} model steps for a {a[-1]}-step schedule, at steps {', '.join(map(str, a[:-1]))}; measured on {r['prompts_fitted']} prompt(s)"
+        return (DisplacementSampler(a, r["shares"], noise, r["text_noise"], text_mask, name, strength=strength, grid=r["sigmas"]), rep)
+
+
+NODE_CLASS_MAPPINGS.update({"DisplacementCalibrate": DisplacementCalibrate, "DisplacementSampler": DisplacementSamplerNode})
+NODE_DISPLAY_NAME_MAPPINGS.update({"DisplacementCalibrate": "Displacement Calibrate", "DisplacementSampler": "Displacement Sampler"})
+
+
+# :: Sol-Attn2 ::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::
+class SolAttn2:
+    @classmethod
+    def INPUT_TYPES(cls):
+        return {"required": {
+            "model": ("MODEL", {"tooltip": "Video models with long token sequences: MiniMax H3, Wan, LTX-2, large images. NVIDIA's 4-bit kernel also needs heads of 128 channels, which MiniMax H3 and Wan 14B have."}),
+            "sparsity": ("FLOAT", {"default": 0.8, "min": 0.0, "max": 0.98, "step": 0.01, "tooltip": "Share of the video's token pairs that are not computed exactly. Paper: 0.8. 0 = full attention, in 4-bit when the kernel runs."}),
+            "dense_first_percent": ("FLOAT", {"default": 0.2, "min": 0.0, "max": 1.0, "step": 0.01, "tooltip": "Steps at the start that run in full. Paper: the first 10 of 50, or 2 of 8 with a distilled model (0.25)."}),
+            "dense_layers": ("STRING", {"default": "0,1", "tooltip": "Layers that always run in full. Paper: two layers."}),
+            "reorder": (["every step", "released code", "tiles only", "off"], {"default": "every step", "tooltip": "Regroup tokens so that a block holds tokens that look alike. every step = the paper. released code = the first three sparse steps, then every fourth: cheaper. tiles only = fixed 4 x 4 x 4 space-time tiles. off = runs along a row."}),
+            "schedule": (["even", "front-loaded"], {"default": "front-loaded", "tooltip": "How the exact pairs are spread over the steps. front-loaded = 1.5 times as many on the first eight sparse steps and fewer later, same total (NVIDIA's code)."}),
+            "backend": (["auto", "4-bit kernel", "flex", "reference"], {"default": "auto", "tooltip": "auto = NVIDIA's 4-bit kernel when its package is installed and the card is an RTX 5090, RTX PRO 6000 (Blackwell) or B300, else flex. flex = torch FlexAttention at the model's own precision. reference = correct everywhere but usually slower than full attention."}),
+            "min_tokens": ("INT", {"default": 4096, "min": 16, "max": 1 << 22, "tooltip": "Shorter sequences run in full."}),
+        }, "optional": {
+            "start_beta": ("FLOAT", {"default": 1.35, "min": -4.0, "max": 8.0, "step": 0.05, "tooltip": "Cutoff on the first sparse step, in deviations above the mean score. Each layer then adjusts its own to reach the wanted sparsity."}),
+            **_sparse_common(),
+            "blockfit": ("BOOLEAN", {"default": False, "tooltip": "BlockFit: on every sparse call, compute a few spread-out queries in full and adjust each head's block summaries to them, keeping the change only where the error on those queries drops.  Not used by the 4-bit kernel."}),
+        }}
+
+    RETURN_TYPES = ("MODEL",)
+    FUNCTION = "patch"
+    CATEGORY = "ZLD/model_patches"
+    DESCRIPTION = ("Sol-Attn2 sparse attention (arXiv 2612.45446): picks key blocks by a cutoff, regroups similar tokens as the video takes shape, and runs NVIDIA's "
+                   "4-bit kernel on RTX 5090 class cards when it is installed. No training.")
+
+    def patch(self, model, sparsity, dense_first_percent, dense_layers, reorder, schedule, backend, min_tokens, start_beta=1.35,
+              probe_every=0, log_tag="", timing=False, chunk_mb=1024, blockfit=False):
+        from .sol2_attn import patch_sol2
+        return (patch_sol2(model, sparsity=sparsity, dense_first=dense_first_percent, dense_layers=dense_layers, reorder=reorder, schedule=schedule,
+                           backend=backend, min_tokens=min_tokens, beta=start_beta, probe_every=probe_every, log_tag=log_tag, timing=timing,
+                           chunk_mb=chunk_mb, blockfit=blockfit)[0],)
+
+
+NODE_CLASS_MAPPINGS.update({"SolAttn2": SolAttn2})
+NODE_DISPLAY_NAME_MAPPINGS.update({"SolAttn2": "Sol-Attn2 Sparse Attention"})
+
+
+# :: PixelWorld :::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::
+class PixelWorldWorkspace:
+    @classmethod
+    def INPUT_TYPES(cls):
+        return {"required": {
+            "name": ("STRING", {"default": "job", "tooltip": "Folder name: output/zld_pixelworld/<name>. Use the same name in PixelWorld Video."}),
+            "prompt": ("STRING", {"multiline": True, "default": "Fixed camera, one continuous shot in real time. The ball rolls off the edge of the table, falls to the floor and bounces three times.", "tooltip": "What happens in the video. Name the camera, the objects and the event."}),
+            "frames": ("INT", {"default": 121, "min": 2, "max": 10000, "tooltip": "Frames to make. With a source video its own count is used. Pick a count your video model accepts if you want to refine the result with it."}),
+            "fps": ("FLOAT", {"default": 24.0, "min": 1.0, "max": 240.0, "step": 0.001, "tooltip": "Frames per second. It sets the speed of falls and bounces."}),
+            "width": ("INT", {"default": 1280, "min": 16, "max": 8192, "step": 2, "tooltip": "Only used without a picture; otherwise the picture's size counts."}),
+            "height": ("INT", {"default": 720, "min": 16, "max": 8192, "step": 2, "tooltip": "Only used without a picture."}),
+            "lock_first_frame": ("BOOLEAN", {"default": True, "tooltip": "Frame 0 must be identical to the given picture, pixel for pixel (the paper's rule). Switch off when an edit changes the very first frame too."}),
+        }, "optional": {
+            "first_frame": ("IMAGE", {"tooltip": "The picture the video starts from."}),
+            "source_video": ("IMAGE", {"tooltip": "A video to change, for example to make an object heavier or a surface slippery."}),
+        }}
+
+    RETURN_TYPES = ("STRING", "STRING")
+    RETURN_NAMES = ("name", "instructions")
+    FUNCTION = "write"
+    OUTPUT_NODE = True
+    CATEGORY = "ZLD/utils"
+    DESCRIPTION = ("Prepares a folder in which a coding agent writes a program that draws the video itself, pixel by pixel (PixelWorld, arXiv 2612.47147). "
+                   "Give the instructions to an agent that can run Python; read the video back with PixelWorld Video. This node runs no code and calls no model.")
+
+    def write(self, name, prompt, frames, fps, width, height, lock_first_frame, first_frame=None, source_video=None):
+        from .pixel_world import write_job
+        _, text = write_job(name, prompt, frames, fps, width, height, first_frame, source_video, lock_first_frame)
+        return {"ui": {"text": [text]}, "result": (name, text)}
+
+
+class PixelWorldVideo:
+    @classmethod
+    def INPUT_TYPES(cls):
+        return {"required": {
+            "name": ("STRING", {"default": "job", "tooltip": "The name used in PixelWorld Workspace."}),
+            "on_problem": (["stop with the report", "pass the first frame on"], {"default": "stop with the report", "tooltip": "What to do while there is no valid video. The report says what the agent has to fix."}),
+        }}
+
+    RETURN_TYPES = ("IMAGE", "FLOAT", "STRING", "BOOLEAN")
+    RETURN_NAMES = ("frames", "fps", "report", "valid")
+    FUNCTION = "load"
+    CATEGORY = "ZLD/utils"
+    DESCRIPTION = ("Reads the video a coding agent made in a PixelWorld Workspace folder and checks it: number and size of frames, and a first frame identical "
+                   "to the given picture. A failed check gives a report to paste back to the agent.")
+
+    @classmethod
+    def IS_CHANGED(cls, name, on_problem):
+        from .pixel_world import stamp
+        return stamp(name)
+
+    def load(self, name, on_problem):
+        from .pixel_world import load_video
+        return load_video(name, on_problem)
+
+
+NODE_CLASS_MAPPINGS.update({"PixelWorldWorkspace": PixelWorldWorkspace, "PixelWorldVideo": PixelWorldVideo})
+NODE_DISPLAY_NAME_MAPPINGS.update({"PixelWorldWorkspace": "PixelWorld Workspace", "PixelWorldVideo": "PixelWorld Video"})
+
+
+# :: OGFlow :::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::
+class OGFlowWarpNode:
+    @classmethod
+    def INPUT_TYPES(cls):
+        return {"required": {
+            "image": ("IMAGE", {"tooltip": "The photo to change. Around 1024 pixels on the longer side, as in the paper; larger works and takes longer."}),
+            "vae": ("VAE", {"tooltip": "The VAE of the image model that fills in the detail."}),
+            "drags": ("ZLD_DRAGS", {"tooltip": "Draw each move from where a contour is to where it should go. Several short moves along a contour shape it better than one. Shift + click pins a point that must stay."}),
+            "width": ("INT", {"default": 0, "min": 0, "max": 4096, "tooltip": "Drawing board only. 0 = the shape of the picture."}),
+            "height": ("INT", {"default": 0, "min": 0, "max": 4096, "tooltip": "Drawing board only. 0 = the shape of the picture."}),
+            "strength": ("FLOAT", {"default": 1.0, "min": -3.0, "max": 3.0, "step": 0.05, "tooltip": "Scales all moves. 0.5 = half as far, -1 = the other way."}),
+            "smoothing": ("FLOAT", {"default": 0.0, "min": 0.0, "max": 10000.0, "step": 1.0, "tooltip": "0 = the surface goes exactly through your moves. Higher evens out uneven drawing and reaches a little less far. Paper: 512 with several hundred points."}),
+            "enlarge": ("INT", {"default": 0, "min": 0, "max": 4, "tooltip": "How much larger the crop is when the model sees it. 0 = automatic: 3, or 2 or 1 when the crop is large (paper: 3 or 2)."}),
+        }, "optional": {
+            "foreground": ("MASK", {"tooltip": "What moves: the object or person, for example from SAM 3. What is behind it stays and is filled in where it comes into view. Without it, the surface in the edit region stretches as one piece."}),
+            "edit_region": ("MASK", {"tooltip": "Only this area may change; everything else stays as it is, to the pixel. Without it, a zone around the drawn moves is used."}),
+            "background": ("IMAGE", {"tooltip": "The same photo without the foreground, if you have one. Otherwise the area behind it is filled from its surroundings."}),
+        }}
+
+    RETURN_TYPES = ("OGFLOW_PLAN", "LATENT", "IMAGE", "IMAGE", "MASK", "STRING")
+    RETURN_NAMES = ("plan", "latent", "crop", "warped", "freedom", "report")
+    FUNCTION = "warp"
+    CATEGORY = "ZLD/latent"
+    DESCRIPTION = ("OGFlow (arXiv 2612.46507), step 1: moves a contour or surface by the drawn amounts and works out where the photo still fixes the detail and where a model "
+                   "has to invent some. For small, exact shape changes: a jaw, a sleeve, a leaf canopy, a car's outline.")
+
+    def warp(self, image, vae, drags, width, height, strength, smoothing, enlarge, foreground=None, edit_region=None, background=None):
+        from .edge_drag import handles
+        from .ogflow import make_plan, up
+        H, W = image.shape[1:3]
+        size = lambda m: None if m is None else torch.nn.functional.interpolate(m.reshape(-1, 1, *m.shape[-2:])[:1].float(), (H, W), mode="bilinear")[0, 0]
+        if background is not None and background.shape[1:3] != (H, W):
+            raise ValueError("OGFlow Warp: background and image must have the same size.")
+        h, d = handles(drags, W, H, 1.0)
+        plan = make_plan(image[0], h, d * strength, size(foreground), size(edit_region), None if background is None else background[0], smoothing, enlarge)
+        crop = up(plan, plan["anchor"])
+        x, y, w, hh = plan["box"]
+        warped, free = plan["image"].clone(), torch.zeros(H, W)
+        warped[y:y + hh, x:x + w][plan["region"]] = plan["anchor"][plan["region"]]
+        free[y:y + hh, x:x + w] = plan["freedom"]
+        import os, uuid, folder_paths
+        from PIL import Image
+        im = Image.fromarray((plan["image"].clamp(0, 1) * 255).round().byte().numpy())
+        im.thumbnail((1024, 1024))
+        name = f"zld_drag_{uuid.uuid4().hex[:12]}.jpg"
+        os.makedirs(folder_paths.get_temp_directory(), exist_ok=True)
+        im.save(os.path.join(folder_paths.get_temp_directory(), name), quality=88)
+        cw, ch, _ = _drag_canvas(width, height, 1, image, None)
+        print("[ZLD][OGFlow] " + plan["report"])
+        return {"ui": {"zld_drag_size": [cw, ch], "zld_drag_frames": [1], "zld_drag_picture": [name]},
+                "result": (plan, {"samples": vae.encode(crop)}, crop, warped[None], free[None], plan["report"])}
+
+
+class OGFlowSamplerNode:
+    @classmethod
+    def INPUT_TYPES(cls):
+        return {"required": {
+            "plan": ("OGFLOW_PLAN",),
+            "vae": ("VAE", {"tooltip": "The same VAE as in OGFlow Warp."}),
+            "fit_every": ("INT", {"default": 1, "min": 0, "max": 100, "tooltip": "Steps between two fits to the photo. 1 = every step (paper). Each one costs a VAE decode and encode; 2 or 3 is faster and lets the model drift a little. 0 = only at the end, in OGFlow Finish."}),
+        }}
+
+    RETURN_TYPES = ("SAMPLER",)
+    FUNCTION = "get"
+    CATEGORY = "ZLD/sampling/samplers"
+    DESCRIPTION = ("OGFlow, step 2: Euler steps that keep the result true to the photo. Use it in SamplerCustomAdvanced with the latent from OGFlow Warp, a full schedule from 1 to 0 "
+                   "(paper: 20 steps) and any flow-matching image model.")
+
+    def get(self, plan, vae, fit_every):
+        from .ogflow import OGFlowSampler
+        return (OGFlowSampler(plan, vae, fit_every),)
+
+
+class OGFlowFinish:
+    @classmethod
+    def INPUT_TYPES(cls):
+        return {"required": {
+            "plan": ("OGFLOW_PLAN",),
+            "vae": ("VAE", {"tooltip": "The same VAE as in OGFlow Warp."}),
+            "latent": ("LATENT", {"tooltip": "The sampled latent."}),
+        }}
+
+    RETURN_TYPES = ("IMAGE",)
+    FUNCTION = "finish"
+    CATEGORY = "ZLD/latent"
+    DESCRIPTION = "OGFlow, step 3: mixes warped and generated detail band by band, fits the mix to the photo once more and puts it back. Outside the edit region the photo stays untouched."
+
+    def finish(self, plan, vae, latent):
+        from .ogflow import finish
+        z = latent["samples"]
+        return (torch.stack([finish(plan, vae.decode(z[b:b + 1])) for b in range(len(z))]),)
+
+
+NODE_CLASS_MAPPINGS.update({"OGFlowWarp": OGFlowWarpNode, "OGFlowSampler": OGFlowSamplerNode, "OGFlowFinish": OGFlowFinish})
+NODE_DISPLAY_NAME_MAPPINGS.update({"OGFlowWarp": "OGFlow Warp", "OGFlowSampler": "OGFlow Sampler", "OGFlowFinish": "OGFlow Finish"})

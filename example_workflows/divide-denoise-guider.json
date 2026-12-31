@@ -712,10 +712,10 @@
       "outputs": [],
       "title": "About this workflow",
       "widgets_values": [
-        "### Divide-and-Denoise Guider\n\nExample workflow from **ZLD Nodes** (comfyui-zld).\n\nThe loader nodes hold placeholder file names. Pick your own model, text encoder and VAE files before you run it, and swap the empty latent for the one your model uses.\n\nEvery control is explained in the README: [Divide-and-Denoise Guider](https://github.com/Z-L-D/comfyui-zld#divide-and-denoise-guider)"
+        "### Divide-and-Denoise Guider\n\nExample workflow from **ZLD Nodes** (comfyui-zld).\n\nThe loader nodes hold placeholder file names. Pick your own model, text encoder and VAE files before you run it, and swap the empty latent for the one your model uses.\n\nEvery control is explained in the README: [Divide-and-Denoise Guider](https://github.com/Z-L-D/comfyui-zld/blob/main/docs/nodes/editing-composition-and-conditioning.md#divide-and-denoise-guider)"
       ],
       "widgets_values_named": {
-        "text": "### Divide-and-Denoise Guider\n\nExample workflow from **ZLD Nodes** (comfyui-zld).\n\nThe loader nodes hold placeholder file names. Pick your own model, text encoder and VAE files before you run it, and swap the empty latent for the one your model uses.\n\nEvery control is explained in the README: [Divide-and-Denoise Guider](https://github.com/Z-L-D/comfyui-zld#divide-and-denoise-guider)"
+        "text": "### Divide-and-Denoise Guider\n\nExample workflow from **ZLD Nodes** (comfyui-zld).\n\nThe loader nodes hold placeholder file names. Pick your own model, text encoder and VAE files before you run it, and swap the empty latent for the one your model uses.\n\nEvery control is explained in the README: [Divide-and-Denoise Guider](https://github.com/Z-L-D/comfyui-zld/blob/main/docs/nodes/editing-composition-and-conditioning.md#divide-and-denoise-guider)"
       },
       "color": "#432",
       "bgcolor": "#653"

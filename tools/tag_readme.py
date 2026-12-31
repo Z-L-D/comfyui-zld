@@ -1,4 +1,4 @@
-"""Put release badges on README.md from docs/node_tags.json.
+"""Put release badges on README.md and docs/nodes/*.md from docs/node_tags.json.
 
     python tools/tag_readme.py            # rewrite README.md in place
     python tools/tag_readme.py --check    # exit 1 if README.md is out of date
@@ -25,11 +25,20 @@ history entry {version, date, change}; rerun this script.
 For a release: add every new node to docs/node_tags.json with
 "added": "<new version>", bump `version` in pyproject.toml, run this script.
 Last release's NEW badges drop off by themselves.
+
+While the next version number is open, use "unreleased" in its place (for
+"added" and for a history entry's "pack"). When it is decided:
+
+    python tools/tag_readme.py --release X.Y.Z
+
+fills it in everywhere, also in pyproject.toml and CHANGELOG.md.
 """
 import json, os, re, sys
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import readme_pages  # noqa: E402
+
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-README = os.path.join(ROOT, "README.md")
 TAGS = os.path.join(ROOT, "docs", "node_tags.json")
 PYPROJECT = os.path.join(ROOT, "pyproject.toml")
 
@@ -48,6 +57,8 @@ def _vkey(v):
 
 def is_new(added, version, since=None):
     """New in this release; with `new_since` in node_tags.json, everything added after that release."""
+    if added == "unreleased":
+        return True
     return added == version if not since else added != "0.x" and _vkey(since) < _vkey(added) <= _vkey(version)
 
 
@@ -63,6 +74,8 @@ def _when(h):
 
 def added_text(added):
     """Plain sentence naming the pack release that first shipped the section's node(s)."""
+    if "unreleased" in added:
+        return "Not in a release yet."
     v = sorted(a for a in added if a != "0.x")
     if not v:
         return "Added before pack 1.0.0."
@@ -153,6 +166,16 @@ def build(text, tags, version, names=None):
     text = strip(text)
     lines = text.split("\n")
     found, by_anchor = set(), {}
+    # a family (### heading without a node of its own) is NEW when every node under it is
+    families, cur = {}, None
+    for line in lines:
+        m = re.match(r"(#{2,4}) (.+)$", line)
+        if m and len(m.group(1)) < 4:
+            cur = m.group(2).strip() if len(m.group(1)) == 3 and m.group(2).strip() not in sections else None
+        elif m and cur and m.group(2).strip() in sections:
+            families.setdefault(cur, []).append(sections[m.group(2).strip()]["new"])
+    families = {h for h, new in families.items() if all(new)}
+    new_family = {slug(h) for h in families}
     out = []
     for line in lines:
         out.append(line)
@@ -168,6 +191,8 @@ def build(text, tags, version, names=None):
                 # Use <img> tags on these lines.
                 out.append("")
                 out.append(f"{OPEN}{md_to_img(b)}{history_html(sections[h], names)}{CLOSE}")
+        elif m and m.group(2).strip() in families:
+            out += ["", f"{OPEN}{md_to_img(new_badge(version, True))}{CLOSE}"]
     # "Added in pack X." at the end of the first body paragraph under each tagged heading.
     i, cur = 0, None
     while i < len(out):
@@ -205,6 +230,8 @@ def build(text, tags, version, names=None):
             b = badges(by_anchor[a], short=True)
             if b:
                 return f"{m.group(0)} {OPEN}{b}{CLOSE}"
+        elif a in new_family:
+            return f"{m.group(0)} {OPEN}{new_badge(version, True)}{CLOSE}"
         return m.group(0)
 
     toc = re.sub(r"\[([^\]]+)\]\(#([^)]+)\)", tag_link, toc)
@@ -219,26 +246,43 @@ def build(text, tags, version, names=None):
     return text, unlinked
 
 
+def release(version):
+    """Put a version number wherever the files still say "unreleased"."""
+    if not re.fullmatch(r"\d+\.\d+\.\d+", version):
+        sys.exit("tag_readme: --release needs a version like 1.7.0")
+    import datetime
+    changelog = os.path.join(ROOT, "CHANGELOG.md")
+    for path, a, b in ((TAGS, r'(?<="added": )"unreleased"|(?<="pack": )"unreleased"', f'"{version}"'),
+                       (PYPROJECT, r'(?m)^version\s*=\s*"[^"]+"', f'version = "{version}"'),
+                       (changelog, r"(?m)^## Unreleased$", f"## {version} ({datetime.date.today()})")):
+        text = open(path, encoding="utf-8").read()
+        open(path, "w", encoding="utf-8").write(re.sub(a, b, text))
+
+
 def main():
+    if "--release" in sys.argv:
+        release((sys.argv + [""])[sys.argv.index("--release") + 1])
     tags = json.load(open(TAGS, encoding="utf-8"))
     version = pack_version()
-    old = open(README, encoding="utf-8").read()
+    old = readme_pages.load()
     names = {}
     try:  # display names, for history entries of sections that document several nodes
         src = open(os.path.join(ROOT, "node.py"), encoding="utf-8").read()
-        i = src.rfind("NODE_DISPLAY_NAME_MAPPINGS")
-        names = dict(re.findall(r'"(\w+)":\s*"([^"]+)"', src[i:]))
+        names = dict(re.findall(r'NODE_DISPLAY_NAME_MAPPINGS\["(\w+)"\]\s*=\s*"([^"]+)"', src))
+        for block in re.findall(r"NODE_DISPLAY_NAME_MAPPINGS(?:\.update\(|\s*=\s*)\{(.*?)\}", src, re.S):
+            names.update(re.findall(r'"(\w+)":\s*"([^"]+)"', block))
     except Exception:
         pass
     new, unlinked = build(old, tags, version, names)
     if unlinked:
         print("tag_readme: sections not linked from Contents: " + ", ".join(unlinked))
     if "--check" in sys.argv:
-        if new != old:
+        changed, bad = readme_pages.save(new, check=True)
+        if new != old or changed or bad:
             sys.exit("tag_readme: README.md badges are out of date; run tools/tag_readme.py")
         print("tag_readme: README.md up to date")
         return
-    open(README, "w", encoding="utf-8").write(new)
+    readme_pages.save(new)
     n_new = sum(is_new(t.get("added", "0.x"), version, tags.get("new_since")) for t in tags["nodes"].values())
     n_orig = sum(bool(t.get("original")) for t in tags["nodes"].values())
     print(f"tag_readme: version {version}, {n_new} new nodes, {n_orig} ZLD originals")

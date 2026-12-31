@@ -655,10 +655,10 @@
       "outputs": [],
       "title": "About this workflow",
       "widgets_values": [
-        "### X0 Lift Sampler\n\nExample workflow from **ZLD Nodes** (comfyui-zld).\n\nThe loader nodes hold placeholder file names. Pick your own model, text encoder and VAE files before you run it, and swap the empty latent for the one your model uses.\n\nEvery control is explained in the README: [X0 Lift Sampler](https://github.com/Z-L-D/comfyui-zld#x0-lift-sampler)"
+        "### X0 Lift Sampler\n\nExample workflow from **ZLD Nodes** (comfyui-zld).\n\nThe loader nodes hold placeholder file names. Pick your own model, text encoder and VAE files before you run it, and swap the empty latent for the one your model uses.\n\nEvery control is explained in the README: [X0 Lift Sampler](https://github.com/Z-L-D/comfyui-zld/blob/main/docs/nodes/samplers-and-solvers.md#x0-lift-sampler)"
       ],
       "widgets_values_named": {
-        "text": "### X0 Lift Sampler\n\nExample workflow from **ZLD Nodes** (comfyui-zld).\n\nThe loader nodes hold placeholder file names. Pick your own model, text encoder and VAE files before you run it, and swap the empty latent for the one your model uses.\n\nEvery control is explained in the README: [X0 Lift Sampler](https://github.com/Z-L-D/comfyui-zld#x0-lift-sampler)"
+        "text": "### X0 Lift Sampler\n\nExample workflow from **ZLD Nodes** (comfyui-zld).\n\nThe loader nodes hold placeholder file names. Pick your own model, text encoder and VAE files before you run it, and swap the empty latent for the one your model uses.\n\nEvery control is explained in the README: [X0 Lift Sampler](https://github.com/Z-L-D/comfyui-zld/blob/main/docs/nodes/samplers-and-solvers.md#x0-lift-sampler)"
       },
       "color": "#432",
       "bgcolor": "#653"

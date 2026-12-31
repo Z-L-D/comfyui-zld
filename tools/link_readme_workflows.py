@@ -9,6 +9,9 @@ import os
 import re
 import sys
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import readme_pages  # noqa: E402
+
 PACK = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 BLOB = "https://github.com/Z-L-D/comfyui-zld/blob/main/example_workflows/"
 IMG = re.compile(r'<img src="docs/diagrams/([\w\-]+)\.svg"')
@@ -39,8 +42,7 @@ def family_links(lines):
 
 def main():
     check = "--check" in sys.argv
-    path = os.path.join(PACK, "README.md")
-    lines = open(path, encoding="utf-8").read().split("\n")
+    lines = readme_pages.load().split("\n")
     out, missing, changed, i = [], [], 0, 0
     while i < len(lines):
         line = lines[i]
@@ -72,7 +74,7 @@ def main():
     if check:
         print(f"{changed} links missing or out of date")
         sys.exit(1 if changed or missing else 0)
-    open(path, "w", encoding="utf-8").write("\n".join(out))
+    readme_pages.save("\n".join(out))
     print(f"README: {changed} links added or updated")
 
 

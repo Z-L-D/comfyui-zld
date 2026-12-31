@@ -12,7 +12,7 @@
 import { app } from "../../scripts/app.js";
 import { api } from "../../scripts/api.js";
 
-const NODES = ["DragPaths", "DragEdges"];
+const NODES = ["DragPaths", "DragEdges", "OGFlowWarp"];
 const BAR_H = 84;
 const RULER = 18, ROW = 20, ROWS = 8, LABEL = 62;      // timeline
 

@@ -30,6 +30,7 @@ import torch
 import comfy.samplers
 
 from .guidance_utils import split, join
+from .sampler_wrappers import masked
 
 LOG = "[ZLD][SteeredNoise]"
 
@@ -116,6 +117,7 @@ class SteeredNoiseSampler(comfy.samplers.Sampler):
         gen = torch.Generator(device="cpu").manual_seed(seed + 4242)
         lat = latent_image if latent_image is not None else torch.zeros_like(noise)
         x = ms.noise_scaling(sigmas[0], noise, lat, self.max_denoise(model_wrap, sigmas))
+        model_wrap = masked(model_wrap, sigmas, noise, latent_image, denoise_mask)
         tgt = None
         if self.target == "input latent" and latent_image is not None:
             tgt = latent_image

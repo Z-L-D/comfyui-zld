@@ -1,18 +1,18 @@
-# ZLD Nodes 1.6: directed light, shots that remember, drag control, and splats
+# ZLD Nodes 1.7.1: directed light, shots that remember, drag control, and splats
 
-ZLD Nodes 1.6 is the first GitHub release since 1.1. It adds 79 nodes, for 225 in total, and updates 10.
+ZLD Nodes 1.7.1 is the first GitHub release since 1.1. It adds 113 nodes, for 259 in total, and updates 15.
 
-The box world planner now directs light as well as layout: keyframe a sun, and a grey guide video shows MiniMax H3 where every bright patch and shadow should fall. **DragAV** brings drag control to H3, with limbs, a timeline and matching sound. Several nodes keep a world consistent from shot to shot, and a set of Gaussian splat tools turns a few pictures into a scene you can fly through, without a training run. There are also new sampling and caching nodes for short, fast runs, 360° panoramas, stereo video, lead sheets for music models, and first support for MAGI-2.
+The box world planner now directs light as well as layout: keyframe a sun, and a grey guide video shows MiniMax H3 where every bright patch and shadow should fall. **DragAV** brings drag control to H3, with limbs, a timeline and matching sound. Several nodes keep a world consistent from shot to shot, and a set of Gaussian splat tools turns a few pictures into a scene you can fly through, without a training run. LTX-2 can give every object in a clip its own sound track, and lamps in a photo can be switched, dimmed or moved. There are also new sampling and caching nodes for short, fast runs, 360° panoramas, stereo video, stem separation, lead sheets for music models, and first support for MAGI-2.
 
 **If you installed an earlier version from GitHub, please update.** The 3D editor of the Box World Planner was missing a file there and didn't open.
 
 ## Short version (for the registry or a social post)
 
-ZLD Nodes 1.6: 79 new training-free nodes (225 total). Keyframed sunlight and shadows for MiniMax H3 from a 3D box planner, DragAV drag control with sound, scene memory across shots, Gaussian splat tools, 360° panoramas, stereo video, self-calibrating caches, few-step samplers and a MAGI-2 bridge.
+ZLD Nodes 1.7.1: 113 new nodes (259 total), nearly all training-free. Keyframed sunlight and shadows for MiniMax H3 from a 3D box planner, DragAV drag control with sound, scene memory across shots, Gaussian splat tools, 360° panoramas, stereo video, self-calibrating caches, few-step samplers and a MAGI-2 bridge.
 
 ## What's new since 1.1
 
-New nodes carry a NEW badge in the README, where each has a wiring diagram, an example workflow and a parameter table. The full list is in `CHANGELOG.md`.
+New nodes carry a NEW badge in the README's Contents list, which links to a page for each category. Every node there has a wiring diagram, an example workflow and a parameter table. The full list is in `CHANGELOG.md`.
 
 ### Box worlds
 
@@ -31,6 +31,9 @@ New nodes carry a NEW badge in the README, where each has a wiring diagram, an e
 - **Anchor Frame Bridge:** finds where a clip between a first and a last frame loses its subject, and pins a good frame there. It also has modes for a first frame only or a last frame only.
 - **Stereo Branch Sampler:** a matching right eye for any image or video model.
 - **Panorama Guider:** 360 × 180 degree pictures and video from ordinary models.
+- **Drift Report and Drift Correct:** measure how colour and sharpness slide in videos made clip by clip, stop before a bad clip becomes the next start, and take the step out of a join.
+- **Seamless Latent Upscale:** LTX-2's own upscaler, for loops and 360 degree video that still close afterwards.
+- **PixelWorld:** a coding agent writes a program that draws the video.
 
 ### Worlds that remember
 
@@ -42,18 +45,36 @@ New nodes carry a NEW badge in the README, where each has a wiring diagram, an e
 ### Gaussian splats
 
 - **Geometry Fence, Geometry to Splat, Splat Color Solve, Splat Detail Layer, Splat Render, Splat Photo Detail:** from a few pictures with depth to a clean splat scene, solved directly instead of trained. They work with ComfyUI's own splat nodes.
+- **Align Depth Views:** bends the depth maps of several views until they agree, so walls don't double.
 - **Pick Anchor Views:** the few pictures that show a place best.
 
-### Faster runs
+### Faster and lighter runs
 
 - **Budget Cache and Hold Schedule Cache:** run exactly as many model steps as you ask for; they calibrate themselves on the first run.
 - **SPADE, TES and Astra Sparse Attention, Masked Token Thinning, PACE, MICA, Draft the Gap:** less work per step, or fewer steps at full size.
 - **Fast-Driver Sampler, ENCORE, Velocity Variation:** more from runs of 4 to 10 steps.
-- **LoopHR Sampler:** 2× and 4× pictures from a model that only works at its native size.
+- **DCA2 Cache and Cache Adapter:** reuse steps and correct the error, with a rule or with a small layer learned on your own runs.
+- **Displacement Sampler (DDC):** a long schedule with a third of its model calls.
+- **Sol-Attn2 Sparse Attention:** runs NVIDIA's 4-bit kernel on RTX 5090 class cards when it is installed.
+- **Shared Blocks:** a smaller model in memory, computed from the weights without training.
+- **InL:** one small trained layer brings FLUX.2 [klein] base close to guided quality at cfg 1. No weights are published yet, so a trainer is included.
+- **LoopHR Sampler and Native Anchor Guider:** larger pictures than the model was trained for, without repeated subjects.
 
-### Editing and music
+### Editing and variety
 
+- **OGFlow:** move a contour in a photo exactly; the image model only fills in detail.
+- **VicoEdit Guider:** a new method, shared state (GRAPE), changes less of the picture by accident.
+- **LumiOmini Relight:** switch the lamps in an indoor photo on or off, dim, tint or move them.
+- **Drag Edges:** drag the lines of a picture and let an edge model redraw it.
+- **Identity Link Bias and Split-GN VAE Decode:** keep a face like its reference, and keep the background's colours over repeated edits.
+- **Variety Mix:** shares a grid of pictures out among settings, so that you see more different good ones.
 - **Residue-Free Edit Guider, Reference Gain, Image Key Steering, Donor View:** cleaner caption edits, stronger likeness, and matching views of one scene.
+
+### Sound and music
+
+- **Object Sound (LTX-2):** a separate sound track for each object, placed around the listener in stereo or 360 degrees.
+- **Stem Fission:** split a song into vocals, drums, bass and the rest, or take the room out of a voice.
+- **ACE Lyric Length:** lyrics longer than ComfyUI's limit of 4,096 characters for ACE Music Flash.
 - **Lead sheet nodes:** melody, chords and lyrics as a YuE 2 / ACE score and ACE-Step 1.5 prompt fields.
 - **Similarity-Guided Inpaint:** fills a gap in a recording from similar places in it.
 
@@ -61,8 +82,13 @@ New nodes carry a NEW badge in the README, where each has a wiring diagram, an e
 
 - **MAGI-2 Sampler Bridge, Sigmas and Reference Video:** use this pack's samplers and box worlds with MAGI-2 through [alisson-anjos/MAGI-2-ComfyUI](https://github.com/alisson-anjos/MAGI-2-ComfyUI). The model's licence doesn't allow commercial use of the model or its output without an agreement with SandAI.
 
+### Checking your setup
+
+- **Sampler Check:** runs a sampler on small problems with a known answer, in seconds, without a model.
+
 ### Fixes
 
+- **Steered Noise, NR-SMC and MIDS samplers:** a noise mask on the latent was ignored, so inpainting changed the whole picture and locked sound was sampled again. The mask is now respected.
 - **Box World Planner:** the missing 3D library is now in the repository.
 - **JiT-World Block Sampler:** no longer stops with a device error on GPUs (thanks to mr7thing).
 - **SoftPAG Guider:** the perturbation was silently skipped on Wan models.

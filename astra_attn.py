@@ -232,7 +232,7 @@ class AstraState(HeadBudget, SpadeState):
             count = torch.full(info["mean"].shape, self.keep_for(info["nK"]), device=q.device)
         else:
             count = self.counts(info, torch.tensor([self.betas[j] for j in got], device=q.device))
-        info = self.pick(info, count)
+        info = self.fitted(self.pick(info, count), q, k, v, scale, extra_k, extra_v)
         if self.backend != "reference" and self.flex_failed is None and (q.device.type == "cuda" or self.backend == "flex"):
             try:
                 out, used = quasar_flex(q, k, v, self, scale, extra_k, extra_v, info), "flex"
@@ -252,6 +252,8 @@ def attend_heads(q, k, v, st, scale, extra_k, extra_v, info):
         K = int(info["knum"][:, s].max())
         sub = {**info, "K": K, "idx": info["idx"][:, s, :, :K], "sel": info["sel"][:, s], "knum": info["knum"][:, s],
                "qb": info["qb"][:, s], "kb": info["kb"][:, s], "kbar": info["kbar"][:, s]}
+        if info.get("tail") is not None:
+            sub["tail"] = tuple(t[:, s] for t in info["tail"])
         e = (None, None) if extra_k is None else (extra_k[:, s], extra_v[:, s])
         out.append(quasar_reference(q[:, s], k[:, s], v[:, s], st, scale, *e, sub))
     return torch.cat(out, 1)
